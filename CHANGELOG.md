@@ -6,6 +6,15 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-11-14
+
+### Added
+
+- `just install`: dependencies from `bun.lock`, `bun run build`, then `~/.local/bin/ccstatusline` (or
+  `$XDG_BIN_HOME`) linked to `dist/ccstatusline.js`; it refuses to replace a file that is not a link.
+  `just install-check` exits 1 when the build or the link is missing. `~/.shell`'s
+  `deploy --with repos` runs them on each host.
+
 ## [2.9.0] - 2026-11-04
 
 ### Added
