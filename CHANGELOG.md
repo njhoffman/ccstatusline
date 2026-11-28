@@ -6,6 +6,13 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.15.7] - 2026-11-28
+
+### Fixed
+
+- ink's `ws` dependency is 8.21.0, which fixes two published advisories in 8.19.0. It only loads
+  in the TUI with `DEV=true`.
+
 ## [2.15.6] - 2026-11-28
 
 ### Fixed
