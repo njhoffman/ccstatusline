@@ -4,12 +4,20 @@ import {
     it
 } from 'vitest';
 
+import type { RenderContext } from '../../types/RenderContext';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
+import type { WidgetItem } from '../../types/Widget';
+import {
+    calculateMaxWidthsFromPreRendered,
+    preRenderAllWidgets,
+    renderStatusLine
+} from '../renderer';
 import {
     WIDGET_STYLE_DEFINITIONS,
     applyWidgetStyle,
     getWidgetStyleDefinition,
     getWidgetStyleDescription,
+    getWidgetStyleFallbackTheme,
     getWidgetStyleNames
 } from '../widget-styles';
 
@@ -125,6 +133,40 @@ describe('widget-styles', () => {
             expect(result.powerline.theme).toBe('nord');
         });
 
+        it.each(['bubble', 'rainbow'] as const)('leaves the theme unset for %s, so widgets keep their own backgrounds', (widgetStyle) => {
+            expect(applyWidgetStyle({ ...DEFAULT_SETTINGS, widgetStyle }).powerline.theme).toBeUndefined();
+        });
+
+        it('draws background colors for rainbow with no theme set', () => {
+            const settings = { ...DEFAULT_SETTINGS, widgetStyle: 'rainbow' as const, colorLevel: 2 as const };
+            const widgets: WidgetItem[] = [
+                { id: '1', type: 'custom-text', customText: 'one' },
+                { id: '2', type: 'custom-text', customText: 'two' }
+            ];
+            const context: RenderContext = { isPreview: false, terminalWidth: 80 };
+            const preRendered = preRenderAllWidgets([widgets], settings, context);
+            const line = renderStatusLine(widgets, settings, context, preRendered[0] ?? [], calculateMaxWidthsFromPreRendered(preRendered, settings));
+            expect(line).toMatch(/\x1b\[48;5;\d+m/);
+        });
+
+        it('keeps a widget\'s own background in rainbow and fills only the one without', () => {
+            // Hex at truecolor, so the codes don't depend on chalk's color detection
+            const settings = { ...DEFAULT_SETTINGS, widgetStyle: 'rainbow' as const, colorLevel: 3 as const };
+            const widgets: WidgetItem[] = [
+                { id: '1', type: 'custom-text', customText: 'one', backgroundColor: 'hex:112233' },
+                { id: '2', type: 'custom-text', customText: 'two' }
+            ];
+            const context: RenderContext = { isPreview: false, terminalWidth: 80 };
+            const preRendered = preRenderAllWidgets([widgets], settings, context);
+            const line = renderStatusLine(widgets, settings, context, preRendered[0] ?? [], calculateMaxWidthsFromPreRendered(preRendered, settings));
+            const ownBackground = '\x1b[48;2;17;34;51m';
+            const secondSegment = line.slice(line.indexOf('one') + 3);
+
+            expect(line.slice(0, line.indexOf('one'))).toContain(ownBackground);
+            expect(secondSegment).toMatch(/\x1b\[48;2;\d+;\d+;\d+m two /);
+            expect(secondSegment).not.toContain(`${ownBackground} two`);
+        });
+
         it('preserves non-overridden settings', () => {
             const settings = {
                 ...DEFAULT_SETTINGS,
@@ -135,6 +177,24 @@ describe('widget-styles', () => {
             const result = applyWidgetStyle(settings);
             expect(result.colorLevel).toBe(3);
             expect(result.overrideForegroundColor).toBe('red');
+        });
+    });
+
+    describe('getWidgetStyleFallbackTheme', () => {
+        it.each(['bubble', 'rainbow'] as const)('is nord-aurora for %s with no theme', (widgetStyle) => {
+            expect(getWidgetStyleFallbackTheme({ ...DEFAULT_SETTINGS, widgetStyle })).toBe('nord-aurora');
+        });
+
+        it.each(['custom', 'dracula'])('is off once the user picks a theme (%s)', (theme) => {
+            expect(getWidgetStyleFallbackTheme({
+                ...DEFAULT_SETTINGS,
+                widgetStyle: 'rainbow',
+                powerline: { ...DEFAULT_SETTINGS.powerline, theme }
+            })).toBeUndefined();
+        });
+
+        it.each(['classic', 'minimal', 'pure', 'slashed'] as const)('is off for %s', (widgetStyle) => {
+            expect(getWidgetStyleFallbackTheme({ ...DEFAULT_SETTINGS, widgetStyle })).toBeUndefined();
         });
     });
 

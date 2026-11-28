@@ -140,3 +140,17 @@ export function applyWidgetStyle(settings: Settings): Settings {
 
     return effectiveSettings;
 }
+
+// Bubble and Rainbow draw colored segments. With no Powerline theme, each widget
+// keeps its own background color; this theme colors the widgets that have none,
+// so the styles never render a bare segment. A theme the user picks, Custom
+// included, turns this off.
+const STYLE_FALLBACK_THEME = 'nord-aurora';
+
+export function getWidgetStyleFallbackTheme(settings: Settings): string | undefined {
+    const styleName = settings.widgetStyle;
+    if ((styleName === 'bubble' || styleName === 'rainbow') && settings.powerline.theme === undefined) {
+        return STYLE_FALLBACK_THEME;
+    }
+    return undefined;
+}

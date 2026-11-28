@@ -40,7 +40,10 @@ import {
 } from './gradient';
 import { getTerminalWidth } from './terminal';
 import { sanitizeTerminalText } from './terminal-sanitize';
-import { applyWidgetStyle } from './widget-styles';
+import {
+    applyWidgetStyle,
+    getWidgetStyleFallbackTheme
+} from './widget-styles';
 import {
     getWidget,
     widgetColorsOnlyItsRuns,
@@ -159,16 +162,20 @@ function renderPowerlineStatusLine(
 
     // Get theme colors if a theme is set and not 'custom'
     const themeName = config.theme as string | undefined;
-    let themeColors: { fg: string[]; bg: string[] } | undefined;
-
-    if (themeName && themeName !== 'custom') {
-        const theme = getPowerlineTheme(themeName);
-        if (theme) {
-            const colorLevel = getColorLevelString(settings.colorLevel);
-            const colorLevelKey = colorLevel === 'ansi16' ? '1' : colorLevel === 'ansi256' ? '2' : '3';
-            themeColors = theme[colorLevelKey];
+    const resolveThemeColors = (name: string | undefined): { fg: string[]; bg: string[] } | undefined => {
+        const theme = name && name !== 'custom' ? getPowerlineTheme(name) : undefined;
+        if (!theme) {
+            return undefined;
         }
-    }
+        const colorLevel = getColorLevelString(settings.colorLevel);
+        const colorLevelKey = colorLevel === 'ansi16' ? '1' : colorLevel === 'ansi256' ? '2' : '3';
+        return theme[colorLevelKey];
+    };
+    const themeColors = resolveThemeColors(themeName);
+    // Bubble and Rainbow with no theme: colors only for widgets without a
+    // background of their own
+    const fallbackThemeColors = themeColors ? undefined : resolveThemeColors(getWidgetStyleFallbackTheme(settings));
+    let fallbackColorIndex = 0;
 
     // Get color level from settings
     const colorLevel = getColorLevelString(settings.colorLevel);
@@ -324,6 +331,14 @@ function renderPowerlineStatusLine(
                 // This ensures merged widgets share the same color
                 if (!mergesWithNext) {
                     widgetColorIndex++;
+                }
+            } else if (fallbackThemeColors && !bgColor) {
+                if (!skipFgTheme && widget.color === undefined) {
+                    fgColor = fallbackThemeColors.fg[fallbackColorIndex % fallbackThemeColors.fg.length] ?? fgColor;
+                }
+                bgColor = fallbackThemeColors.bg[fallbackColorIndex % fallbackThemeColors.bg.length];
+                if (!mergesWithNext) {
+                    fallbackColorIndex++;
                 }
             }
 

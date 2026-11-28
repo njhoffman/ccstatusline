@@ -18,6 +18,9 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 - Git Conflicts, Changes, Insertions and Deletions count the whole repository when the session is in
   a subdirectory or `diff.relative` is set, and Git Untracked Files counts each file in a new
   directory instead of the directory as one (upstream PR #823).
+- The Rainbow and Bubble styles no longer draw bare segments with no Powerline theme set: a widget
+  without a background color of its own takes the next nord-aurora color, and widgets with one keep
+  it. Picking a theme, Custom included, turns this off.
 
 ## [2.11.0] - 2026-11-27
 
