@@ -24,6 +24,16 @@ install:
     ln -sfn "$src" "$dest"
     echo "$dest -> $src"
 
+# the test suite, through test-progress when it is installed (TEST_PROGRESS_MODE=pane|events|bar|live picks its view); args go to bun test
+[positional-arguments]
+test *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if command -v test-progress >/dev/null; then
+      exec test-progress run -- bun test "$@"
+    fi
+    exec bun test "$@"
+
 # exit 1 when the link or the build is missing (deploy reinstalls then)
 install-check:
     #!/usr/bin/env bash

@@ -29,6 +29,10 @@ bun run build   # Creates dist/ccstatusline.js for Node.js 20+
 # Run tests
 bun test
 
+# Run the full suite through test-progress (kept runs, per-test progress); args go to bun test
+just test
+TEST_PROGRESS_MODE=pane just test   # under Claude Code's Monitor tool
+
 # Run tests in watch mode
 bun test --watch
 
@@ -148,6 +152,6 @@ Default to using Bun instead of Node.js:
   - Context percentage calculations (src/utils/__tests__/context-percentage.test.ts)
   - JSONL transcript parsing (src/utils/__tests__/jsonl.test.ts)
   - Widget rendering (src/widgets/__tests__/*.test.ts)
-  - Run tests with `bun test` or `bun test --watch` for watch mode
+  - Run the full suite with `just test` (under Monitor: `TEST_PROGRESS_MODE=pane just test`), a single file with `bun test <path>`, or `bun test --watch` for watch mode
   - Test preload: bunfig.toml
   - Manual testing also available via piped input and TUI interaction

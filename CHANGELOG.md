@@ -6,6 +6,13 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.13.2] - 2026-11-28
+
+### Added
+
+- `just test` runs the suite through test-progress when it is installed (kept runs, a live pane with
+  `TEST_PROGRESS_MODE=pane`), or plain `bun test` otherwise. Arguments go to `bun test`.
+
 ## [2.13.1] - 2026-11-28
 
 ### Fixed
