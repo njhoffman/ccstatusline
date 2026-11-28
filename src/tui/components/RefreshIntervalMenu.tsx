@@ -80,7 +80,7 @@ export function buildConfigureStatusLineItems(
             description: 'How long custom command output is reused before the command runs again. Enter 0-60 seconds;\n0 disables caching, so every status line render spawns the command.'
         },
         {
-            label: '🖥️  Terminal Width Cache TTL',
+            label: '💻 Terminal Width Cache TTL',
             sublabel: getCacheTtlSublabel(terminalWidthCacheTtlSeconds),
             value: 'terminalWidthCacheTtl',
             description: 'How long a cached "no TTY detected" result is trusted before re-probing the terminal width. Enter 0-300 seconds;\n0 disables the cache (always re-probes). A detected width is never cached across renders, only this no-TTY result is.'

@@ -6,6 +6,16 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.13.1] - 2026-11-28
+
+### Fixed
+
+- Cache Timer's cold glyph is now `🧊` instead of `❄️`, and the Terminal Width Cache TTL menu entry
+  uses `💻` instead of `🖥️`. The old ones are narrow characters made emoji by a variation selector:
+  tmux (with `variation-selector-always-wide`) counts them 2 columns but Alacritty draws 1, so the
+  tmux pane border beside a status line showing them stepped one column left. A cold glyph you set
+  yourself is kept.
+
 ## [2.13.0] - 2026-11-28
 
 ### Added

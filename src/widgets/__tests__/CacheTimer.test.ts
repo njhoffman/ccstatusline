@@ -151,7 +151,7 @@ describe('CacheTimer widget', () => {
         vi.spyOn(Date, 'now').mockReturnValue(1800000000000);
         const context: RenderContext = { data: { prompt_cache } };
 
-        expect(new CacheTimerWidget().render(item(hidden), context, DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(new CacheTimerWidget().render(item(hidden), context, DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
     });
 
     it.each([
@@ -183,7 +183,7 @@ describe('CacheTimer widget', () => {
 
     it('renders COLD once the TTL has elapsed', () => {
         const widget = new CacheTimerWidget();
-        expect(widget.render(item(), transcriptContext([assistant(400)]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([assistant(400)]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
     });
 
     it('renders a raw countdown without the label', () => {
@@ -195,15 +195,15 @@ describe('CacheTimer widget', () => {
     it('ignores sidechain rows when deriving the cache state', () => {
         const widget = new CacheTimerWidget();
         // A trailing sidechain user row must not report HOT...
-        expect(widget.render(item(), transcriptContext([assistant(400), sidechain('user', 5)]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([assistant(400), sidechain('user', 5)]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
         // ...and a trailing sidechain assistant row must not restart the countdown.
-        expect(widget.render(item(), transcriptContext([assistant(400), sidechain('assistant', 5)]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([assistant(400), sidechain('assistant', 5)]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
     });
 
     it('ignores synthetic API-error rows when deriving the cache state', () => {
         const widget = new CacheTimerWidget();
         // A failed request refreshes nothing, so the prior event still drives the countdown...
-        expect(widget.render(item(), transcriptContext([assistant(400), apiError(5)]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([assistant(400), apiError(5)]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
         // ...and with no prior main-chain row there is no cache event to report.
         expect(widget.render(item(), transcriptContext([apiError(5)]), DEFAULT_SETTINGS)).toBe('Cache: n/a');
     });
@@ -212,7 +212,7 @@ describe('CacheTimer widget', () => {
         const widget = new CacheTimerWidget();
         // The prior row that actually touched the cache still drives the countdown...
         const cached = assistantUsage(400, { cache_read_input_tokens: 100, cache_creation_input_tokens: 0 });
-        expect(widget.render(item(), transcriptContext([cached, assistantUsage(10, noCacheUsage)]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([cached, assistantUsage(10, noCacheUsage)]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
         // ...and when caching never happened at all there is nothing to count down.
         expect(widget.render(item(), transcriptContext([assistantUsage(10, noCacheUsage)]), DEFAULT_SETTINGS)).toBe('Cache: n/a');
     });
@@ -224,27 +224,27 @@ describe('CacheTimer widget', () => {
         expect(widget.render(item(), transcriptContext([pendingUser, assistantUsage(10, noCacheUsage)]), DEFAULT_SETTINGS)).toBe('Cache: n/a');
         // An older cache event still drives the countdown instead.
         const cached = assistantUsage(400, { cache_read_input_tokens: 100, cache_creation_input_tokens: 0 });
-        expect(widget.render(item(), transcriptContext([cached, pendingUser, assistantUsage(10, noCacheUsage)]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([cached, pendingUser, assistantUsage(10, noCacheUsage)]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
     });
 
     it('does not report HOT for a turn that ended in an API error', () => {
         const widget = new CacheTimerWidget();
         expect(widget.render(item(), transcriptContext([pendingUser, apiError(5)]), DEFAULT_SETTINGS)).toBe('Cache: n/a');
-        expect(widget.render(item(), transcriptContext([assistant(400), pendingUser, apiError(5)]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([assistant(400), pendingUser, apiError(5)]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
     });
 
     it('does not report HOT after a turn interrupted with Esc', () => {
         const widget = new CacheTimerWidget();
-        expect(widget.render(item(), transcriptContext([assistant(400), pendingUser, interrupted]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
-        expect(widget.render(item(), transcriptContext([assistant(400), pendingUser, interruptedToolUse]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([assistant(400), pendingUser, interrupted]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
+        expect(widget.render(item(), transcriptContext([assistant(400), pendingUser, interruptedToolUse]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
         expect(widget.render(item(), transcriptContext([pendingUser, interrupted]), DEFAULT_SETTINGS)).toBe('Cache: n/a');
     });
 
     it('does not report HOT after a local slash command', () => {
         const widget = new CacheTimerWidget();
-        expect(widget.render(item(), transcriptContext([assistant(400), commandCaveat, localCommand, localStdout]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([assistant(400), commandCaveat, localCommand, localStdout]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
         // Some local commands record no stdout row at all.
-        expect(widget.render(item(), transcriptContext([assistant(400), commandCaveat, localCommand]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([assistant(400), commandCaveat, localCommand]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
     });
 
     it('still reports HOT for a prompt slash command that is sent to the model', () => {
@@ -327,14 +327,14 @@ describe('CacheTimer widget', () => {
     it('extends the countdown window when the TTL is set to 1 hour', () => {
         const widget = new CacheTimerWidget();
         // 600s in is COLD at the default 5-minute TTL...
-        expect(widget.render(item(), transcriptContext([assistant(600)]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item(), transcriptContext([assistant(600)]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
         // ...but still fresh under a 1-hour TTL.
         expect(widget.render(item({ metadata: { ttlSeconds: '3600' } }), transcriptContext([assistant(600)]), DEFAULT_SETTINGS)).toMatch(/^Cache: 🟢 (\d+m )?\d+s$/);
     });
 
     it('falls back to the default TTL for a malformed value', () => {
         const widget = new CacheTimerWidget();
-        expect(widget.render(item({ metadata: { ttlSeconds: 'abc' } }), transcriptContext([assistant(600)]), DEFAULT_SETTINGS)).toBe('Cache: ❄️ COLD');
+        expect(widget.render(item({ metadata: { ttlSeconds: 'abc' } }), transcriptContext([assistant(600)]), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
     });
 
     it('cycles the TTL between 5m and 1h via the keybind', () => {
