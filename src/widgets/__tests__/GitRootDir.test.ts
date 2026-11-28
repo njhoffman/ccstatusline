@@ -335,7 +335,7 @@ describe('GitRootDirWidget', () => {
 
         it('shows the project name in its own color instead of no git', () => {
             notInGit();
-            const lookup = vi.spyOn(dotbare, 'findDotbareRoot').mockReturnValue('/home/me/.config/tmux');
+            const lookup = vi.spyOn(dotbare, 'findDotbareRootCached').mockReturnValue('/home/me/.config/tmux');
             try {
                 const output = renderItem();
 
@@ -349,7 +349,7 @@ describe('GitRootDirWidget', () => {
 
         it('takes the color from the item', () => {
             notInGit();
-            const lookup = vi.spyOn(dotbare, 'findDotbareRoot').mockReturnValue('/home/me/.config/tmux');
+            const lookup = vi.spyOn(dotbare, 'findDotbareRootCached').mockReturnValue('/home/me/.config/tmux');
             try {
                 const standard = renderItem();
                 const custom = renderItem({ metadata: { dotbareColor: 'red' } });
@@ -366,7 +366,7 @@ describe('GitRootDirWidget', () => {
             ['a global foreground override is set', { ...DEFAULT_SETTINGS, overrideForegroundColor: 'red' }]
         ])('adds no color of its own when %s', (_name, settings) => {
             notInGit();
-            const lookup = vi.spyOn(dotbare, 'findDotbareRoot').mockReturnValue('/home/me/.config/tmux');
+            const lookup = vi.spyOn(dotbare, 'findDotbareRootCached').mockReturnValue('/home/me/.config/tmux');
             try {
                 expect(renderItem({}, settings)).toBe('tmux');
             } finally {
@@ -376,7 +376,7 @@ describe('GitRootDirWidget', () => {
 
         it('applies the max width and IDE link', () => {
             notInGit();
-            const lookup = vi.spyOn(dotbare, 'findDotbareRoot').mockReturnValue('/home/me/.config/long-config-name');
+            const lookup = vi.spyOn(dotbare, 'findDotbareRootCached').mockReturnValue('/home/me/.config/long-config-name');
             try {
                 const output = renderItem({ maxWidth: 7, metadata: { linkToIDE: 'vscode' } }, { ...DEFAULT_SETTINGS, colorLevel: 0 });
 
@@ -388,7 +388,7 @@ describe('GitRootDirWidget', () => {
 
         it('still shows no git, or hides, when dotbare has nothing', () => {
             notInGit();
-            const lookup = vi.spyOn(dotbare, 'findDotbareRoot').mockReturnValue(null);
+            const lookup = vi.spyOn(dotbare, 'findDotbareRootCached').mockReturnValue(null);
             try {
                 expect(renderItem()).toBe('no git');
                 expect(renderItem({ metadata: { hide: 'no-git' } })).toBeNull();
@@ -400,7 +400,7 @@ describe('GitRootDirWidget', () => {
         it('leaves a real git repo alone, without looking for dotbare', () => {
             mockExecFileSync.mockReturnValueOnce('true\n');
             mockExecFileSync.mockReturnValueOnce('/some/path/my-repo');
-            const lookup = vi.spyOn(dotbare, 'findDotbareRoot');
+            const lookup = vi.spyOn(dotbare, 'findDotbareRootCached');
             try {
                 expect(renderItem()).toBe('my-repo');
                 expect(lookup).not.toHaveBeenCalled();

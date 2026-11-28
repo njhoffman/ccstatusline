@@ -10,7 +10,10 @@ import {
     vi
 } from 'vitest';
 
-import { findDotbareRoot } from '../dotbare';
+import {
+    findDotbareRoot,
+    findDotbareRootCached
+} from '../dotbare';
 
 describe('findDotbareRoot', () => {
     let homeDir: string;
@@ -126,5 +129,96 @@ describe('findDotbareRoot', () => {
 
         expect(findDotbareRoot(root, { homeDir, env: { DOTBARE_DIR: gitDir, DOTBARE_TREE: '/tree' }, hasTrackedFiles })).toBe(root);
         expect(hasTrackedFiles).toHaveBeenCalledWith(root, gitDir, '/tree');
+    });
+});
+
+describe('findDotbareRootCached', () => {
+    let homeDir: string;
+    let cachePath: string;
+    let root: string;
+
+    beforeEach(() => {
+        homeDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-dotbare-cache-')));
+        cachePath = path.join(homeDir, 'cache', 'dotbare-cache.json');
+        fs.mkdirSync(path.join(homeDir, '.cfg'));
+        fs.writeFileSync(path.join(homeDir, '.cfg', 'index'), '');
+        root = path.join(homeDir, '.config', 'tmux');
+        fs.mkdirSync(root, { recursive: true });
+    });
+
+    afterEach(() => {
+        fs.rmSync(homeDir, { recursive: true, force: true });
+    });
+
+    function find(hasTrackedFiles: () => boolean, ttlMs: number, now: number, dir = root) {
+        return findDotbareRootCached(dir, { homeDir, env: {}, hasTrackedFiles, cachePath, ttlMs, now });
+    }
+
+    it('reuses an answer within the TTL', () => {
+        const hasTrackedFiles = vi.fn(() => true);
+
+        expect(find(hasTrackedFiles, 5000, 1000)).toBe(root);
+        expect(find(hasTrackedFiles, 5000, 5000)).toBe(root);
+        expect(hasTrackedFiles).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks again once the TTL has passed', () => {
+        const hasTrackedFiles = vi.fn(() => true);
+
+        find(hasTrackedFiles, 5000, 1000);
+        find(hasTrackedFiles, 5000, 7000);
+        expect(hasTrackedFiles).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a no as well as a yes', () => {
+        const hasTrackedFiles = vi.fn(() => false);
+
+        expect(find(hasTrackedFiles, 5000, 1000)).toBeNull();
+        const asked = hasTrackedFiles.mock.calls.length;
+        expect(find(hasTrackedFiles, 5000, 2000)).toBeNull();
+        expect(hasTrackedFiles).toHaveBeenCalledTimes(asked);
+    });
+
+    it('asks again when the dotbare index changes, even with TTL 0', () => {
+        const hasTrackedFiles = vi.fn(() => true);
+
+        find(hasTrackedFiles, 0, 1000);
+        find(hasTrackedFiles, 0, 999_999);
+        expect(hasTrackedFiles).toHaveBeenCalledTimes(1);
+
+        const index = path.join(homeDir, '.cfg', 'index');
+        fs.utimesSync(index, new Date(2001, 0, 1), new Date(2001, 0, 1));
+        find(hasTrackedFiles, 0, 1_000_000);
+        expect(hasTrackedFiles).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps directories apart', () => {
+        const other = path.join(homeDir, '.config', 'i3');
+        fs.mkdirSync(other, { recursive: true });
+
+        expect(find(() => true, 5000, 1000)).toBe(root);
+        expect(find(() => true, 5000, 1000, other)).toBe(other);
+        expect(find(() => false, 5000, 1000)).toBe(root);
+    });
+
+    it('treats a torn cache file as empty', () => {
+        fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+        fs.writeFileSync(cachePath, '{"version": 1, "entr');
+
+        expect(find(() => true, 5000, 1000)).toBe(root);
+        expect(JSON.parse(fs.readFileSync(cachePath, 'utf8'))).toEqual(expect.objectContaining({ version: 1 }));
+    });
+
+    it('drops the oldest answers past 200 directories', () => {
+        for (let index = 0; index < 205; index++) {
+            const dir = path.join(homeDir, '.config', `dir-${index}`);
+            fs.mkdirSync(dir);
+            find(() => true, 5000, index, dir);
+        }
+
+        const cache = JSON.parse(fs.readFileSync(cachePath, 'utf8')) as { entries: Record<string, { createdAt: number }> };
+        const ages = Object.values(cache.entries).map(entry => entry.createdAt);
+        expect(ages).toHaveLength(200);
+        expect(Math.min(...ages)).toBe(5);
     });
 });

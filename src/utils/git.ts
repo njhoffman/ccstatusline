@@ -376,7 +376,9 @@ function isDefinitelyOutsideGitRepository(cwd: string): boolean {
     }
 }
 
-function getGitCacheTtlMs(context: RenderContext): number {
+// The git cache TTL from the gitCacheTtlSeconds setting, in milliseconds: 0 to
+// 60 seconds, 5 by default
+export function getGitCacheTtlMs(context: Pick<RenderContext, 'gitCacheTtlSeconds'>): number {
     const ttlSeconds = context.gitCacheTtlSeconds;
     if (typeof ttlSeconds !== 'number' || !Number.isFinite(ttlSeconds)) {
         return DEFAULT_GIT_CACHE_TTL_SECONDS * 1000;

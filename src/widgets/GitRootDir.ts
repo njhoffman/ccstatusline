@@ -10,8 +10,9 @@ import type {
     WidgetItem
 } from '../types/Widget';
 import { getColorAnsiCode } from '../utils/colors';
-import { findDotbareRoot } from '../utils/dotbare';
+import { findDotbareRootCached } from '../utils/dotbare';
 import {
+    getGitCacheTtlMs,
     isInsideGitWorkTree,
     resolveGitCwd,
     runGit
@@ -89,7 +90,7 @@ export class GitRootDirWidget implements Widget {
         }
 
         if (!isInsideGitWorkTree(context)) {
-            const dotbareRoot = findDotbareRoot(resolveGitCwd(context));
+            const dotbareRoot = findDotbareRootCached(resolveGitCwd(context), { ttlMs: getGitCacheTtlMs(context) });
             if (dotbareRoot) {
                 return this.renderDotbareRoot(dotbareRoot, item, settings, ideLinkMode);
             }

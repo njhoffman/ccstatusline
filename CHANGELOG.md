@@ -6,6 +6,15 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.15.6] - 2026-11-28
+
+### Fixed
+
+- Git Root Dir outside a git repo no longer runs up to two git commands on every render to find a
+  dotbare directory: the answer is kept per directory in `~/.cache/ccstatusline` while the dotbare
+  index is unchanged, for the git cache TTL. The lookup also asks git about the directory alone
+  instead of listing every file below it, which could overflow its output buffer.
+
 ## [2.15.5] - 2026-11-28
 
 ### Changed
