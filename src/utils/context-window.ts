@@ -9,8 +9,6 @@ export interface ContextWindowMetrics {
     totalInputTokens: number | null;
     totalOutputTokens: number | null;
     cachedTokens: number | null;
-    cacheReadTokens: number | null;
-    cacheCreationTokens: number | null;
     totalTokens: number | null;
 }
 
@@ -74,8 +72,6 @@ export function getContextWindowMetrics(data?: StatusJSON): ContextWindowMetrics
             totalInputTokens: null,
             totalOutputTokens: null,
             cachedTokens: null,
-            cacheReadTokens: null,
-            cacheCreationTokens: null,
             totalTokens: null
         };
     }
@@ -88,8 +84,6 @@ export function getContextWindowMetrics(data?: StatusJSON): ContextWindowMetrics
     let currentUsageTotalTokens: number | null = null;
     let contextLengthTokens: number | null = null;
     let cachedTokens: number | null = null;
-    let cacheReadTokens: number | null = null;
-    let cacheCreationTokens: number | null = null;
 
     if (typeof contextWindow.current_usage === 'number') {
         currentUsageTotalTokens = toFiniteNonNegativeNumber(contextWindow.current_usage);
@@ -101,8 +95,6 @@ export function getContextWindowMetrics(data?: StatusJSON): ContextWindowMetrics
         currentUsageTotalTokens = input + output + creation + read;
         contextLengthTokens = contextLengthFromUsageTokens(usageTokens);
         cachedTokens = creation + read;
-        cacheReadTokens = read;
-        cacheCreationTokens = creation;
     }
 
     const rawUsedPercentage = toFiniteNonNegativeNumber(contextWindow.used_percentage);
@@ -142,8 +134,6 @@ export function getContextWindowMetrics(data?: StatusJSON): ContextWindowMetrics
         totalInputTokens,
         totalOutputTokens,
         cachedTokens,
-        cacheReadTokens,
-        cacheCreationTokens,
         totalTokens
     };
 }
@@ -158,14 +148,6 @@ export function getContextWindowOutputTotalTokens(data?: StatusJSON): number | n
 
 export function getContextWindowCachedTokens(data?: StatusJSON): number | null {
     return getContextWindowMetrics(data).cachedTokens;
-}
-
-export function getContextWindowCacheReadTokens(data?: StatusJSON): number | null {
-    return getContextWindowMetrics(data).cacheReadTokens;
-}
-
-export function getContextWindowCacheCreationTokens(data?: StatusJSON): number | null {
-    return getContextWindowMetrics(data).cacheCreationTokens;
 }
 
 export function getContextWindowTotalTokens(data?: StatusJSON): number | null {
