@@ -6,6 +6,13 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.15.4] - 2026-11-28
+
+### Changed
+
+- The Minimal and Pure style descriptions say their widgets are space-separated; they claimed no
+  separators.
+
 ## [2.15.3] - 2026-11-28
 
 ### Changed

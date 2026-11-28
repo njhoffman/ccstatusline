@@ -57,7 +57,7 @@ export const WIDGET_STYLE_DEFINITIONS: Record<WidgetStyleName, WidgetStyleDefini
     },
     minimal: {
         name: 'Minimal',
-        description: 'No separators or padding, compact display',
+        description: 'Widgets separated by a single space, no padding, compact display',
         usesPowerline: false,
         overrides: {
             defaultSeparator: ' ',
@@ -81,7 +81,7 @@ export const WIDGET_STYLE_DEFINITIONS: Record<WidgetStyleName, WidgetStyleDefini
     },
     pure: {
         name: 'Pure',
-        description: 'Bold foreground text only, no backgrounds or separators',
+        description: 'Bold foreground text only, space-separated, no backgrounds',
         usesPowerline: false,
         overrides: {
             defaultSeparator: ' ',

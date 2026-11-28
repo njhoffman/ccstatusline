@@ -195,8 +195,8 @@ Widget styles are preset visual themes that control separators, padding, and ren
 
 | Style | Description |
 |-------|-------------|
-| **Minimal** | No separators or padding, compact display |
-| **Pure** | Bold foreground text only, no backgrounds or separators |
+| **Minimal** | Widgets separated by a single space, no padding, compact display |
+| **Pure** | Bold foreground text only, space-separated (with padding), no backgrounds |
 | **Slashed** | Forward slash `/` separators between widgets |
 | **Classic** | Default style with configurable separators (existing behavior) |
 | **Bubble** | Rounded bubble segments with colored backgrounds (requires Powerline fonts) |
