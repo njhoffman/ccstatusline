@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Fixed
+
+- Context widgets no longer read 0% on a resumed chat: Claude Code reports all-zero usage until
+  the chat's next API call, and the widgets now fall back to the transcript until then
+  (upstream PR #837).
+
 ## [2.11.0] - 2026-11-27
 
 ### Added
