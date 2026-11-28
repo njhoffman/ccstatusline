@@ -1101,7 +1101,8 @@ describe('jsonl transcript metrics', () => {
             speedWindowSeconds: [300],
             includeCompactionStats: true,
             includeThinkingEffort: true,
-            includeSessionName: true
+            includeSessionName: true,
+            includeTurnGrowth: true
         });
 
         expect(analysis).toEqual({
@@ -1139,7 +1140,9 @@ describe('jsonl transcript metrics', () => {
                 tokensReclaimed: 5
             },
             thinkingEffort: { value: 'high', known: true },
-            sessionName: 'Combined Session'
+            sessionName: 'Combined Session',
+            // The compaction at the end starts the turn history over
+            turnGrowths: []
         });
     });
 

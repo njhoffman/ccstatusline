@@ -117,6 +117,7 @@ export const WIDGET_MANIFEST: WidgetManifestEntry[] = [
     { type: 'worktree-branch', create: () => new widgets.GitWorktreeBranchWidget() },
     { type: 'worktree-original-branch', create: () => new widgets.GitWorktreeOriginalBranchWidget() },
     { type: 'compaction-counter', create: () => new widgets.CompactionCounterWidget() },
+    { type: 'turns-until-compaction', create: () => new widgets.TurnsUntilCompactionWidget() },
     { type: 'cache-timer', create: () => new widgets.CacheTimerWidget() },
     { type: 'transcript-path', create: () => new widgets.TranscriptPathWidget() },
     { type: 'cache-misses', create: () => new widgets.CacheMissesWidget() },

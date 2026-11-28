@@ -28,6 +28,11 @@ import {
     type ResolvedThinkingEffort
 } from './jsonl-metadata';
 import { getSessionNameFromRecord } from './jsonl-session';
+import {
+    collectTurnGrowthRecord,
+    createTurnGrowthState,
+    finishTurnGrowth
+} from './turn-growth';
 
 export interface SpeedMetricsCollection {
     sessionAverage: SpeedMetrics;
@@ -42,6 +47,7 @@ export interface TranscriptAnalysisOptions {
     includeCompactionStats?: boolean;
     includeThinkingEffort?: boolean;
     includeSessionName?: boolean;
+    includeTurnGrowth?: boolean;
 }
 
 export interface TranscriptAnalysis {
@@ -51,6 +57,8 @@ export interface TranscriptAnalysis {
     compactionData: CompactionData | null;
     thinkingEffort: ResolvedThinkingEffort | undefined;
     sessionName: string | null;
+    // Each finished turn's context growth since the last compaction
+    turnGrowths: number[] | null;
 }
 
 interface TranscriptScanOptions extends TranscriptAnalysisOptions { includeTokenMetrics?: boolean }
@@ -62,6 +70,7 @@ interface TranscriptScanResult {
     compactionData: CompactionData | null;
     thinkingEffort: ResolvedThinkingEffort | undefined;
     sessionName: string | null;
+    turnGrowths: number[] | null;
 }
 
 interface SpeedInterval {
@@ -622,7 +631,8 @@ function createEmptyScanResult(options: TranscriptScanOptions, speedWindows: num
             : null,
         compactionData: options.includeCompactionStats ? createCompactionStats() : null,
         thinkingEffort: undefined,
-        sessionName: null
+        sessionName: null,
+        turnGrowths: options.includeTurnGrowth ? [] : null
     };
 }
 
@@ -636,6 +646,7 @@ async function scanTranscript(transcriptPath: string, options: TranscriptScanOpt
     const tokenState = options.includeTokenMetrics ? createTokenMetricState() : null;
     const speedState = options.includeSpeedMetrics ? createSpeedMetricCollector() : null;
     const compactionData = options.includeCompactionStats ? createCompactionStats() : null;
+    const turnGrowthState = options.includeTurnGrowth ? createTurnGrowthState() : null;
     const referencedAgentIds = options.includeSpeedMetrics && options.includeSubagents
         ? new Set<string>()
         : null;
@@ -668,6 +679,9 @@ async function scanTranscript(transcriptPath: string, options: TranscriptScanOpt
             }
             if (compactionData) {
                 accumulateCompactionStats(compactionData, data);
+            }
+            if (turnGrowthState) {
+                collectTurnGrowthRecord(turnGrowthState, data);
             }
             if (options.includeThinkingEffort) {
                 const update = getThinkingEffortUpdate(data);
@@ -710,7 +724,8 @@ async function scanTranscript(transcriptPath: string, options: TranscriptScanOpt
             speedMetricsCollection,
             compactionData,
             thinkingEffort,
-            sessionName: sessionName ?? automaticTitle
+            sessionName: sessionName ?? automaticTitle,
+            turnGrowths: turnGrowthState ? finishTurnGrowth(turnGrowthState) : null
         };
     } catch {
         return emptyResult;
@@ -783,6 +798,7 @@ export async function getTranscriptAnalysis(
         speedMetricsCollection: result.speedMetricsCollection,
         compactionData: result.compactionData,
         thinkingEffort: result.thinkingEffort,
-        sessionName: result.sessionName
+        sessionName: result.sessionName,
+        turnGrowths: result.turnGrowths
     };
 }

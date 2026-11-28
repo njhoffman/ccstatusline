@@ -6,6 +6,16 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-11-28
+
+### Added
+
+- Turns Until Compaction widget: `Compact in: ~6 turns`, the room left under the usable window divided
+  by the median context growth of your last 5 turns since the last compaction. A turn is one of your
+  prompts and every tool call answering it; task notifications and messages from other sessions count
+  toward the turn they arrive in. It shows `compact due` at the window, nothing until 2 turns have
+  finished, and has a `far` hide state for estimates past 20 turns.
+
 ## [2.14.0] - 2026-11-28
 
 ### Added

@@ -70,6 +70,9 @@ export interface RenderContext {
     blockMetrics?: BlockMetrics | null;
     skillsMetrics?: SkillsMetrics | null;
     compactionData?: CompactionData | null;
+    // Each finished turn's context growth since the last compaction, from the
+    // transcript; set only when a widget needs it
+    turnGrowths?: number[] | null;
     terminalWidth?: number | null;
     isPreview?: boolean;
     minimalist?: boolean;

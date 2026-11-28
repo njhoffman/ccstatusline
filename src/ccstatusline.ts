@@ -132,6 +132,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
     const hasCompactionWidget = lines.some(line => line.some(item => item.type === 'compaction-counter'));
     const hasThinkingEffortWidget = lines.some(line => line.some(item => item.type === 'thinking-effort'));
     const hasSessionNameWidget = lines.some(line => line.some(item => item.type === 'session-name'));
+    const hasTurnsWidget = lines.some(line => line.some(item => item.type === 'turns-until-compaction'));
     const hasAccountEmailWidget = lines.some(line => line.some(item => item.type === 'claude-account-email'));
     const needsTranscriptThinkingEffort = hasThinkingEffortWidget
         && (!data.effort || !('level' in data.effort));
@@ -152,7 +153,8 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
             speedWindowSeconds: Array.from(requestedSpeedWindows),
             includeCompactionStats: hasCompactionWidget,
             includeThinkingEffort: needsTranscriptThinkingEffort,
-            includeSessionName: hasSessionNameWidget
+            includeSessionName: hasSessionNameWidget,
+            includeTurnGrowth: hasTurnsWidget
         })
         : Promise.resolve(null);
     const [transcriptAnalysis, usageData, claudeStatusData, accountEmail] = await Promise.all([
@@ -197,6 +199,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
             : undefined,
         skillsMetrics,
         compactionData,
+        turnGrowths: hasTurnsWidget ? (transcriptAnalysis?.turnGrowths ?? []) : undefined,
         terminalWidth: getTerminalWidth({
             sessionId: data.session_id,
             ttlSeconds: settings.terminalWidthCacheTtlSeconds
