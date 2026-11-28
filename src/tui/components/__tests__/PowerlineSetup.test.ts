@@ -82,8 +82,8 @@ describe('PowerlineSetup helpers', () => {
         };
 
         expect(getSeparatorDisplay(config)).toBe('\uE0B4 - Round Right');
-        expect(getCapDisplay(config, 'start')).toBe('\uE0B2 - Triangle');
-        expect(getCapDisplay(config, 'end')).toBe('\uE0B0 - Triangle');
+        expect(getCapDisplay(config, 'start')).toBe('\uE0B2 - Triangle Left');
+        expect(getCapDisplay(config, 'end')).toBe('\uE0B0 - Triangle Right');
         expect(getThemeDisplay(config)).toBe('Gruvbox');
     });
 
@@ -115,7 +115,7 @@ describe('PowerlineSetup helpers', () => {
         });
         expect(enabledItems[2]).toMatchObject({
             label: 'End Cap    ',
-            sublabel: '(\uE0BC - Diagonal)'
+            sublabel: '(\uE0BC - Forward Slant Right)'
         });
         expect(enabledItems[3]).toMatchObject({
             label: 'Themes     ',

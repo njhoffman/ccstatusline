@@ -6,6 +6,14 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.15.5] - 2026-11-28
+
+### Changed
+
+- The Powerline separator and cap presets come from one list, so a glyph has one name everywhere:
+  the caps that read Lower Triangle and Diagonal are Backward and Forward Slant, and the Triangle and
+  Round caps say Left or Right. A test fails if a list repeats a glyph.
+
 ## [2.15.4] - 2026-11-28
 
 ### Changed
