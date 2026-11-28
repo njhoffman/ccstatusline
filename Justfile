@@ -34,9 +34,15 @@ test *args:
     fi
     exec bun test "$@"
 
-# exit 1 when the link or the build is missing (deploy reinstalls then)
+# exit 1 when the link or the build is missing, or the build is stale: its version differs from package.json, or a source file is newer (deploy reinstalls then)
 install-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    [[ -f dist/ccstatusline.js ]]
-    [[ $(readlink -f "{{ bindir }}/ccstatusline") == "$(pwd -P)/dist/ccstatusline.js" ]]
+    build=dist/ccstatusline.js
+    [[ -f $build ]] || { echo "install-check: no $build" >&2; exit 1; }
+    [[ $(readlink -f "{{ bindir }}/ccstatusline") == "$(pwd -P)/$build" ]] || { echo "install-check: {{ bindir }}/ccstatusline does not link to $build" >&2; exit 1; }
+    want=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)
+    have=$(bun "$build" --version 2>/dev/null || true)
+    [[ $have == "$want" ]] || { echo "install-check: $build is ${have:-unreadable}, package.json is $want" >&2; exit 1; }
+    newer=$(find src package.json bun.lock -newer "$build" -type f -print -quit)
+    [[ -z $newer ]] || { echo "install-check: $newer is newer than $build" >&2; exit 1; }

@@ -6,6 +6,14 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.15.3] - 2026-11-28
+
+### Changed
+
+- `just install-check` also fails, naming the reason, when the build's version differs from
+  package.json or a file in src/, package.json or bun.lock is newer than the build, so deploy
+  rebuilds a stale install.
+
 ## [2.15.2] - 2026-11-28
 
 ### Fixed
