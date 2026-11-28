@@ -6,6 +6,15 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.15.2] - 2026-11-28
+
+### Fixed
+
+- A host that writes the status JSON but never closes the pipe no longer leaves ccstatusline
+  running: it renders what arrived after 5 seconds (`CCSTATUSLINE_STDIN_TIMEOUT_MS` changes it).
+  Based on upstream PR #548, keeping Bun's own stdin reader, which upstream's version replaced and
+  which input written in one go (as hooks send it) needs.
+
 ## [2.15.1] - 2026-11-28
 
 ### Fixed

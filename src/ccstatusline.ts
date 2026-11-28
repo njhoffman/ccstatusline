@@ -40,6 +40,7 @@ import {
     getWidgetSpeedWindowSeconds,
     isWidgetSpeedWindowEnabled
 } from './utils/speed-window';
+import { readStdin } from './utils/stdin';
 import {
     getPackageVersion,
     getTerminalWidth
@@ -80,35 +81,6 @@ function isDispatchableHookPayload(data: unknown): boolean {
         && DISPATCHABLE_HOOK_EVENT_NAMES.has(hookEventName)
         && typeof sessionId === 'string'
         && sessionId.length > 0;
-}
-
-async function readStdin(): Promise<string | null> {
-    // Check if stdin is a TTY (terminal) - if it is, there's no piped data
-    if (process.stdin.isTTY) {
-        return null;
-    }
-
-    const chunks: string[] = [];
-
-    try {
-        // Use Node.js compatible approach
-        if (typeof Bun !== 'undefined') {
-            // Bun environment
-            const decoder = new TextDecoder();
-            for await (const chunk of Bun.stdin.stream()) {
-                chunks.push(decoder.decode(chunk));
-            }
-        } else {
-            // Node.js environment
-            process.stdin.setEncoding('utf8');
-            for await (const chunk of process.stdin) {
-                chunks.push(chunk as string);
-            }
-        }
-        return chunks.join('');
-    } catch {
-        return null;
-    }
 }
 
 async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unknown>) {
