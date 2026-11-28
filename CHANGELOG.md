@@ -15,6 +15,9 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
   the staged/unstaged/untracked counts show nothing instead of a check mark or 0, output up to
   64 MiB is read, a cached git failure is retried after 5 seconds under Git Cache TTL 0, and JJ
   Changes shows its no-jj placeholder when `jj diff` fails (upstream PR #822).
+- Git Conflicts, Changes, Insertions and Deletions count the whole repository when the session is in
+  a subdirectory or `diff.relative` is set, and Git Untracked Files counts each file in a new
+  directory instead of the directory as one (upstream PR #823).
 
 ## [2.11.0] - 2026-11-27
 
