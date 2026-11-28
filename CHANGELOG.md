@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-11-28
+
 ### Changed
 
 - The fork's own settings changes are now counted in a `forkVersion` key, apart from upstream's
