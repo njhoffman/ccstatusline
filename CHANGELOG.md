@@ -11,6 +11,10 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 - Context widgets no longer read 0% on a resumed chat: Claude Code reports all-zero usage until
   the chat's next API call, and the widgets now fall back to the transcript until then
   (upstream PR #837).
+- A failed, slow or very large `git status` no longer reads as a clean tree: Git Clean Status and
+  the staged/unstaged/untracked counts show nothing instead of a check mark or 0, output up to
+  64 MiB is read, a cached git failure is retried after 5 seconds under Git Cache TTL 0, and JJ
+  Changes shows its no-jj placeholder when `jj diff` fails (upstream PR #822).
 
 ## [2.11.0] - 2026-11-27
 
