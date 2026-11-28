@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-11-27
+
 ### Added
 
 - Upstream merged through 2.2.34: the Extra Usage Today widget, a 256-color picker grid in Edit Colors
