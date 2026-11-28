@@ -6,6 +6,13 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.15.1] - 2026-11-28
+
+### Fixed
+
+- Input, Output and Total Speed no longer count a forked subagent's opening copy of the response
+  that started it, which read 2-3x the real rate as a fork started (upstream PR #820).
+
 ## [2.15.0] - 2026-11-28
 
 ### Added
