@@ -7,7 +7,11 @@ import { WidgetItemSchema } from './Widget';
 import { WidgetStyleSchema } from './WidgetStyle';
 
 // Current version - bump this when making breaking changes to the schema
-export const CURRENT_VERSION = 6;
+export const CURRENT_VERSION = 4;
+
+// This fork's own schema changes, numbered apart from upstream's version so the
+// two never collide (see src/utils/fork-migrations.ts)
+export const FORK_CURRENT_VERSION = 2;
 
 // Which side(s) of a widget the default padding is applied to
 export const DefaultPaddingSideSchema = z.enum(['both', 'left', 'right']);
@@ -47,6 +51,7 @@ export const SettingsSchema_v1 = z.object({
 // Main settings schema with defaults
 export const SettingsSchema = z.object({
     version: z.number().default(CURRENT_VERSION),
+    forkVersion: z.number().default(FORK_CURRENT_VERSION),
     lines: z.array(z.array(WidgetItemSchema))
         .min(1)
         .default([

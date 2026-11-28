@@ -6,6 +6,14 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Changed
+
+- The fork's own settings changes are now counted in a `forkVersion` key, apart from upstream's
+  `version`, so a future upstream format change can't be skipped or collide with the fork's. Existing
+  settings at the fork's version 5 or 6 are renumbered (to `version` 4 with `forkVersion` 1 or 2) on
+  their first load, with the original kept as `settings.json.v6.bak`; nothing else in them changes.
+  Exports from before this still import.
+
 ## [2.11.1] - 2026-11-27
 
 ### Fixed

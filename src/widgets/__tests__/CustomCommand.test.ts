@@ -129,6 +129,7 @@ describe('CustomCommandWidget', () => {
 
     const settings: Settings = {
         version: 3,
+        forkVersion: 2,
         lines: [],
         colorLevel: 2,
         defaultPadding: ' ',

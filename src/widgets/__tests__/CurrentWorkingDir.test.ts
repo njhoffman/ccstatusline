@@ -52,6 +52,7 @@ describe('CurrentWorkingDirWidget', () => {
 
     const defaultSettings: Settings = {
         version: 4,
+        forkVersion: 2,
         lines: [],
         colorLevel: 2,
         defaultPadding: ' ',

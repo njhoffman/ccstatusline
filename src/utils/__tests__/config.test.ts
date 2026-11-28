@@ -16,6 +16,7 @@ import {
 import {
     CURRENT_VERSION,
     DEFAULT_SETTINGS,
+    FORK_CURRENT_VERSION,
     type InstallationMetadata,
     type Settings
 } from '../../types/Settings';
@@ -188,6 +189,8 @@ describe('config utilities', () => {
             importPath,
             JSON.stringify({
                 version: CURRENT_VERSION + 1,
+                // Without it, versions 5 and 6 read as the fork's legacy numbers
+                forkVersion: FORK_CURRENT_VERSION,
                 lines: [[], [], []],
                 futureSetting: 'unsupported'
             }),
@@ -544,6 +547,68 @@ describe('config utilities', () => {
         const migrated = JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as { version?: number };
         expect(migrated.version).toBe(CURRENT_VERSION);
         expect(fs.readFileSync(`${settingsPath}.v1.bak`, 'utf-8')).toBe(original);
+    });
+
+    it('renumbers a legacy fork version 6 file and keeps the original beside it', async () => {
+        const { settingsPath, configDir } = getSettingsPaths();
+        fs.mkdirSync(configDir, { recursive: true });
+        const original = JSON.stringify({
+            version: 6,
+            widgetStyle: 'rainbow',
+            lines: [[{ id: '1', type: 'cache-read' }]]
+        });
+        fs.writeFileSync(settingsPath, original, 'utf-8');
+
+        const settings = await loadSettings();
+
+        expect(settings.version).toBe(CURRENT_VERSION);
+        expect(settings.forkVersion).toBe(FORK_CURRENT_VERSION);
+        expect(settings.widgetStyle).toBe('rainbow');
+        expect(settings.updatemessage).toBeUndefined();
+        const onDisk = JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as { version?: number; forkVersion?: number };
+        expect(onDisk).toEqual(expect.objectContaining({ version: CURRENT_VERSION, forkVersion: FORK_CURRENT_VERSION }));
+        expect(fs.readFileSync(`${settingsPath}.v6.bak`, 'utf-8')).toBe(original);
+    });
+
+    it('names the backup of a fork migration after both versions', async () => {
+        const { settingsPath, configDir } = getSettingsPaths();
+        fs.mkdirSync(configDir, { recursive: true });
+        const original = JSON.stringify({
+            version: CURRENT_VERSION,
+            forkVersion: 1,
+            lines: [[{ id: '1', type: 'tokens-cache-read' }]]
+        });
+        fs.writeFileSync(settingsPath, original, 'utf-8');
+
+        const settings = await loadSettings();
+
+        expect(settings.lines[0]?.[0]?.type).toBe('cache-read');
+        expect(settings.forkVersion).toBe(FORK_CURRENT_VERSION);
+        expect(fs.readFileSync(`${settingsPath}.v${CURRENT_VERSION}-f1.bak`, 'utf-8')).toBe(original);
+    });
+
+    it('writes forkVersion with every save', async () => {
+        const { settingsPath } = getSettingsPaths();
+
+        await saveSettings({ ...DEFAULT_SETTINGS, forkVersion: 0 });
+
+        const onDisk = JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as { version?: number; forkVersion?: number };
+        expect(onDisk).toEqual(expect.objectContaining({ version: CURRENT_VERSION, forkVersion: FORK_CURRENT_VERSION }));
+    });
+
+    it('imports an export from before forkVersion, at the fork\'s legacy version 6', async () => {
+        const { configDir } = getSettingsPaths();
+        const importPath = path.join(configDir, 'legacy-export.json');
+        fs.mkdirSync(configDir, { recursive: true });
+        fs.writeFileSync(importPath, JSON.stringify({ version: 6, widgetStyle: 'bubble', lines: [[{ id: '1', type: 'model' }]] }), 'utf-8');
+
+        const validation = await validateImportFile(importPath);
+
+        expect(validation.status).toBe('valid');
+        if (validation.status === 'valid') {
+            expect(validation.data.widgetStyle).toBe('bubble');
+            expect(validation.data.forkVersion).toBe(FORK_CURRENT_VERSION);
+        }
     });
 
     it('keeps the original of an older versioned file beside it when migrating', async () => {
@@ -1040,6 +1105,7 @@ describe('config utilities', () => {
         fs.mkdirSync(configDir, { recursive: true });
         const original = JSON.stringify({
             version: CURRENT_VERSION,
+            forkVersion: FORK_CURRENT_VERSION,
             lines: [[{ id: 'widget-1', type: 'model' }], [], []],
             colorLevel: 3,
             ...removed

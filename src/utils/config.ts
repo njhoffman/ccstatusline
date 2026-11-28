@@ -4,19 +4,21 @@ import * as path from 'node:path';
 
 import {
     CURRENT_VERSION,
+    FORK_CURRENT_VERSION,
     SettingsSchema,
     SettingsSchema_v1,
     type InstallationMetadata,
     type Settings
 } from '../types/Settings';
 
-import type { SkippedWidgetHooks } from './hooks';
 import {
-    detectVersion,
+    convertLegacyForkVersion,
+    describeMigrationOrigin,
     migrateConfig,
-    needsMigration,
-    normalizeVersionlessConfig
-} from './migrations';
+    needsMigration
+} from './fork-migrations';
+import type { SkippedWidgetHooks } from './hooks';
+import { normalizeVersionlessConfig } from './migrations';
 import { getPackageVersion } from './terminal';
 import { upgradeLegacyWidgetTypes } from './widgets';
 
@@ -184,10 +186,11 @@ export async function writeSettingsJson(settings: unknown, paths: SettingsPaths)
 }
 
 // Before a migration rewrites the file, the original is kept beside it as
-// <file>.v<N>.bak (N being the version it was migrated from), byte for byte. It
+// <file>.v<N>.bak (N being the version it was migrated from, see
+// describeMigrationOrigin), byte for byte. It
 // gets the original's permissions, since custom commands can carry credentials, and
 // is recreated because an existing file keeps its own permissions when overwritten.
-async function writeMigrationBackup(original: Buffer, fromVersion: number, paths: SettingsPaths): Promise<void> {
+async function writeMigrationBackup(original: Buffer, fromVersion: string, paths: SettingsPaths): Promise<void> {
     const backupPath = `${paths.settingsPath}.v${fromVersion}.bak`;
     const mode = await getReplacedFileMode(paths.settingsPath);
     try {
@@ -202,7 +205,7 @@ async function writeMigrationBackup(original: Buffer, fromVersion: number, paths
 
 // The bytes of settings.json and the version they'd be migrated from, or null when it
 // is missing or doesn't need migrating
-async function readUnmigratedSettings(paths: SettingsPaths): Promise<{ original: Buffer; fromVersion: number } | null> {
+async function readUnmigratedSettings(paths: SettingsPaths): Promise<{ original: Buffer; fromVersion: string } | null> {
     let original: Buffer;
     try {
         original = await readFile(paths.settingsPath);
@@ -220,7 +223,7 @@ async function readUnmigratedSettings(paths: SettingsPaths): Promise<{ original:
         return null;
     }
     return needsMigration(data, CURRENT_VERSION)
-        ? { original, fromVersion: detectVersion(data) }
+        ? { original, fromVersion: describeMigrationOrigin(data) }
         : null;
 }
 
@@ -280,7 +283,7 @@ export async function loadSettings(): Promise<Settings> {
         // A config without a version is v1, unless it holds settings that came after v1:
         // then needsMigration reports none and it is validated as the current version
         const hasVersion = typeof rawData === 'object' && rawData !== null && 'version' in rawData;
-        let migratedFrom: number | null = null;
+        let migratedFrom: string | null = null;
         if (needsMigration(rawData, CURRENT_VERSION)) {
             if (!hasVersion) {
                 // Parse as v1 to validate before migration
@@ -293,7 +296,7 @@ export async function loadSettings(): Promise<Settings> {
             }
 
             // Migrate to the current version (persisted below, only once it validates)
-            migratedFrom = detectVersion(rawData);
+            migratedFrom = describeMigrationOrigin(rawData);
             rawData = migrateConfig(rawData, CURRENT_VERSION);
         } else {
             rawData = normalizeVersionlessConfig(rawData);
@@ -357,7 +360,8 @@ export async function saveSettings(settings: Settings): Promise<SkippedWidgetHoo
     // Always include version when saving
     const settingsWithVersion = {
         ...settings,
-        version: CURRENT_VERSION
+        version: CURRENT_VERSION,
+        forkVersion: FORK_CURRENT_VERSION
     };
 
     await writeSettingsJson(settingsWithVersion, paths);
@@ -405,23 +409,25 @@ export async function validateImportFile(filePath: string): Promise<ImportValida
     } catch {
         return { status: 'invalid', reason: 'File is not valid JSON' };
     }
+    // An export from before forkVersion carries the fork's version 5 or 6
+    const versioned = convertLegacyForkVersion(parsed);
 
     if (
-        typeof parsed === 'object'
-        && parsed !== null
-        && 'version' in parsed
-        && typeof parsed.version === 'number'
-        && parsed.version > CURRENT_VERSION
+        typeof versioned === 'object'
+        && versioned !== null
+        && 'version' in versioned
+        && typeof versioned.version === 'number'
+        && versioned.version > CURRENT_VERSION
     ) {
         return {
             status: 'invalid',
-            reason: `Config version ${parsed.version} is newer than supported version ${CURRENT_VERSION}`
+            reason: `Config version ${versioned.version} is newer than supported version ${CURRENT_VERSION}`
         };
     }
 
-    const migrated = needsMigration(parsed, CURRENT_VERSION)
-        ? migrateConfig(parsed, CURRENT_VERSION)
-        : normalizeVersionlessConfig(parsed);
+    const migrated = needsMigration(versioned, CURRENT_VERSION)
+        ? migrateConfig(versioned, CURRENT_VERSION)
+        : normalizeVersionlessConfig(versioned);
 
     const result = SettingsSchema.safeParse(migrated);
     if (!result.success) {
@@ -438,7 +444,7 @@ export async function validateImportFile(filePath: string): Promise<ImportValida
     return { status: 'valid', data: result.data, presentKeys };
 }
 
-const IMPORT_EXCLUDED_KEYS = ['installation', 'version', 'updatemessage', 'exportedBy'] as const;
+const IMPORT_EXCLUDED_KEYS = ['installation', 'version', 'forkVersion', 'updatemessage', 'exportedBy'] as const;
 type ImportExcludedKey = typeof IMPORT_EXCLUDED_KEYS[number];
 
 export function applyImport(
@@ -487,7 +493,8 @@ export async function saveInstallationMetadata(metadata: InstallationMetadata | 
 
     const settingsWithVersion: Settings & { version: number } = {
         ...settings,
-        version: CURRENT_VERSION
+        version: CURRENT_VERSION,
+        forkVersion: FORK_CURRENT_VERSION
     };
 
     if (metadata) {
