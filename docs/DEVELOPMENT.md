@@ -129,7 +129,7 @@ Shared implementations under `src/widgets/shared/` cover Git counts, status indi
 
 A widget opts into label editing with `getLabelPrefix(item)` and renders through `formatRawOrLabeledValue()`. The common `e` action stores a verbatim override in `metadata.label`; an empty string suppresses the label, raw mode bypasses it, and resetting removes the override. Keep mode-dependent default labels in `getLabelPrefix()` so previews and rendered output agree. Return `undefined` in modes that do not support label editing; the editor offers `e` only when a label prefix is available and raw mode is off.
 
-Session Cost Rate reads `cost.total_cost_usd` and either `cost.total_api_duration_ms` (default) or `cost.total_duration_ms` from stdin; it requires at least 60,000 ms of the selected duration. Extra Usage Daily Budget uses the usage API's limit, spend, and currency fields, with UTC day counting in `shared/daily-budget.ts`; the current day always counts, even in weekdays-only mode.
+Session Cost Rate reads `cost.total_cost_usd` and either `cost.total_api_duration_ms` (default) or `cost.total_duration_ms` from stdin; it requires at least 60,000 ms of the selected duration. Session Lines Changed reads `cost.total_lines_added` and `cost.total_lines_removed`, shares Git Changes' `symbolInsertions`/`symbolDeletions` glyph keys, and renders nothing when neither count is present. Extra Usage Daily Budget uses the usage API's limit, spend, and currency fields, with UTC day counting in `shared/daily-budget.ts`; the current day always counts, even in weekdays-only mode.
 
 ## Git Commands and Terminal Output
 

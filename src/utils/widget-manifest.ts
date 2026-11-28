@@ -71,6 +71,7 @@ export const WIDGET_MANIFEST: WidgetManifestEntry[] = [
     { type: 'session-clock', create: () => new widgets.SessionClockWidget() },
     { type: 'session-cost', create: () => new widgets.SessionCostWidget() },
     { type: 'session-cost-rate', create: () => new widgets.SessionCostRateWidget() },
+    { type: 'session-lines-changed', create: () => new widgets.SessionLinesChangedWidget() },
     { type: 'block-timer', create: () => new widgets.BlockTimerWidget() },
     { type: 'terminal-width', create: () => new widgets.TerminalWidthWidget() },
     { type: 'version', create: () => new widgets.VersionWidget() },

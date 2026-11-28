@@ -40,6 +40,7 @@ export { ContextPercentageUsableWidget } from './ContextPercentageUsable';
 export { SessionClockWidget } from './SessionClock';
 export { SessionCostWidget } from './SessionCost';
 export { SessionCostRateWidget } from './SessionCostRate';
+export { SessionLinesChangedWidget } from './SessionLinesChanged';
 export { TerminalWidthWidget } from './TerminalWidth';
 export { VersionWidget } from './Version';
 export { CustomTextWidget } from './CustomText';

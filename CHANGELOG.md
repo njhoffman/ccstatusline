@@ -6,6 +6,15 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-11-28
+
+### Added
+
+- Session Lines Changed widget: the lines Claude added and removed this session, `(+156,-23)`, as
+  Claude Code reports them. Unlike Git Changes it counts Claude's edits, not the working-tree diff.
+  It shows nothing until Claude Code reports the counts, has a raw mode without the parentheses and
+  a `zero` hide state, and its `g` signs are shared with Git Changes.
+
 ## [2.12.0] - 2026-11-28
 
 ### Changed
