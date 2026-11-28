@@ -74,6 +74,7 @@ export const WIDGET_MANIFEST: WidgetManifestEntry[] = [
     { type: 'session-lines-changed', create: () => new widgets.SessionLinesChangedWidget() },
     { type: 'block-timer', create: () => new widgets.BlockTimerWidget() },
     { type: 'terminal-width', create: () => new widgets.TerminalWidthWidget() },
+    { type: 'test-progress', create: () => new widgets.TestProgressWidget() },
     { type: 'version', create: () => new widgets.VersionWidget() },
     { type: 'custom-text', create: () => new widgets.CustomTextWidget() },
     { type: 'custom-symbol', create: () => new widgets.CustomSymbolWidget() },

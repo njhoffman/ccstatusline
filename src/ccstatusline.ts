@@ -45,6 +45,10 @@ import {
     getTerminalWidth
 } from './utils/terminal';
 import { sanitizeTerminalText } from './utils/terminal-sanitize';
+import {
+    TEST_VIEW_FLAG,
+    runTestViewCommand
+} from './utils/test-progress';
 import { fetchAccountEmail } from './utils/usage';
 import { prefetchUsageDataIfNeeded } from './utils/usage-prefetch';
 import { ensureWindowsUtf8CodePage } from './utils/windows-code-page';
@@ -336,6 +340,14 @@ async function main() {
     if (process.argv.includes('--version')) {
         console.log(getPackageVersion());
         process.exit(0);
+    }
+
+    // Show or set the test-progress pane mode for this tmux pane
+    const testViewIndex = process.argv.indexOf(TEST_VIEW_FLAG);
+    if (testViewIndex !== -1) {
+        const result = runTestViewCommand(process.argv.slice(testViewIndex + 1));
+        (result.ok ? console.log : console.error)(result.message);
+        process.exit(result.ok ? 0 : 1);
     }
 
     // Parse --config before anything else

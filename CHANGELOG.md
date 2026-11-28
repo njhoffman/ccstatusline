@@ -6,6 +6,18 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-11-28
+
+### Added
+
+- Test progress pane modes: `ccstatusline --test-view [off|compact|verbose|default] [--global]`, and
+  the plugin's `/ccstatusline:tests` command, set the `@test_progress_pane` tmux option that
+  test-progress (shell 0.153.0 or later) reads to lay out its pane: `compact` is 4 rows below the
+  Claude pane with the progress bar, `verbose` half the width beside it with every test. It is set
+  per pane, so each Claude session keeps its own, or as the global default.
+- Test Progress widget: the pane mode a test run would use and the project's latest run, e.g.
+  `Tests: compact · 1179/4716 ✗2` while it runs and `✓4712` after.
+
 ## [2.13.2] - 2026-11-28
 
 ### Added

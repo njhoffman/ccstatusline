@@ -1,0 +1,283 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it
+} from 'vitest';
+
+import {
+    getTestProgressProject,
+    getTestProgressStateDir,
+    readLatestTestRun,
+    resolveTestProgressMode,
+    runTestViewCommand,
+    type TmuxRunner
+} from '../test-progress';
+
+const TMUX_ENV = { TMUX: '/tmp/tmux-1000/default,1,0', TMUX_PANE: '%5' };
+
+// A fake tmux holding @test_progress_pane per pane and globally, resolving a
+// pane's value the way tmux does: its own, else the global one
+function fakeTmux(initial: { pane?: string; global?: string } = {}) {
+    const state = { ...initial };
+    const calls: string[][] = [];
+    const tmux: TmuxRunner = (args) => {
+        calls.push(args);
+        const [command, ...rest] = args;
+        if (command === 'display-message') {
+            return state.pane ?? state.global ?? '';
+        }
+        if (command === 'show-options') {
+            return state.pane ?? '';
+        }
+        if (command === 'set-option') {
+            const key = rest.includes('-g') ? 'global' : 'pane';
+            if (rest.includes('-u')) {
+                state[key] = undefined;
+            } else {
+                state[key] = rest.at(-1);
+            }
+            return '';
+        }
+        return null;
+    };
+    return { tmux, state, calls };
+}
+
+describe('resolveTestProgressMode', () => {
+    it('is null outside tmux', () => {
+        expect(resolveTestProgressMode({}, fakeTmux({ global: 'compact' }).tmux)).toBeNull();
+        expect(resolveTestProgressMode({ TMUX: 'x' }, fakeTmux().tmux)).toBeNull();
+    });
+
+    it.each([
+        ['off', 'off'],
+        ['compact', 'compact'],
+        ['verbose', 'verbose'],
+        ['', 'default'],
+        ['on', 'default'],
+        ['sideways', 'default']
+    ])('reads the option %j as %s', (value, mode) => {
+        expect(resolveTestProgressMode(TMUX_ENV, fakeTmux({ pane: value }).tmux)).toBe(mode);
+    });
+
+    it('asks tmux for this pane, so tmux resolves window and global values', () => {
+        const { tmux, calls } = fakeTmux({ global: 'verbose' });
+
+        expect(resolveTestProgressMode(TMUX_ENV, tmux)).toBe('verbose');
+        expect(calls).toEqual([['display-message', '-p', '-t', '%5', '#{@test_progress_pane}']]);
+    });
+
+    it.each([
+        ['0', 'off'],
+        ['off', 'off'],
+        ['compact', 'compact'],
+        ['verbose', 'verbose']
+    ])('lets TEST_PROGRESS_PANE=%s override the option', (value, mode) => {
+        expect(resolveTestProgressMode({ ...TMUX_ENV, TEST_PROGRESS_PANE: value }, fakeTmux({ pane: 'verbose' }).tmux)).toBe(mode);
+    });
+
+    it('ignores other TEST_PROGRESS_PANE values, as test-progress does', () => {
+        expect(resolveTestProgressMode({ ...TMUX_ENV, TEST_PROGRESS_PANE: '1' }, fakeTmux({ pane: 'compact' }).tmux)).toBe('compact');
+    });
+
+    it('is null when tmux fails', () => {
+        expect(resolveTestProgressMode(TMUX_ENV, () => null)).toBeNull();
+    });
+});
+
+describe('runTestViewCommand', () => {
+    it('describes the mode and where it comes from', () => {
+        expect(runTestViewCommand([], TMUX_ENV, fakeTmux({ pane: 'compact' }).tmux))
+            .toEqual({ ok: true, message: 'Test pane: compact (set on this pane).' });
+        expect(runTestViewCommand([], TMUX_ENV, fakeTmux({ global: 'off' }).tmux))
+            .toEqual({ ok: true, message: 'Test pane: off (inherited).' });
+    });
+
+    it('sets the mode on this pane', () => {
+        const { tmux, state, calls } = fakeTmux({ global: 'off' });
+
+        const result = runTestViewCommand(['verbose'], TMUX_ENV, tmux);
+
+        expect(result).toEqual({ ok: true, message: 'Test pane: verbose for pane %5; this pane now uses verbose.' });
+        expect(state).toEqual({ global: 'off', pane: 'verbose' });
+        expect(calls[0]).toEqual(['set-option', '-p', '-t', '%5', '@test_progress_pane', 'verbose']);
+    });
+
+    it('sets the global default with --global, in either position', () => {
+        const { tmux, state } = fakeTmux();
+
+        expect(runTestViewCommand(['--global', 'compact'], TMUX_ENV, tmux).ok).toBe(true);
+        expect(state.global).toBe('compact');
+        expect(runTestViewCommand(['off', '--global'], TMUX_ENV, tmux).ok).toBe(true);
+        expect(state.global).toBe('off');
+    });
+
+    it('clears the pane setting with default, falling back to the global one', () => {
+        const { tmux, state, calls } = fakeTmux({ pane: 'compact', global: 'verbose' });
+
+        const result = runTestViewCommand(['default'], TMUX_ENV, tmux);
+
+        expect(result.message).toBe('Test pane: cleared for pane %5; this pane now uses verbose.');
+        expect(state.pane).toBeUndefined();
+        expect(calls[0]).toEqual(['set-option', '-p', '-t', '%5', '-u', '@test_progress_pane']);
+    });
+
+    it('notes a TEST_PROGRESS_PANE override', () => {
+        const result = runTestViewCommand(['verbose'], { ...TMUX_ENV, TEST_PROGRESS_PANE: '0' }, fakeTmux().tmux);
+
+        expect(result.message).toBe('Test pane: verbose for pane %5; this pane now uses off. TEST_PROGRESS_PANE=0 in this environment overrides the option.');
+    });
+
+    it.each([
+        [['sideways'], 'Unknown mode "sideways"'],
+        [['compact', 'verbose'], 'Usage:'],
+        [['--global'], '--global needs a mode']
+    ])('rejects %j', (args, message) => {
+        const result = runTestViewCommand(args, TMUX_ENV, fakeTmux().tmux);
+
+        expect(result.ok).toBe(false);
+        expect(result.message).toContain(message);
+    });
+
+    it('fails outside tmux and when tmux fails', () => {
+        const outside = runTestViewCommand(['compact'], {}, fakeTmux().tmux);
+        expect(outside.ok).toBe(false);
+        expect(outside.message).toContain('Not running inside tmux');
+        expect(runTestViewCommand([], {}, fakeTmux().tmux).ok).toBe(false);
+        expect(runTestViewCommand(['compact'], TMUX_ENV, () => null).ok).toBe(false);
+    });
+});
+
+describe('test-progress paths', () => {
+    it('uses TEST_PROGRESS_DIR, then XDG_STATE_HOME, then ~/.local/state', () => {
+        expect(getTestProgressStateDir({ TEST_PROGRESS_DIR: '/runs', XDG_STATE_HOME: '/state' })).toBe('/runs');
+        expect(getTestProgressStateDir({ XDG_STATE_HOME: '/state' })).toBe(path.join('/state', 'test-progress'));
+        expect(getTestProgressStateDir({})).toBe(path.join(os.homedir(), '.local', 'state', 'test-progress'));
+    });
+
+    it.each([
+        ['/home/u/ghq/ccstatusline', 'ccstatusline'],
+        ['/home/u/.shell', 'shell'],
+        ['/home/u/...', 'project']
+    ])('names %s %s', (root, project) => {
+        expect(getTestProgressProject(root)).toBe(project);
+    });
+});
+
+describe('readLatestTestRun', () => {
+    let stateDir: string;
+    let root: string;
+
+    beforeEach(() => {
+        stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-test-progress-'));
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-project-'));
+    });
+
+    afterEach(() => {
+        fs.rmSync(stateDir, { recursive: true, force: true });
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    // Spaced as Python's json.dumps writes it
+    function writeRun(records: (Record<string, unknown> | string)[]): void {
+        const projectDir = path.join(stateDir, getTestProgressProject(root));
+        const runDir = path.join(projectDir, 'run-1');
+        fs.mkdirSync(runDir, { recursive: true });
+        const lines = records.map(record => (typeof record === 'string' ? record : JSON.stringify(record).replace(/":/g, '": ').replace(/,"/g, ', "')));
+        fs.writeFileSync(path.join(runDir, 'events.jsonl'), `${lines.join('\n')}\n`);
+        fs.symlinkSync('run-1', path.join(projectDir, 'latest'));
+    }
+
+    const start = (overrides: Record<string, unknown> = {}) => ({ t: 'start', ts: 1, root, cwd: root, kind: 'bun', pid: 4242, host: 'box', ...overrides });
+    const result = (n: number, status: string) => ({ t: 'result', ts: 2, n, status, name: `test ${n}`, file: 'a.test.ts' });
+
+    function read(isAlive = true) {
+        return readLatestTestRun(root, { env: { TEST_PROGRESS_DIR: stateDir }, hostname: 'box', isAlive: () => isAlive });
+    }
+
+    it('is null without runs, and for a run of another root with the same name', () => {
+        expect(read()).toBeNull();
+
+        writeRun([start({ root: '/elsewhere/project' })]);
+        expect(read()).toBeNull();
+    });
+
+    it('is null while the newest run has no start record yet', () => {
+        writeRun([]);
+
+        expect(read()).toBeNull();
+    });
+
+    it('counts a live run as it goes, with its estimated plan', () => {
+        writeRun([
+            start(),
+            { t: 'plan', ts: 1, total: 10, est: true },
+            result(1, 'pass'),
+            result(2, 'fail'),
+            result(3, 'skip'),
+            '{"t": "result", "n": 4, "sta'
+        ]);
+
+        expect(read()).toEqual({
+            state: 'running',
+            done: 3,
+            passed: 1,
+            failed: 1,
+            skipped: 1,
+            total: 10,
+            totalEstimated: true,
+            counted: true,
+            exitStatus: null
+        });
+    });
+
+    it('keeps the largest plan when plans grow', () => {
+        writeRun([start(), { t: 'plan', total: 4 }, { t: 'plan', total: 9 }, result(1, 'pass')]);
+
+        expect(read()).toEqual(expect.objectContaining({ total: 9, totalEstimated: false }));
+    });
+
+    it('treats a run without an end whose process is gone, or on another host, as aborted', () => {
+        writeRun([start(), result(1, 'pass')]);
+        expect(read(false)?.state).toBe('aborted');
+
+        expect(readLatestTestRun(root, { env: { TEST_PROGRESS_DIR: stateDir }, hostname: 'other', isAlive: () => true })?.state).toBe('aborted');
+    });
+
+    it('reports a finished run from its end record', () => {
+        writeRun([start(), result(1, 'pass'), { t: 'end', status: 0, passed: 4712, failed: 0, skipped: 4, planned: 4716, aborted: false }]);
+
+        expect(read()).toEqual({
+            state: 'passed',
+            done: 4716,
+            passed: 4712,
+            failed: 0,
+            skipped: 4,
+            total: 4716,
+            totalEstimated: false,
+            counted: true,
+            exitStatus: 0
+        });
+    });
+
+    it('reports failures and aborts', () => {
+        writeRun([start(), { t: 'end', status: 1, passed: 5, failed: 2, skipped: 0, planned: 7, aborted: false }]);
+        expect(read()?.state).toBe('failed');
+    });
+
+    it('reads an aborted end as aborted', () => {
+        writeRun([start(), { t: 'end', status: null, passed: 1, failed: 0, skipped: 0, aborted: true }]);
+        expect(read()?.state).toBe('aborted');
+    });
+
+    it('judges a generic run, which has no counts, by its exit status', () => {
+        writeRun([start({ kind: 'generic' }), { t: 'end', status: 2, passed: 0, failed: 0, skipped: 0, planned: null, aborted: false }]);
+
+        expect(read()).toEqual(expect.objectContaining({ state: 'failed', counted: false, exitStatus: 2 }));
+    });
+});

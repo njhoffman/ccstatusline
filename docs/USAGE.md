@@ -94,6 +94,7 @@ The exact live compaction threshold is not included in the status payload. This 
 ### Environment, Layout & Custom
 
 - **Current Working Dir** / **Terminal Width** / **Memory Usage** - Show the current working directory, detected terminal width, and system memory usage. Current Working Dir can prepend an optional custom glyph, including when raw-value mode replaces the `cwd:` label. When combining home abbreviation with a segment limit, `~` is preserved without counting toward that limit. Press `l` in its editor to cycle clickable links (`off` → file manager → VS Code → Cursor → Zed). The displayed path still honors home abbreviation, segment limits, and fish-style shortening, while the link always targets the original absolute directory. File-manager links use `file://` URLs on POSIX and Windows, including UNC shares; local terminals need OSC 8 hyperlink support.
+- **Test Progress** - Show the [test-progress](#test-progress-pane) pane mode a test run started here would use, then this project's latest run: `compact · 1179/4716 ✗2` while it runs (`~` marks a total guessed from the last run), `✓4712` or `✗3` once it ends, `aborted` if it was stopped. Outside tmux it shows only the run, and nothing until there is one. The `no-run` hide state hides it until the project has a run.
 - **Transcript Path** - Show the path to the current session's transcript file.
 - **Remote Control Status** - Show whether Claude Code remote control is attached to the current session.
 - **Custom Text** / **Custom Symbol** / **Custom Command** / **Link** - Add user-defined text, a single symbol or emoji, custom command output, or a clickable OSC 8 hyperlink.
@@ -118,6 +119,25 @@ The override is checked before automatic width detection, so it also works in wr
 Claude Code 2.1.153 and later set `COLUMNS` to the current terminal width when running the status line. ccstatusline reads it after `CCSTATUSLINE_WIDTH` and before any probing, so on current Claude Code versions no width-detection subprocesses run. Invalid values fall back to detection the same way.
 
 On Linux, width detection first uses `/proc` and the terminal device directly, avoiding subprocesses when that probe succeeds. Portable `ps`/`stty` fallbacks run without shell wrappers. A probe result is reused throughout one render. If no width is found, that result can also be cached for the same session across renders (default: 5 seconds); a detected width is always re-probed on the next render so resizes take effect immediately. Adjust **Terminal Width Cache TTL** under **Configure Status Line**, or set `terminalWidthCacheTtlSeconds` to `0-300` in `settings.json`; `0` disables the cache across renders.
+
+## Test Progress Pane
+
+test-progress (from the `~/.shell` dotfiles) runs a project's tests and shows the run in a tmux pane beside the pane that started it. Its layout comes from the `@test_progress_pane` tmux option, which ccstatusline sets for you:
+
+| Mode | Pane |
+|------|------|
+| `compact` | 4 rows below this pane: the progress bar, the running test and the latest failure |
+| `verbose` | Half the width beside this pane, listing every test under its file |
+| `off` | No pane |
+| `default` | test-progress's own default, 45% beside this pane (clears this pane's setting) |
+
+```bash
+ccstatusline --test-view             # the mode this pane uses, and whether it is set here or inherited
+ccstatusline --test-view compact     # this pane only
+ccstatusline --test-view off --global  # the default for every pane without its own setting
+```
+
+In Claude Code, the plugin's `/ccstatusline:tests [mode] [--global]` command does the same. The setting is a pane option, so each Claude session keeps its own, and tmux falls back to the window, session and global values. `TEST_PROGRESS_PANE` in test-progress's environment overrides the option. The Test Progress widget shows the mode a run would use and the project's latest run.
 
 ## Powerline Separators and Caps
 

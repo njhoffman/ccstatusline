@@ -42,6 +42,7 @@ export { SessionCostWidget } from './SessionCost';
 export { SessionCostRateWidget } from './SessionCostRate';
 export { SessionLinesChangedWidget } from './SessionLinesChanged';
 export { TerminalWidthWidget } from './TerminalWidth';
+export { TestProgressWidget } from './TestProgress';
 export { VersionWidget } from './Version';
 export { CustomTextWidget } from './CustomText';
 export { CustomSymbolWidget } from './CustomSymbol';
