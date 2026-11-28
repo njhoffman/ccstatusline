@@ -230,7 +230,6 @@ describe('ItemsEditor', () => {
             await pressKey(stdin, stdout, '\r', '1. Model (label: "M ")');
             await pressKey(stdin, stdout, 'r', '(raw value)');
             const rawOutput = stripAnsi(stdout.getOutput());
-            expect(rawOutput).toContain('(raw value)');
             expect(rawOutput).not.toContain('(e)dit label…');
             expect(rawOutput).not.toContain('(label:');
         } finally {
@@ -334,7 +333,6 @@ describe('ItemsEditor', () => {
             }
             await pressKey(stdin, stdout, '\r', `1. ${name}`);
             const output = stripAnsi(stdout.getOutput());
-            expect(output).toContain(`1. ${name}`);
             if (keepsLabel) {
                 expect(output).toContain('(label: "M ")');
             } else {
@@ -620,9 +618,64 @@ describe('ItemsEditor', () => {
             });
             stdin.write('l');
             await waitFor(() => {
+                expect(lastFrame()).toContain('link: Zed');
+            });
+            stdin.write('l');
+            await waitFor(() => {
                 expect(lastFrame()).toContain('Current Working Dir (~, segments: 2)');
                 expect(lastFrame()).not.toContain('link:');
             });
+        } finally {
+            instance.unmount();
+            instance.cleanup();
+            stdin.destroy();
+            stdout.destroy();
+            stderr.destroy();
+        }
+    });
+
+    it('turns fish style off when a cwd segment count is saved', async () => {
+        const stdin = createMockStdin();
+        const stdout = createMockStdout();
+        const stderr = createMockStdout();
+        // Debug mode writes whole frames; the last one starts at the last title
+        const lastFrame = () => {
+            const output = stripAnsi(stdout.getOutput());
+            return output.slice(output.lastIndexOf('Edit Line 1'));
+        };
+
+        const instance = render(
+            React.createElement(StatefulItemsEditor, { initialWidgets: [{ id: '1', type: 'current-working-dir', metadata: { fishStyle: 'true' } }] }),
+            {
+                stdin,
+                stdout,
+                stderr,
+                debug: true,
+                exitOnCtrlC: false,
+                patchConsole: false
+            }
+        );
+
+        try {
+            await waitFor(() => {
+                expect(lastFrame()).toContain('▶  1. Current Working Dir (fish-style)');
+            });
+
+            stdin.write('s');
+            await waitFor(() => {
+                expect(lastFrame()).toContain('Enter number of segments to display');
+            });
+
+            stdin.write('2');
+            await waitFor(() => {
+                expect(lastFrame()).toContain('(blank for full path): 2');
+            });
+
+            stdin.write('\r');
+            await waitFor(() => {
+                expect(lastFrame()).toContain('▶  1. Current Working Dir (segments: 2)');
+            });
+            expect(lastFrame()).not.toContain('fish-style');
         } finally {
             instance.unmount();
             instance.cleanup();

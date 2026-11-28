@@ -1,4 +1,5 @@
 import {
+    afterEach,
     describe,
     expect,
     it,
@@ -7,29 +8,24 @@ import {
 
 import { generateGuid } from '../guid';
 
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-
 describe('generateGuid', () => {
-    it('produces UUID v4 ids', () => {
-        for (let run = 0; run < 100; run++) {
-            expect(generateGuid()).toMatch(UUID_V4);
-        }
+    afterEach(() => {
+        vi.restoreAllMocks();
     });
 
-    it('stays in format at both ends of the random range', () => {
-        const random = vi.spyOn(Math, 'random');
-        try {
-            random.mockReturnValue(0);
-            expect(generateGuid()).toMatch(UUID_V4);
-            random.mockReturnValue(0.999999);
-            expect(generateGuid()).toMatch(UUID_V4);
-        } finally {
-            random.mockRestore();
-        }
+    it('generates a version 4 UUID', () => {
+        expect(generateGuid()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     });
 
-    it('does not repeat', () => {
-        const ids = new Set(Array.from({ length: 1000 }, () => generateGuid()));
-        expect(ids.size).toBe(1000);
+    it.each([
+        { random: 0, expected: '00000000-0000-4000-8000-000000000000' },
+        { random: 0.0625, expected: '11111111-1111-4111-9111-111111111111' },
+        { random: 0.5, expected: '88888888-8888-4888-8888-888888888888' },
+        // The largest value Math.random() can return
+        { random: 1 - Number.EPSILON / 2, expected: 'ffffffff-ffff-4fff-bfff-ffffffffffff' }
+    ])('turns Math.random() = $random into $expected', ({ random, expected }) => {
+        vi.spyOn(Math, 'random').mockReturnValue(random);
+
+        expect(generateGuid()).toBe(expected);
     });
 });

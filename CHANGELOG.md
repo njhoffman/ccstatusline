@@ -6,6 +6,27 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- Upstream merged through 2.2.34: the Extra Usage Today widget, a 256-color picker grid in Edit Colors
+  (`a`, at 256 colors and truecolor), brackets and per-level colors for Thinking Effort, and Zed as an
+  IDE link mode for Current Working Dir and Git Root Dir.
+- Context Bar has a thin `line` display mode; `p` now cycles medium, full, short and line bars, and the
+  label modes (`l`) apply to it too.
+
+### Fixed
+
+- Upstream fixes through 2.2.34: emoji kept whole in editors and abbreviated paths, Nerd Font icons
+  aligned in Ghostty and kitty, usage widgets refresh in idle sessions, Configure Status Line opens
+  before an install, settings-write failures are reported, and update checks honor proxies and deadlines.
+- The usage percent widgets keep their longer explanations after upstream folded them into one class.
+- A read-only `settings.json` is no longer replaced by the atomic save: the save fails and is reported,
+  as upstream now expects, instead of quietly overwriting a file you protected.
+- Extra Usage Today has a longer explanation in the widget picker.
+- Thinking Effort's new color editor no longer pulls ink into every status line render.
+- Menus keep their highlight when their item count changes, as upstream does, without losing the
+  fork's guard against fast keypresses pulling the cursor back.
+
 ## [2.10.0] - 2026-11-14
 
 ### Added

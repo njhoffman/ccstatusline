@@ -18,12 +18,13 @@ import {
 import { formatTokens } from '../utils/renderer';
 import { makeUsageProgressBar } from '../utils/usage';
 
+import { makeLineProgressBar } from './shared/progress-bar';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 import { makeSliderBar } from './shared/usage-display';
 
 const LABEL = 'Context: ';
 
-type DisplayMode = 'progress' | 'progress-short' | 'slider';
+type DisplayMode = 'progress' | 'progress-short' | 'slider' | 'line';
 type LabelMode = 'full' | 'percent' | 'tokens' | 'none';
 
 const LABEL_MODE_TEXT: Record<Exclude<LabelMode, 'full'>, string> = {
@@ -34,7 +35,7 @@ const LABEL_MODE_TEXT: Record<Exclude<LabelMode, 'full'>, string> = {
 
 function getDisplayMode(item: WidgetItem): DisplayMode {
     const mode = item.metadata?.display;
-    if (mode === 'progress' || mode === 'slider') {
+    if (mode === 'progress' || mode === 'slider' || mode === 'line') {
         return mode;
     }
     // Legacy 'slider-only' is a slider with no label (see getLabelMode)
@@ -80,6 +81,17 @@ function normalizeMetadata(item: WidgetItem): Record<string, string> {
     return metadata;
 }
 
+function makeBar(mode: DisplayMode, percent: number): string {
+    switch (mode) {
+        case 'slider':
+            return makeSliderBar(percent);
+        case 'line':
+            return makeLineProgressBar(percent);
+        default:
+            return makeUsageProgressBar(percent, mode === 'progress' ? 32 : 16);
+    }
+}
+
 export class ContextBarWidget implements Widget {
     getDefaultColor(): string { return 'blue'; }
     getDescription(): string { return 'Shows context usage as a progress bar'; }
@@ -96,6 +108,8 @@ export class ContextBarWidget implements Widget {
             modifiers.push('medium bar');
         } else if (mode === 'slider') {
             modifiers.push('short bar');
+        } else if (mode === 'line') {
+            modifiers.push('line bar');
         }
 
         const labelMode = getLabelMode(item);
@@ -116,7 +130,9 @@ export class ContextBarWidget implements Widget {
                 ? 'progress'
                 : currentMode === 'progress'
                     ? 'slider'
-                    : 'progress-short';
+                    : currentMode === 'slider'
+                        ? 'line'
+                        : 'progress-short';
 
             return {
                 ...item,
@@ -163,10 +179,7 @@ export class ContextBarWidget implements Widget {
             const usedDisplay = formatTokens(50000, tokenFormat, 0);
             const totalDisplay = formatTokens(200000, tokenFormat, 0);
             const percentDisplay = formatPercent(25, percentFormat, 0);
-            const previewBar = displayMode === 'slider'
-                ? makeSliderBar(25)
-                : makeUsageProgressBar(25, displayMode === 'progress' ? 32 : 16);
-            const previewDisplay = formatBarLabel(previewBar, labelMode, usedDisplay, totalDisplay, percentDisplay);
+            const previewDisplay = formatBarLabel(makeBar(displayMode, 25), labelMode, usedDisplay, totalDisplay, percentDisplay);
             return formatRawOrLabeledValue(item, this.getLabelPrefix(), previewDisplay);
         }
 
@@ -190,10 +203,7 @@ export class ContextBarWidget implements Widget {
         const totalDisplay = formatTokens(total, tokenFormat, 0);
         const percentDisplay = formatPercent(clampedPercent, percentFormat, 0);
 
-        const bar = displayMode === 'slider'
-            ? makeSliderBar(clampedPercent)
-            : makeUsageProgressBar(clampedPercent, displayMode === 'progress' ? 32 : 16);
-        const display = formatBarLabel(bar, labelMode, usedDisplay, totalDisplay, percentDisplay);
+        const display = formatBarLabel(makeBar(displayMode, clampedPercent), labelMode, usedDisplay, totalDisplay, percentDisplay);
 
         return formatRawOrLabeledValue(item, this.getLabelPrefix(), display);
     }
