@@ -12,7 +12,7 @@ import {
     type ListEntry
 } from './List';
 
-type TtlField = 'gitCacheTtl' | 'customCommandCacheTtl' | 'terminalWidthCacheTtl';
+type TtlField = 'gitCacheTtl' | 'customCommandCacheTtl' | 'terminalWidthCacheTtl' | 'stickyWidthHold';
 type ConfigureStatusLineValue = 'refreshInterval' | TtlField;
 
 function getRefreshInputValue(interval: number | null): string {
@@ -55,7 +55,8 @@ export function buildConfigureStatusLineItems(
     gitCacheTtlSeconds: number,
     customCommandCacheTtlSeconds: number,
     terminalWidthCacheTtlSeconds: number,
-    isClaudeInstalled = true
+    isClaudeInstalled = true,
+    stickyWidthSeconds = 300
 ): ListEntry<ConfigureStatusLineValue>[] {
     return [
         {
@@ -84,6 +85,12 @@ export function buildConfigureStatusLineItems(
             sublabel: getCacheTtlSublabel(terminalWidthCacheTtlSeconds),
             value: 'terminalWidthCacheTtl',
             description: 'How long a cached "no TTY detected" result is trusted before re-probing the terminal width. Enter 0-300 seconds;\n0 disables the cache (always re-probes). A detected width is never cached across renders, only this no-TTY result is.'
+        },
+        {
+            label: '📏 Sticky Width Hold',
+            sublabel: `(${stickyWidthSeconds}s)`,
+            value: 'stickyWidthHold',
+            description: 'How long a widget with sticky width (set with W in Edit Lines) keeps its widest width before shrinking to fit what it shows now. Enter 0-3600 seconds.'
         }
     ];
 }
@@ -140,6 +147,10 @@ export function validateTerminalWidthCacheTtlInput(value: string): string | null
     return validateTtlInput(value, 'Terminal Width cache TTL', 300);
 }
 
+export function validateStickyWidthHoldInput(value: string): string | null {
+    return validateTtlInput(value, 'sticky width hold', 3600);
+}
+
 interface TtlFieldConfig {
     currentValue: number;
     maxInputLength: number;
@@ -159,10 +170,12 @@ export interface RefreshIntervalMenuProps {
     gitCacheTtlSeconds: number;
     customCommandCacheTtlSeconds: number;
     terminalWidthCacheTtlSeconds: number;
+    stickyWidthSeconds?: number;
     onUpdate: (interval: number | null) => void;
     onGitCacheTtlUpdate: (ttlSeconds: number) => void;
     onCustomCommandCacheTtlUpdate: (ttlSeconds: number) => void;
     onTerminalWidthCacheTtlUpdate: (ttlSeconds: number) => void;
+    onStickyWidthHoldUpdate?: (seconds: number) => void;
     onBack: () => void;
 }
 
@@ -173,10 +186,12 @@ export const RefreshIntervalMenu: React.FC<RefreshIntervalMenuProps> = ({
     gitCacheTtlSeconds,
     customCommandCacheTtlSeconds,
     terminalWidthCacheTtlSeconds,
+    stickyWidthSeconds = 300,
     onUpdate,
     onGitCacheTtlUpdate,
     onCustomCommandCacheTtlUpdate,
     onTerminalWidthCacheTtlUpdate,
+    onStickyWidthHoldUpdate,
     onBack
 }) => {
     const [editingRefreshInterval, setEditingRefreshInterval] = useState(false);
@@ -214,6 +229,15 @@ export const RefreshIntervalMenu: React.FC<RefreshIntervalMenuProps> = ({
             hint: '0 disables the cache (always re-probes).',
             validate: validateTerminalWidthCacheTtlInput,
             onSave: onTerminalWidthCacheTtlUpdate
+        },
+        stickyWidthHold: {
+            currentValue: stickyWidthSeconds,
+            maxInputLength: 4,
+            prompt: 'Enter sticky width hold in seconds (0-3600):',
+            helperText: 'A widget with sticky width keeps its widest width this long, so values that change length don\'t shift the line.',
+            hint: '0 lets a sticky widget shrink on the next render.',
+            validate: validateStickyWidthHoldInput,
+            onSave: (seconds: number) => { onStickyWidthHoldUpdate?.(seconds); }
         }
     };
 
@@ -343,7 +367,8 @@ export const RefreshIntervalMenu: React.FC<RefreshIntervalMenuProps> = ({
                         gitCacheTtlSeconds,
                         customCommandCacheTtlSeconds,
                         terminalWidthCacheTtlSeconds,
-                        isClaudeInstalled
+                        isClaudeInstalled,
+                        stickyWidthSeconds
                     )}
                     onSelect={(value) => {
                         if (value === 'back') {

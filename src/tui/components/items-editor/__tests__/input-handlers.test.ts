@@ -17,6 +17,10 @@ import {
     getHideKeybind
 } from '../../../../widgets/shared/hideable';
 import {
+    EDIT_WIDTH_ACTION,
+    getWidthKeybind
+} from '../../WidthEditor';
+import {
     handleMoveInputMode,
     handleNormalInputMode,
     handlePickerInputMode,
@@ -916,6 +920,39 @@ describe('items-editor input handlers', () => {
             | undefined;
         expect(customEditorState?.action).toBe(EDIT_HIDE_STATES_ACTION);
         expect(customEditorState?.widget?.type).toBe('git-branch');
+    });
+
+    it('opens the shared width editor for the injected width keybind', () => {
+        const widgets: WidgetItem[] = [
+            { id: '1', type: 'session-cost' }
+        ];
+        const onUpdate = vi.fn();
+        const setCustomEditorWidget = vi.fn();
+
+        handleNormalInputMode({
+            input: 'W',
+            key: { shift: true },
+            widgets,
+            selectedIndex: 0,
+            separatorChars: ['|', '-'],
+            onBack: vi.fn(),
+            onUpdate,
+            setSelectedIndex: vi.fn(),
+            setMoveMode: vi.fn(),
+            setShowClearConfirm: vi.fn(),
+            openWidgetPicker: vi.fn(),
+            getCustomKeybindsForWidget: (widgetImpl, widget) => [
+                ...(widgetImpl.getCustomKeybinds ? widgetImpl.getCustomKeybinds(widget) : []),
+                getWidthKeybind()
+            ],
+            setCustomEditorWidget
+        });
+
+        expect(onUpdate).not.toHaveBeenCalled();
+        const customEditorState = setCustomEditorWidget.mock.calls[0]?.[0] as
+            | { action?: string; widget?: WidgetItem }
+            | undefined;
+        expect(customEditorState?.action).toBe(EDIT_WIDTH_ACTION);
     });
 
     it('opens custom editor for skills list limit action', () => {

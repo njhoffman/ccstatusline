@@ -131,6 +131,7 @@ export class CustomCommandWidget implements Widget {
         return item.preserveColors === true;
     }
 
+    handlesMaxWidth(): boolean { return true; }
     supportsRawValue(): boolean { return false; }
     supportsColors(item: WidgetItem): boolean {
         // Only supports colors if preserveColors is false

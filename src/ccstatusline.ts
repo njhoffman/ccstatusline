@@ -53,6 +53,7 @@ import {
 import { updateTurnCost } from './utils/turn-cost';
 import { fetchAccountEmail } from './utils/usage';
 import { prefetchUsageDataIfNeeded } from './utils/usage-prefetch';
+import { applyWidgetWidths } from './utils/widget-width';
 import { ensureWindowsUtf8CodePage } from './utils/windows-code-page';
 
 // Captured before --config is parsed out of process.argv, so the dev reload
@@ -198,6 +199,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
 
     // Always pre-render all widgets once (for efficiency)
     const preRenderedLines = preRenderAllWidgets(lines, settings, context);
+    applyWidgetWidths(preRenderedLines, { sessionId: data.session_id, holdMs: settings.stickyWidthSeconds * 1000 });
     const preCalculatedMaxWidths = calculateMaxWidthsFromPreRendered(preRenderedLines, settings);
 
     // Render each line using pre-rendered content

@@ -715,6 +715,84 @@ export function truncateStyledText(
     return output + ellipsis;
 }
 
+/**
+ * Cuts styled text to maxWidth visible columns from the start, keeping its end
+ * behind a leading "...". Escape sequences are all kept, so the colors and
+ * links in force at the cut still apply to what remains.
+ */
+export function truncateStyledTextStart(text: string, maxWidth: number): string {
+    if (maxWidth <= 0) {
+        return '';
+    }
+
+    const visibleWidth = getVisibleWidth(text);
+    if (visibleWidth <= maxWidth) {
+        return text;
+    }
+
+    const ellipsis = '...';
+    const ellipsisWidth = stringWidth(ellipsis);
+    if (maxWidth <= ellipsisWidth) {
+        return '.'.repeat(maxWidth);
+    }
+
+    // Drop leading clusters until what is left fits beside the ellipsis
+    const toDrop = visibleWidth - (maxWidth - ellipsisWidth);
+    const visibleText = getVisibleText(text);
+    let visibleIndex = 0;
+    let dropped = 0;
+    let output = '';
+    let index = 0;
+
+    while (index < text.length) {
+        const escape = parseEscapeSequence(text, index);
+        if (escape) {
+            output += escape.sequence;
+            index = escape.nextIndex;
+            continue;
+        }
+
+        const cluster = consumeDisplayCluster(visibleText, visibleIndex);
+        if (!cluster) {
+            break;
+        }
+
+        const keep = dropped >= toDrop;
+        if (!keep) {
+            dropped += getClusterWidth(cluster.text);
+        }
+
+        let remaining = cluster.text.length;
+        while (remaining > 0 && index < text.length) {
+            const inner = parseEscapeSequence(text, index);
+            if (inner) {
+                output += inner.sequence;
+                index = inner.nextIndex;
+                continue;
+            }
+
+            const codePoint = text.codePointAt(index);
+            if (codePoint === undefined) {
+                break;
+            }
+
+            const character = String.fromCodePoint(codePoint);
+            if (keep) {
+                output += character;
+            }
+            index += character.length;
+            remaining -= character.length;
+        }
+
+        visibleIndex = cluster.nextIndex;
+    }
+
+    // The ellipsis goes after the color codes that open the text, so it takes
+    // their color
+    const leadingCodes = /^(?:\x1b\[[0-9;:]*m)*/.exec(output)?.[0] ?? '';
+    return leadingCodes + ellipsis + output.slice(leadingCodes.length);
+}
+
 // Paint a foreground gradient across the visible characters of a styled line,
 // assigning each display cluster a color based on its column position so the
 // gradient spans the whole line. Escape sequences (SGR, OSC-8 hyperlinks) pass

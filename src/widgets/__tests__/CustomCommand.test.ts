@@ -139,6 +139,7 @@ describe('CustomCommandWidget', () => {
         widgetStyle: 'classic',
         gitCacheTtlSeconds: 5,
         terminalWidthCacheTtlSeconds: 5,
+        stickyWidthSeconds: 300,
         customCommandCacheTtlSeconds: 0,
         minimalistMode: false,
         powerline: {

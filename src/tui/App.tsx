@@ -1601,6 +1601,7 @@ export const App: React.FC = () => {
                         isClaudeInstalled={isClaudeInstalled}
                         gitCacheTtlSeconds={settings.gitCacheTtlSeconds}
                         terminalWidthCacheTtlSeconds={settings.terminalWidthCacheTtlSeconds}
+                        stickyWidthSeconds={settings.stickyWidthSeconds}
                         customCommandCacheTtlSeconds={settings.customCommandCacheTtlSeconds}
                         onUpdate={(interval) => {
                             const previous = currentRefreshInterval;
@@ -1628,6 +1629,17 @@ export const App: React.FC = () => {
                             });
                             setFlashMessage({
                                 text: '✓ Git cache TTL updated',
+                                color: 'green'
+                            });
+                            setScreen('main');
+                        }}
+                        onStickyWidthHoldUpdate={(seconds) => {
+                            setSettings({
+                                ...settings,
+                                stickyWidthSeconds: seconds
+                            });
+                            setFlashMessage({
+                                text: '✓ Sticky width hold updated',
                                 color: 'green'
                             });
                             setScreen('main');

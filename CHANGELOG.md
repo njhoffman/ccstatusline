@@ -6,6 +6,16 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-02
+
+### Added
+
+- Width options for every widget, so values that change length or widgets that come and go no
+  longer shift the rest of the line. `W` in the line editor sets a minimum width, a sticky width
+  (the widest the widget has been lately, held for 5 minutes by default, set under Configure
+  Status Line), which side the padding goes on, and a maximum width cut at the end, the start or
+  with no marker. A padded widget with nothing to show keeps its space as blanks.
+
 ## [2.17.0] - 2026-12-02
 
 ### Added

@@ -46,6 +46,11 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { HideStatesEditor } from './HideStatesEditor';
 import { LabelEditor } from './LabelEditor';
 import {
+    EDIT_WIDTH_ACTION,
+    WidthEditor,
+    getWidthKeybind
+} from './WidthEditor';
+import {
     handleMoveInputMode,
     handleNormalInputMode,
     handlePickerInputMode,
@@ -224,6 +229,9 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
         if (!widget.rawValue && widgetImpl.getLabelPrefix?.(widget) !== undefined) {
             keybinds.push(getLabelKeybind());
         }
+
+        // Every widget can be given a width; like 'h', widgets leave 'W' unbound
+        keybinds.push(getWidthKeybind());
 
         return keybinds;
     };
@@ -467,6 +475,17 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
             <HideStatesEditor
                 widget={customEditorWidget.widget}
                 states={customEditorWidget.impl.getHideableStates?.() ?? []}
+                onComplete={handleEditorComplete}
+                onCancel={handleEditorCancel}
+            />
+        );
+    }
+
+    if (customEditorWidget?.action === EDIT_WIDTH_ACTION) {
+        return (
+            <WidthEditor
+                widget={customEditorWidget.widget}
+                editsMaxWidth={customEditorWidget.impl.handlesMaxWidth?.() !== true}
                 onComplete={handleEditorComplete}
                 onCancel={handleEditorCancel}
             />

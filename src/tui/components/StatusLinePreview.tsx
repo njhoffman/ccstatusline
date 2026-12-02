@@ -23,6 +23,7 @@ import {
 } from '../../utils/renderer';
 import { advanceGlobalSeparatorIndex } from '../../utils/separator-index';
 import { sanitizeTerminalText } from '../../utils/terminal-sanitize';
+import { applyWidgetWidths } from '../../utils/widget-width';
 
 export interface StatusLinePreviewProps {
     lines: WidgetItem[][];
@@ -82,6 +83,8 @@ export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, ter
             gitCacheTtlSeconds: settings.gitCacheTtlSeconds,
             customCommandCacheTtlSeconds: settings.customCommandCacheTtlSeconds
         });
+        // No session in the editor, so sticky widths stay off here
+        applyWidgetWidths(preRenderedLines, { holdMs: 0 });
         const preCalculatedMaxWidths = calculateMaxWidthsFromPreRendered(preRenderedLines, settings);
 
         let globalSeparatorIndex = 0;

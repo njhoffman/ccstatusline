@@ -150,6 +150,7 @@ export class GitRootDirWidget implements Widget {
         return null;
     }
 
+    handlesMaxWidth(): boolean { return true; }
     supportsRawValue(): boolean { return false; }
     supportsColors(item: WidgetItem): boolean { return true; }
 

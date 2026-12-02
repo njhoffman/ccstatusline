@@ -85,6 +85,8 @@ export const SettingsSchema = z.object({
     // reused until .git/HEAD or .git/index changes, and a failed command is
     // retried after 5 seconds.
     terminalWidthCacheTtlSeconds: z.number().min(0).max(300).default(5),
+    // How long a sticky-width widget keeps its widest width before shrinking
+    stickyWidthSeconds: z.number().int().min(0).max(3600).default(300),
     customCommandCacheTtlSeconds: z.number().min(0).max(60).default(0),
     minimalistMode: z.boolean().default(false),
     powerline: PowerlineConfigSchema.default({

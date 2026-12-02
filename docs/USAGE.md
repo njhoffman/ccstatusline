@@ -350,6 +350,17 @@ Numeric widgets support three display styles without changing their underlying v
 
 Select a numeric widget in the line editor and press `.` to cycle its style. In **Global Overrides**, press `n` to set a style for all token, speed, percent, memory, or cost widgets; that per-type global setting takes precedence over individual widget styles. Advanced configurations can also set `numberFormat.decimals` from `0` to `6` on a widget or number type in `settings.json`; the style then controls whether those decimal places are retained, trimmed, or suppressed.
 
+## Widget Width
+
+A widget whose text changes length between renders (a cost gaining a digit, a widget that appears and disappears) moves everything after it along the line. `W` in the line editor opens the selected widget's width options, which work in regular and Powerline rendering:
+
+- **Minimum width** pads the widget to at least that many columns.
+- **Sticky width** pads it to the widest it has been in this session lately. A sticky widget keeps its widest width for the **Sticky Width Hold** (5 minutes by default; under **Configure Status Line**, or `stickyWidthSeconds` in `settings.json`, 0-3600), then shrinks to what it shows now. Widths are kept in `~/.cache/ccstatusline/sticky-widths.json`; the TUI preview has no session, so it shows sticky widgets at their natural width.
+- **Padding goes** after the text (left-aligned) or before it (right-aligned, which lines numbers up on their last digit).
+- **Maximum width** cuts longer text, with `...` at the end, at the start, or with no marker. A minimum above the maximum is capped by it. Git Branch, Git Root Dir and Custom Command set their maximum with their own `w` key, which cuts only their name or output.
+
+A widget with a minimum or sticky width keeps its space as blanks while it shows nothing, separators and background included, so what follows stays put. In `settings.json` the options are `minWidth`, `stickyWidth`, `widthAlign` (`left` or `right`), `maxWidth` and `ellipsis` (`end`, `start` or `none`) on the widget.
+
 ## Widget Editor Keybinds
 
 Common controls in the line editor:
@@ -368,6 +379,7 @@ Common controls in the line editor:
 - `.` cycle precise/compact/whole number formatting (supported widgets)
 - `m` cycle merge mode (`off` → `merge` → `merge no padding`); on the last widget, clear an existing merge. A merge joins the widget to the next one. When the next one renders nothing (a widget hidden at zero or without data), the merge carries on past it only if that widget is merged onward too; otherwise it ends there, and the usual separator follows
 - `x` exclude the selected widget and the rest of its line from shared Powerline column widths (shown only when Powerline auto-alignment is enabled)
+- `W` (Shift+W) set the widget's width options; see [Widget Width](#widget-width)
 - `Esc` go back
 
 Widget picker:

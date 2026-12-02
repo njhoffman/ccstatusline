@@ -21,6 +21,7 @@ import {
 } from '../../../utils/widgets';
 import { EDIT_HIDE_STATES_ACTION } from '../../../widgets/shared/hideable';
 import { EDIT_LABEL_ACTION } from '../../../widgets/shared/raw-or-labeled';
+import { EDIT_WIDTH_ACTION } from '../WidthEditor';
 
 export type WidgetPickerAction = 'change' | 'add' | 'insert';
 export type WidgetPickerLevel = 'category' | 'widget';
@@ -493,7 +494,9 @@ export function handleNormalInputMode({
                 // The hide-state checklist and label editor are rendered by the
                 // items editor for every widget that opts in, so they bypass
                 // widget-level action handling.
-                if (matchedKeybind.action === EDIT_HIDE_STATES_ACTION || matchedKeybind.action === EDIT_LABEL_ACTION) {
+                if (matchedKeybind.action === EDIT_HIDE_STATES_ACTION
+                    || matchedKeybind.action === EDIT_LABEL_ACTION
+                    || matchedKeybind.action === EDIT_WIDTH_ACTION) {
                     setCustomEditorWidget({ widget: currentWidget, impl: widgetImpl, action: matchedKeybind.action });
                     return;
                 }

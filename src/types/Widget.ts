@@ -19,6 +19,13 @@ export const WidgetItemSchema = z.object({
     customSymbol: z.string().optional(),
     commandPath: z.string().optional(),
     maxWidth: z.number().optional(),
+    // Width options that stop a widget changing width between renders: pad to
+    // at least minWidth, or to the widest it has been lately (stickyWidth),
+    // on the side widthAlign leaves; cut past maxWidth at the ellipsis end
+    minWidth: z.number().int().min(0).optional(),
+    stickyWidth: z.boolean().optional(),
+    widthAlign: z.enum(['left', 'right']).optional(),
+    ellipsis: z.enum(['end', 'start', 'none']).optional(),
     preserveColors: z.boolean().optional(),
     timeout: z.number().optional(),
     merge: z.union([z.boolean(), z.literal('no-padding')]).optional(),
@@ -56,6 +63,9 @@ export interface Widget {
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null;
     getCustomKeybinds?(item?: WidgetItem): CustomKeybind[];
     getHideableStates?(): HideableState[];
+    // Whether render() applies item.maxWidth itself (to a part of its text,
+    // or keeping a link whole), so the general width pass leaves it alone
+    handlesMaxWidth?(): boolean;
     renderEditor?(props: WidgetEditorProps): React.ReactElement | null;
     supportsRawValue(): boolean;
     supportsColors(item: WidgetItem): boolean;

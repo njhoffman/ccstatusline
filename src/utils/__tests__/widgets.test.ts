@@ -4,6 +4,7 @@ import {
     it
 } from 'vitest';
 
+import { getWidthKeybind } from '../../tui/components/WidthEditor';
 import {
     DEFAULT_SETTINGS,
     type Settings
@@ -252,6 +253,27 @@ describe('shared keybind reservation', () => {
             for (const metadata of KEYBIND_MODE_PROBES) {
                 const item = metadata === undefined ? undefined : { id: '1', type, metadata };
                 const keys = (widget.getCustomKeybinds?.(item) ?? []).map(keybind => keybind.key);
+                expect(`${type}/${JSON.stringify(metadata)} binds ${keys.includes(reservedKey) ? reservedKey : 'nothing reserved'}`)
+                    .toBe(`${type}/${JSON.stringify(metadata)} binds nothing reserved`);
+            }
+        }
+    });
+
+    it('every widget leaves the shared width key free in every mode', () => {
+        const reservedKey = getWidthKeybind().key;
+        const settings: Settings = {
+            ...DEFAULT_SETTINGS,
+            powerline: { ...DEFAULT_SETTINGS.powerline }
+        };
+        const runtimeTypes = getAllWidgetTypes(settings).filter(
+            type => type !== 'separator' && type !== 'flex-separator'
+        );
+
+        for (const type of runtimeTypes) {
+            const widget = getWidget(type);
+            for (const metadata of KEYBIND_MODE_PROBES) {
+                const item = metadata === undefined ? undefined : { id: '1', type, metadata };
+                const keys = (widget?.getCustomKeybinds?.(item) ?? []).map(keybind => keybind.key);
                 expect(`${type}/${JSON.stringify(metadata)} binds ${keys.includes(reservedKey) ? reservedKey : 'nothing reserved'}`)
                     .toBe(`${type}/${JSON.stringify(metadata)} binds nothing reserved`);
             }

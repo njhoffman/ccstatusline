@@ -222,6 +222,7 @@ export class GitBranchWidget implements Widget {
         return renderSymbolOverrideEditor(props, DEFAULT_SYMBOL);
     }
 
+    handlesMaxWidth(): boolean { return true; }
     supportsRawValue(): boolean { return true; }
     supportsColors(item: WidgetItem): boolean { return true; }
 }
