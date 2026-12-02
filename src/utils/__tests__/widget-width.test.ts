@@ -18,6 +18,7 @@ import {
 import { stripSgrCodes } from '../ansi';
 import { updateColorMap } from '../colors';
 import {
+    applyMergeTargetHiding,
     calculateMaxWidthsFromPreRendered,
     preRenderAllWidgets,
     renderStatusLine,
@@ -143,6 +144,20 @@ describe('applyWidgetWidths', () => {
         apply([[entry('$10.02', sticky)]], 2000, 'a');
         expect(fs.statSync(file).mtimeMs).toBe(1000);
         expect(written).toBeGreaterThan(1000);
+    });
+
+    it('keeps a merged icon\'s columns as blanks while its sized target keeps its space', () => {
+        const icon = (): PreRenderedWidget => ({ content: '⎇ ', plainLength: 2, widget: { id: 'icon', type: 'custom-symbol', merge: 'no-padding', metadata: { hide: 'merge-target-hidden' } } });
+        const sized = [icon(), entry('', { id: 'b', type: 'git-branch', minWidth: 6 })];
+        const unsized = [icon(), entry('', { id: 'b', type: 'git-branch' })];
+        applyMergeTargetHiding(sized);
+        applyMergeTargetHiding(unsized);
+        apply([sized, unsized], 0);
+
+        expect(sized.map(item => item.content)).toEqual(['  ', '      ']);
+        expect(sized[0]?.plainLength).toBe(2);
+        // Without a width of its own the target takes no space, and neither does the icon
+        expect(unsized.map(item => item.content)).toEqual(['', '']);
     });
 
     it('updates the measured width the renderer aligns by', () => {

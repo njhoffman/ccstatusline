@@ -150,6 +150,18 @@ export function applyWidgetWidths(lines: PreRenderedWidget[][], options: WidgetW
         }
     }
 
+    // A decorative item hidden with its empty merge target keeps its columns
+    // as blanks when the target kept its space, so the line still doesn't shift
+    for (const line of lines) {
+        for (const entry of line) {
+            const hidden = entry.mergeHidden;
+            if (hidden && hidden.target.content !== '' && entry.content === '') {
+                entry.content = ' '.repeat(hidden.width);
+                entry.plainLength = hidden.width;
+            }
+        }
+    }
+
     if (session && sessionId !== undefined && changed) {
         writeSessionCache(cacheDir, sessionId, session, now);
     }

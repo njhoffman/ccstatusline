@@ -836,6 +836,10 @@ export interface PreRenderedWidget {
     content: string;      // The rendered widget text (without padding)
     plainLength: number;  // Length without ANSI codes
     widget: WidgetItem;   // Original widget config
+    // Set on a decorative item hidden because its merge target was empty:
+    // its width and that target, so the width pass can keep its columns when
+    // the target keeps its own (widget-width.ts)
+    mergeHidden?: { width: number; target: PreRenderedWidget };
 }
 
 export function countPowerlineStartCapSlots(
@@ -925,6 +929,7 @@ function applyMergeTargetHidingToSegment(segment: PreRenderedWidget[]): void {
                 ?? chain.slice(0, position).reverse().find(candidate => !DECORATIVE_WIDGET_TYPES.has(candidate.widget.type));
 
             if (target?.content === '') {
+                element.mergeHidden = { width: element.plainLength, target };
                 element.content = '';
                 element.plainLength = 0;
             }
