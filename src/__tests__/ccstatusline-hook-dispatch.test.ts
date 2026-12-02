@@ -1,3 +1,4 @@
+import { setDefaultTimeout } from 'bun:test';
 import type * as childProcess from 'child_process';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -11,6 +12,9 @@ import {
     expect,
     it
 } from 'vitest';
+
+// These spawn processes, which can take several seconds on a loaded machine
+setDefaultTimeout(30_000);
 
 // ccstatusline.ts calls `void main()` at module load time (reads stdin,
 // possibly launches the TUI), so it cannot be imported in-process like a

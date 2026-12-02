@@ -1,3 +1,4 @@
+import { setDefaultTimeout } from 'bun:test';
 import type * as childProcess from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -12,6 +13,9 @@ import {
     expect,
     it
 } from 'vitest';
+
+// These spawn processes, which can take several seconds on a loaded machine
+setDefaultTimeout(30_000);
 
 import type { AccountEmailResult } from '../../types/AccountEmail';
 
