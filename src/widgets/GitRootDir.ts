@@ -23,6 +23,7 @@ import {
     buildIdeFileUrl,
     renderOsc8Link
 } from '../utils/hyperlink';
+import { findSubprojectDir } from '../utils/subproject';
 
 import { makeModifierText } from './shared/editor-display';
 import {
@@ -43,6 +44,8 @@ const LEGACY_CURSOR_LINK_KEY = 'linkToCursor';
 const TOGGLE_LINK_ACTION = 'toggle-link';
 const DOTBARE_COLOR_KEY = 'dotbareColor';
 const DEFAULT_DOTBARE_COLOR = 'brightYellow';
+const HIDE_SUBPROJECT_KEY = 'hideSubproject';
+const TOGGLE_SUBPROJECT_ACTION = 'toggle-subproject';
 const IDE_LINK_LABELS: Record<IdeLinkMode, string> = {
     vscode: 'link-vscode',
     cursor: 'link-cursor',
@@ -51,7 +54,7 @@ const IDE_LINK_LABELS: Record<IdeLinkMode, string> = {
 
 export class GitRootDirWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
-    getDescription(): string { return 'Shows the git repository root directory name, or the project name in a directory tracked by dotbare'; }
+    getDescription(): string { return 'Shows the git repository root directory name, or the project name in a directory tracked by dotbare, with the subdirectory in parentheses when it has its own CLAUDE.md'; }
     getDisplayName(): string { return 'Git Root Dir'; }
     getCategory(): string { return 'Git'; }
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
@@ -59,6 +62,8 @@ export class GitRootDirWidget implements Widget {
         const modifiers: string[] = [];
         if (ideLinkMode)
             modifiers.push(IDE_LINK_LABELS[ideLinkMode]);
+        if (isMetadataFlagEnabled(item, HIDE_SUBPROJECT_KEY))
+            modifiers.push('no subproject');
         const maxWidthText = getMaxWidthModifier(item);
         if (maxWidthText)
             modifiers.push(maxWidthText);
@@ -76,6 +81,9 @@ export class GitRootDirWidget implements Widget {
         if (action === TOGGLE_LINK_ACTION) {
             return this.cycleIdeLinkMode(item);
         }
+        if (action === TOGGLE_SUBPROJECT_ACTION) {
+            return this.toggleSubproject(item);
+        }
         return null;
     }
 
@@ -92,7 +100,7 @@ export class GitRootDirWidget implements Widget {
         if (!isInsideGitWorkTree(context)) {
             const dotbareRoot = findDotbareRootCached(resolveGitCwd(context), { ttlMs: getGitCacheTtlMs(context) });
             if (dotbareRoot) {
-                return this.renderDotbareRoot(dotbareRoot, item, settings, ideLinkMode);
+                return this.renderDotbareRoot(dotbareRoot, this.getDisplayText(dotbareRoot, item, context), item, settings, ideLinkMode);
             }
             return hideNoGit ? null : 'no git';
         }
@@ -102,7 +110,7 @@ export class GitRootDirWidget implements Widget {
             return hideNoGit ? null : 'no git';
         }
 
-        const name = applyMaxWidth(this.getRootDirName(rootDir), item.maxWidth);
+        const name = this.getDisplayText(rootDir, item, context);
 
         if (ideLinkMode) {
             return renderOsc8Link(buildIdeFileUrl(rootDir, ideLinkMode), name);
@@ -113,8 +121,7 @@ export class GitRootDirWidget implements Widget {
 
     // Tinted here because the renderer's color is the item's for both cases, so
     // this one sits inside it. A global foreground override still wins.
-    private renderDotbareRoot(rootDir: string, item: WidgetItem, settings: Settings, ideLinkMode: IdeLinkMode | null): string {
-        const name = applyMaxWidth(this.getRootDirName(rootDir), item.maxWidth);
+    private renderDotbareRoot(rootDir: string, name: string, item: WidgetItem, settings: Settings, ideLinkMode: IdeLinkMode | null): string {
         const color = item.metadata?.[DOTBARE_COLOR_KEY] ?? DEFAULT_DOTBARE_COLOR;
         const code = settings.colorLevel === 0 || settings.overrideForegroundColor
             ? ''
@@ -122,6 +129,26 @@ export class GitRootDirWidget implements Widget {
         const text = code ? `${code}${name}\x1b[39m` : name;
 
         return ideLinkMode ? renderOsc8Link(buildIdeFileUrl(rootDir, ideLinkMode), text) : text;
+    }
+
+    // The root's name, then the nearest directory below it with its own
+    // CLAUDE.md, as "root (sub)"; a maximum width cuts the whole text
+    private getDisplayText(rootDir: string, item: WidgetItem, context: RenderContext): string {
+        const rootName = this.getRootDirName(rootDir);
+        const cwd = resolveGitCwd(context);
+        const subproject = cwd && !isMetadataFlagEnabled(item, HIDE_SUBPROJECT_KEY)
+            ? findSubprojectDir(cwd, rootDir)
+            : null;
+        const text = subproject ? `${rootName} (${this.getRootDirName(subproject)})` : rootName;
+        return applyMaxWidth(text, item.maxWidth);
+    }
+
+    private toggleSubproject(item: WidgetItem): WidgetItem {
+        const { [HIDE_SUBPROJECT_KEY]: removed, ...rest } = item.metadata ?? {};
+        if (isMetadataFlagEnabled(item, HIDE_SUBPROJECT_KEY)) {
+            return { ...item, metadata: Object.keys(rest).length > 0 ? rest : undefined };
+        }
+        return { ...item, metadata: { ...rest, [HIDE_SUBPROJECT_KEY]: 'true' } };
     }
 
     private getGitRootDir(context: RenderContext): string | null {
@@ -139,6 +166,7 @@ export class GitRootDirWidget implements Widget {
     getCustomKeybinds(): CustomKeybind[] {
         return [
             { key: 'l', label: '(l)ink to IDE', action: TOGGLE_LINK_ACTION },
+            { key: 's', label: '(s)ubproject', action: TOGGLE_SUBPROJECT_ACTION },
             getMaxWidthKeybind()
         ];
     }

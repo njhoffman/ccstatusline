@@ -6,6 +6,14 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-12-02
+
+### Added
+
+- Git Root Dir adds the nearest directory below the root that has its own `CLAUDE.md` or
+  `.claude/CLAUDE.md` in parentheses, such as `.shell (todo-progress)`, also from deeper inside
+  it and in dotbare projects. `s` in the line editor turns it off.
+
 ## [2.18.1] - 2026-12-02
 
 

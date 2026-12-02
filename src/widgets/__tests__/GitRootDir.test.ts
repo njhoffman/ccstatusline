@@ -22,6 +22,7 @@ import {
     buildIdeFileUrl,
     renderOsc8Link
 } from '../../utils/hyperlink';
+import * as subproject from '../../utils/subproject';
 import { GitRootDirWidget } from '../GitRootDir';
 
 vi.mock('node:child_process', () => ({
@@ -309,6 +310,72 @@ describe('GitRootDirWidget', () => {
             })).not.toBeNull();
         });
     });
+    describe('subproject', () => {
+        const inRepo = () => {
+            mockExecFileSync.mockReturnValueOnce('true\n');
+            mockExecFileSync.mockReturnValueOnce('/home/me/.shell');
+        };
+        const renderWith = (metadata?: Record<string, string>, maxWidth?: number) => new GitRootDirWidget().render(
+            { id: 'git-root-dir', type: 'git-root-dir', metadata, maxWidth },
+            { data: { cwd: '/home/me/.shell/todo-progress/src' } },
+            DEFAULT_SETTINGS
+        );
+
+        it('names the nearest directory with its own CLAUDE.md in parentheses', () => {
+            inRepo();
+            const lookup = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue('/home/me/.shell/todo-progress');
+            try {
+                expect(renderWith()).toBe('.shell (todo-progress)');
+                expect(lookup).toHaveBeenCalledWith('/home/me/.shell/todo-progress/src', '/home/me/.shell');
+            } finally {
+                lookup.mockRestore();
+            }
+        });
+
+        it('shows the root alone when there is none', () => {
+            inRepo();
+            const lookup = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue(null);
+            try {
+                expect(renderWith()).toBe('.shell');
+            } finally {
+                lookup.mockRestore();
+            }
+        });
+
+        it('can be turned off, without looking', () => {
+            inRepo();
+            const lookup = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue('/home/me/.shell/todo-progress');
+            try {
+                expect(renderWith({ hideSubproject: 'true' })).toBe('.shell');
+                expect(lookup).not.toHaveBeenCalled();
+            } finally {
+                lookup.mockRestore();
+            }
+        });
+
+        it('cuts the whole text to the maximum width', () => {
+            inRepo();
+            const lookup = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue('/home/me/.shell/todo-progress');
+            try {
+                expect(renderWith(undefined, 12)).toBe('.shell (t...');
+            } finally {
+                lookup.mockRestore();
+            }
+        });
+
+        it('toggles with (s) and shows the modifier while off', () => {
+            const widget = new GitRootDirWidget();
+            const base: WidgetItem = { id: 'git-root-dir', type: 'git-root-dir', metadata: { linkToIDE: 'zed' } };
+
+            expect(widget.getCustomKeybinds().find(bind => bind.key === 's')?.action).toBe('toggle-subproject');
+            const off = widget.handleEditorAction('toggle-subproject', base);
+            expect(off?.metadata).toEqual({ linkToIDE: 'zed', hideSubproject: 'true' });
+            expect(widget.getEditorDisplay(off ?? base).modifierText).toContain('no subproject');
+            expect(widget.handleEditorAction('toggle-subproject', off ?? base)?.metadata).toEqual({ linkToIDE: 'zed' });
+            expect(widget.handleEditorAction('toggle-subproject', { id: 'r', type: 'git-root-dir', metadata: { hideSubproject: 'true' } })?.metadata).toBeUndefined();
+        });
+    });
+
     describe('in a directory tracked by dotbare', () => {
         const originalChalkLevel = chalk.level;
 
@@ -371,6 +438,22 @@ describe('GitRootDirWidget', () => {
                 expect(renderItem({}, settings)).toBe('tmux');
             } finally {
                 lookup.mockRestore();
+            }
+        });
+
+        it('names a subproject inside the dotbare project too, in the same color', () => {
+            notInGit();
+            const lookup = vi.spyOn(dotbare, 'findDotbareRootCached').mockReturnValue('/home/me/.config');
+            const sub = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue('/home/me/.config/tmux');
+            try {
+                const output = renderItem();
+
+                expect(plain(output)).toBe('.config (tmux)');
+                expect(output?.endsWith('\x1b[39m')).toBe(true);
+                expect(sub).toHaveBeenCalledWith('/home/me/.config/tmux', '/home/me/.config');
+            } finally {
+                lookup.mockRestore();
+                sub.mockRestore();
             }
         });
 
