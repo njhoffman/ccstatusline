@@ -219,6 +219,36 @@ describe('EffortColorsEditor', () => {
         }
     });
 
+    it('moves and cycles with the vim keys too', async () => {
+        const editor = renderEditor(rawWithParens);
+
+        try {
+            await editor.ready();
+            // j j to high, l to the next color (blue), h back to yellow, h to green
+            await editor.press('j', 'j', 'k', 'j', 'l', 'h', 'h', ENTER);
+            expect(editor.savedMetadata()?.['levelColor.high']).toBe('green');
+        } finally {
+            editor.cleanup();
+        }
+    });
+
+    it('types the vim letters into the custom color prompt', async () => {
+        const editor = renderEditor(rawWithParens);
+
+        try {
+            await editor.ready();
+            await editor.press('x');
+            editor.takeOutput();
+            await editor.press('h', 'j', 'k', 'l');
+            expect(editor.takeOutput()).toContain('hjkl');
+
+            await editor.press(ESC, ENTER);
+            expect(editor.savedMetadata()?.['levelColor.low']).toBeUndefined();
+        } finally {
+            editor.cleanup();
+        }
+    });
+
     it('switches the brackets between matching the effort and the widget color', async () => {
         const editor = renderEditor(rawWithParens);
 

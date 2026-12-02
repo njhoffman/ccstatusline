@@ -6,6 +6,13 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.15.8] - 2026-12-02
+
+### Changed
+
+- The 256-color grid and the Thinking Effort level-color editor take vim's h/j/k/l as arrow keys,
+  like the rest of the TUI. The custom color prompt still types the letters.
+
 ## [2.15.7] - 2026-11-28
 
 ### Fixed

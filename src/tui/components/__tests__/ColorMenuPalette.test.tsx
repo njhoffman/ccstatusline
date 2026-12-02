@@ -283,6 +283,22 @@ describe('ColorMenu 256-color grid', () => {
         }
     });
 
+    it('moves with the vim keys too', async () => {
+        const menu = renderMenu([orangeModel]);
+        try {
+            await menu.press('a', 'l');
+            expect(menu.lastUpdate()?.[0]?.color).toBe('ansi256:209');
+            await menu.press('j');
+            expect(menu.lastUpdate()?.[0]?.color).toBe('ansi256:215');
+            await menu.press('k');
+            expect(menu.lastUpdate()?.[0]?.color).toBe('ansi256:209');
+            await menu.press('h');
+            expect(menu.lastUpdate()?.[0]?.color).toBe('ansi256:208');
+        } finally {
+            menu.cleanup();
+        }
+    });
+
     it('jumps to a typed color number', async () => {
         const menu = renderMenu([orangeModel]);
         try {

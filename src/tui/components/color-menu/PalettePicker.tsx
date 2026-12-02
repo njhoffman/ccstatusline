@@ -7,7 +7,10 @@ import {
 import React, { useState } from 'react';
 
 import { applyColors } from '../../../utils/colors';
-import { shouldInsertInput } from '../../../utils/input-guards';
+import {
+    shouldInsertInput,
+    withVimArrows
+} from '../../../utils/input-guards';
 
 import {
     PALETTE_ROW_COUNT,
@@ -42,7 +45,9 @@ export const PalettePicker: React.FC<PalettePickerProps> = ({ title, initialInde
         onHighlight(next);
     };
 
-    useInput((input, key) => {
+    useInput((input, rawKey) => {
+        // No text field here (digits pick a color), so h/j/k/l always move
+        const key = withVimArrows(input, rawKey);
         if (key.escape) {
             onCancel();
             return;

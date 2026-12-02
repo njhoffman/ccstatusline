@@ -17,7 +17,8 @@ import {
 } from '../../utils/colors';
 import {
     getPlainInput,
-    shouldInsertInput
+    shouldInsertInput,
+    withVimArrows
 } from '../../utils/input-guards';
 import {
     KNOWN_THINKING_EFFORTS,
@@ -153,11 +154,14 @@ export const EffortColorsEditor: React.FC<WidgetEditorProps> = ({ widget, onComp
         }
     };
 
-    useInput((input, key) => {
+    useInput((input, rawKey) => {
         if (customInput !== null) {
-            handleCustomInput(customInput, input, key);
+            handleCustomInput(customInput, input, rawKey);
             return;
         }
+
+        // Outside the custom color prompt, h/j/k/l move like the arrows
+        const key = withVimArrows(input, rawKey);
 
         const shortcut = getPlainInput(input, key);
 
