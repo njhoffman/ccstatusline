@@ -34,12 +34,18 @@ import {
     createToolCountState,
     createTurnCount,
     finishToolCounts,
+    type ToolCountState,
     type TurnCount
 } from './transcript-activity';
 import {
+    scanJsonlIncrementally,
+    type IncrementalScanOptions
+} from './transcript-scan-cache';
+import {
     collectTurnGrowthRecord,
     createTurnGrowthState,
-    finishTurnGrowth
+    finishTurnGrowth,
+    type TurnGrowthState
 } from './turn-growth';
 
 export interface SpeedMetricsCollection {
@@ -48,6 +54,9 @@ export interface SpeedMetricsCollection {
 }
 
 export interface TranscriptAnalysisOptions {
+    // Resume from the state an earlier render saved, parsing only the lines
+    // appended since (see transcript-scan-cache.ts)
+    incremental?: IncrementalScanOptions;
     includeSessionDuration?: boolean;
     includeSpeedMetrics?: boolean;
     includeSubagents?: boolean;
@@ -681,6 +690,108 @@ function createEmptyScanResult(options: TranscriptScanOptions, speedWindows: num
     };
 }
 
+// Everything a scan collects line by line, before the results are worked out
+interface ScanState {
+    tokenState: TokenMetricState | null;
+    speedState: SpeedMetricCollectorState | null;
+    compactionData: CompactionData | null;
+    turnGrowthState: TurnGrowthState | null;
+    turnCount: TurnCount | null;
+    toolCountState: ToolCountState | null;
+    referencedAgentIds: Set<string> | null;
+    firstTimestampMs: number | null;
+    lastTimestampMs: number | null;
+    thinkingEffort: ResolvedThinkingEffort | undefined;
+    sessionName: string | null;
+    automaticTitle: string | null;
+}
+
+function createScanState(options: TranscriptScanOptions): ScanState {
+    return {
+        tokenState: options.includeTokenMetrics ? createTokenMetricState() : null,
+        speedState: options.includeSpeedMetrics ? createSpeedMetricCollector() : null,
+        compactionData: options.includeCompactionStats ? createCompactionStats() : null,
+        turnGrowthState: options.includeTurnGrowth ? createTurnGrowthState() : null,
+        turnCount: options.includeTurnCount ? createTurnCount() : null,
+        toolCountState: options.includeToolCounts ? createToolCountState() : null,
+        referencedAgentIds: options.includeSpeedMetrics && options.includeSubagents ? new Set<string>() : null,
+        firstTimestampMs: null,
+        lastTimestampMs: null,
+        thinkingEffort: undefined,
+        sessionName: null,
+        automaticTitle: null
+    };
+}
+
+// The options that decide what a scan state holds; a saved state is resumed
+// only by a scan with the same ones
+function getScanStateKey(options: TranscriptScanOptions): string {
+    return JSON.stringify([
+        options.includeTokenMetrics === true,
+        options.includeSessionDuration === true,
+        options.includeSpeedMetrics === true,
+        options.includeSubagents === true,
+        options.includeCompactionStats === true,
+        options.includeThinkingEffort === true,
+        options.includeSessionName === true,
+        options.includeTurnGrowth === true,
+        options.includeTurnCount === true,
+        options.includeToolCounts === true
+    ]);
+}
+
+function collectScanLine(state: ScanState, options: TranscriptScanOptions, line: string): void {
+    const data = parseJsonlLine(line) as TranscriptLine | null;
+    const needsTimestamp = options.includeSessionDuration === true
+        || state.speedState !== null
+        || Boolean(data?.message?.usage);
+    const timestampMs = needsTimestamp ? parseTimestampMs(data?.timestamp) : null;
+
+    if (state.tokenState) {
+        collectTokenMetricRecord(state.tokenState, data, timestampMs);
+    }
+    if (options.includeSessionDuration && timestampMs !== null) {
+        state.firstTimestampMs ??= timestampMs;
+        state.lastTimestampMs = timestampMs;
+    }
+    if (state.speedState) {
+        collectSpeedMetricRecord(state.speedState, data, timestampMs, true);
+    }
+    if (state.referencedAgentIds) {
+        collectAgentIds(data, state.referencedAgentIds);
+    }
+    if (state.compactionData) {
+        accumulateCompactionStats(state.compactionData, data);
+    }
+    if (state.turnGrowthState) {
+        collectTurnGrowthRecord(state.turnGrowthState, data);
+    }
+    if (state.turnCount) {
+        collectTurnCountRecord(state.turnCount, data);
+    }
+    if (state.toolCountState) {
+        collectToolUseRecord(state.toolCountState, data);
+    }
+    if (options.includeThinkingEffort) {
+        const update = getThinkingEffortUpdate(data);
+        if (update) {
+            state.thinkingEffort = update.effort;
+        }
+    }
+    if (options.includeSessionName) {
+        state.sessionName = getSessionNameFromRecord(data) ?? state.sessionName;
+        state.automaticTitle = getSessionNameFromRecord(data, 'ai-title') ?? state.automaticTitle;
+    }
+}
+
+async function scanTranscriptFully(transcriptPath: string, options: TranscriptScanOptions): Promise<ScanState> {
+    const state = createScanState(options);
+    for await (const line of iterateJsonlLines(transcriptPath)) {
+        collectScanLine(state, options, line);
+    }
+    return state;
+}
+
 async function scanTranscript(transcriptPath: string, options: TranscriptScanOptions): Promise<TranscriptScanResult> {
     const speedWindows = normalizeSpeedWindows(options.speedWindowSeconds);
     const emptyResult = createEmptyScanResult(options, speedWindows);
@@ -688,65 +799,28 @@ async function scanTranscript(transcriptPath: string, options: TranscriptScanOpt
         return emptyResult;
     }
 
-    const tokenState = options.includeTokenMetrics ? createTokenMetricState() : null;
-    const speedState = options.includeSpeedMetrics ? createSpeedMetricCollector() : null;
-    const compactionData = options.includeCompactionStats ? createCompactionStats() : null;
-    const turnGrowthState = options.includeTurnGrowth ? createTurnGrowthState() : null;
-    const turnCount = options.includeTurnCount ? createTurnCount() : null;
-    const toolCountState = options.includeToolCounts ? createToolCountState() : null;
-    const referencedAgentIds = options.includeSpeedMetrics && options.includeSubagents
-        ? new Set<string>()
-        : null;
-    let firstTimestampMs: number | null = null;
-    let lastTimestampMs: number | null = null;
-    let thinkingEffort: ResolvedThinkingEffort | undefined;
-    let sessionName: string | null = null;
-    let automaticTitle: string | null = null;
-
     try {
-        for await (const line of iterateJsonlLines(transcriptPath)) {
-            const data = parseJsonlLine(line) as TranscriptLine | null;
-            const needsTimestamp = options.includeSessionDuration === true
-                || speedState !== null
-                || Boolean(data?.message?.usage);
-            const timestampMs = needsTimestamp ? parseTimestampMs(data?.timestamp) : null;
-
-            if (tokenState) {
-                collectTokenMetricRecord(tokenState, data, timestampMs);
-            }
-            if (options.includeSessionDuration && timestampMs !== null) {
-                firstTimestampMs ??= timestampMs;
-                lastTimestampMs = timestampMs;
-            }
-            if (speedState) {
-                collectSpeedMetricRecord(speedState, data, timestampMs, true);
-            }
-            if (referencedAgentIds) {
-                collectAgentIds(data, referencedAgentIds);
-            }
-            if (compactionData) {
-                accumulateCompactionStats(compactionData, data);
-            }
-            if (turnGrowthState) {
-                collectTurnGrowthRecord(turnGrowthState, data);
-            }
-            if (turnCount) {
-                collectTurnCountRecord(turnCount, data);
-            }
-            if (toolCountState) {
-                collectToolUseRecord(toolCountState, data);
-            }
-            if (options.includeThinkingEffort) {
-                const update = getThinkingEffortUpdate(data);
-                if (update) {
-                    thinkingEffort = update.effort;
-                }
-            }
-            if (options.includeSessionName) {
-                sessionName = getSessionNameFromRecord(data) ?? sessionName;
-                automaticTitle = getSessionNameFromRecord(data, 'ai-title') ?? automaticTitle;
-            }
-        }
+        const state = options.incremental
+            ? scanJsonlIncrementally(transcriptPath, {
+                key: getScanStateKey(options),
+                create: () => createScanState(options),
+                collect: (scanState, line) => { collectScanLine(scanState, options, line); }
+            }, options.incremental)
+            : await scanTranscriptFully(transcriptPath, options);
+        const {
+            tokenState,
+            speedState,
+            compactionData,
+            turnGrowthState,
+            turnCount,
+            toolCountState,
+            referencedAgentIds,
+            firstTimestampMs,
+            lastTimestampMs,
+            thinkingEffort,
+            sessionName,
+            automaticTitle
+        } = state;
 
         let speedMetricsCollection: SpeedMetricsCollection | null = null;
         if (speedState) {

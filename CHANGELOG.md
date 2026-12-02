@@ -6,6 +6,17 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.20.2] - 2026-12-02
+
+### Changed
+
+- The status line no longer parses the whole transcript on every render: it saves the scan's
+  state per transcript in `~/.cache/ccstatusline/transcript-scans/` (pruned after a week) and
+  parses only the lines appended since. On an 18-94 MB transcript a render's scan drops from
+  150-650 ms to 13-40 ms, and to a few ms when nothing was appended. A replaced, shortened or
+  rewritten transcript, a new release, or a change in which widgets need the transcript starts a
+  full scan again.
+
 ## [2.20.1] - 2026-12-02
 
 

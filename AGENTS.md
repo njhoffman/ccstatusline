@@ -115,7 +115,7 @@ All widgets must implement:
 ## Key Implementation Details
 
 - **Cross-platform stdin reading**: Detects Bun vs Node.js environment and uses appropriate stdin API
-- **Token metrics**: Parses Claude Code transcript files (JSONL format) to calculate token usage
+- **Token metrics**: Parses Claude Code transcript files (JSONL format) to calculate token usage. Piped renders resume the scan from the state the last render saved (`src/utils/transcript-scan-cache.ts`, in `~/.cache/ccstatusline/transcript-scans/`) and parse only the lines appended since; a replaced, shortened or rewritten file, another release or runtime, or a scan for other widgets starts over. A collector added to `scanTranscript` must keep its state in `ScanState`, and `src/utils/__tests__/transcript-scan-cache.test.ts` checks incremental against full scans
 - **Git integration**: Uses child_process.execSync to get current branch and changes
 - **Terminal width management**: Lines use the full width minus 5 columns, taken from `CCSTATUSLINE_WIDTH`, then the `COLUMNS` Claude Code sets, then a terminal probe
 - **Flex separators**: Special separator type that expands to fill available space

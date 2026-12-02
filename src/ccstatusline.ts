@@ -132,7 +132,8 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
             includeSessionName: hasSessionNameWidget,
             includeTurnGrowth: hasTurnsWidget,
             includeTurnCount: hasTurnCostWidget,
-            includeToolCounts: hasToolUsageWidget
+            includeToolCounts: hasToolUsageWidget,
+            incremental: {}
         })
         : Promise.resolve(null);
     const [transcriptAnalysis, usageData, claudeStatusData, accountEmail] = await Promise.all([
