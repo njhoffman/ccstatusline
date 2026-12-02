@@ -6,6 +6,22 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.20.3] - 2026-12-02
+
+### Fixed
+
+- Last Turn Cost's average no longer divides a resumed session's restarted total by every prompt
+  in the transcript: once the widget sees the total start from zero again, it averages over the
+  turns since. A session first seen after a resume still averages over all of them.
+- A Custom Text or Custom Symbol set to hide with its merge target keeps its columns as blanks when
+  that target keeps its own space through a minimum or sticky width, so the line no longer shifts.
+- The account-email and hook-dispatch tests, which spawn processes, get 30 seconds instead of 5, so
+  they no longer time out on a loaded machine.
+
+### Changed
+
+- The README's fork section covers the widgets and options added since 2.13.0.
+
 ## [2.20.2] - 2026-12-02
 
 ### Changed
