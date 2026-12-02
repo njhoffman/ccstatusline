@@ -1065,6 +1065,7 @@ describe('jsonl transcript metrics', () => {
                 timestamp: '2026-01-01T10:01:00.000Z',
                 message: {
                     stop_reason: 'end_turn',
+                    content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: {} }],
                     usage: {
                         input_tokens: 2,
                         output_tokens: 3,
@@ -1102,7 +1103,9 @@ describe('jsonl transcript metrics', () => {
             includeCompactionStats: true,
             includeThinkingEffort: true,
             includeSessionName: true,
-            includeTurnGrowth: true
+            includeTurnGrowth: true,
+            includeTurnCount: true,
+            includeToolCounts: true
         });
 
         expect(analysis).toEqual({
@@ -1142,7 +1145,9 @@ describe('jsonl transcript metrics', () => {
             thinkingEffort: { value: 'high', known: true },
             sessionName: 'Combined Session',
             // The compaction at the end starts the turn history over
-            turnGrowths: []
+            turnGrowths: [],
+            turnCount: { count: 1, lastPromptId: 'prompt-1' },
+            toolCounts: { Read: 1 }
         });
     });
 

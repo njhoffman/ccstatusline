@@ -2,6 +2,7 @@ import type {
     BlockMetrics,
     SkillsMetrics
 } from '../types';
+import type { TurnCostResult } from '../utils/turn-cost';
 
 import type { AccountEmailResult } from './AccountEmail';
 import type { SessionForecast } from './SessionForecast';
@@ -73,6 +74,12 @@ export interface RenderContext {
     // Each finished turn's context growth since the last compaction, from the
     // transcript; set only when a widget needs it
     turnGrowths?: number[] | null;
+    // The latest user turn's cost and the session's average per turn; set only
+    // when Last Turn Cost is shown
+    turnCost?: TurnCostResult | null;
+    // Main-conversation tool calls by tool name, from the transcript; set only
+    // when Tool Usage Summary is shown
+    toolCounts?: Record<string, number> | null;
     terminalWidth?: number | null;
     isPreview?: boolean;
     minimalist?: boolean;

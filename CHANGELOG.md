@@ -6,6 +6,21 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-02
+
+### Added
+
+- API Time Share widget: the share of the session's clock time spent waiting on the model,
+  `API: 42%`, from the durations Claude Code reports.
+- Last Turn Cost widget: what the latest turn cost next to the session's average per turn,
+  `Turn: $0.42 (avg $0.18)`. It records the session total per turn in
+  `~/.cache/ccstatusline/turn-costs.json`, so a turn that began before it was shown has no cost
+  until the next prompt; `a` hides the average.
+- Tool Usage Summary widget: the tools Claude called most in the main conversation,
+  `Read 30 · Edit 12 · Bash 5`; `n` sets how many (1 to 6).
+- Active Subagents widget: how many of the session's subagents are running now, `2 agents`, from
+  the agent files beside the transcript; one silent for 10 minutes no longer counts.
+
 ## [2.16.0] - 2026-12-02
 
 ### Added

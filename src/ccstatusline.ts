@@ -50,6 +50,7 @@ import {
     TEST_VIEW_FLAG,
     runTestViewCommand
 } from './utils/test-progress';
+import { updateTurnCost } from './utils/turn-cost';
 import { fetchAccountEmail } from './utils/usage';
 import { prefetchUsageDataIfNeeded } from './utils/usage-prefetch';
 import { ensureWindowsUtf8CodePage } from './utils/windows-code-page';
@@ -105,6 +106,8 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
     const hasThinkingEffortWidget = lines.some(line => line.some(item => item.type === 'thinking-effort'));
     const hasSessionNameWidget = lines.some(line => line.some(item => item.type === 'session-name'));
     const hasTurnsWidget = lines.some(line => line.some(item => item.type === 'turns-until-compaction'));
+    const hasTurnCostWidget = lines.some(line => line.some(item => item.type === 'last-turn-cost'));
+    const hasToolUsageWidget = lines.some(line => line.some(item => item.type === 'tool-usage-summary'));
     const hasAccountEmailWidget = lines.some(line => line.some(item => item.type === 'claude-account-email'));
     const needsTranscriptThinkingEffort = hasThinkingEffortWidget
         && (!data.effort || !('level' in data.effort));
@@ -126,7 +129,9 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
             includeCompactionStats: hasCompactionWidget,
             includeThinkingEffort: needsTranscriptThinkingEffort,
             includeSessionName: hasSessionNameWidget,
-            includeTurnGrowth: hasTurnsWidget
+            includeTurnGrowth: hasTurnsWidget,
+            includeTurnCount: hasTurnCostWidget,
+            includeToolCounts: hasToolUsageWidget
         })
         : Promise.resolve(null);
     const [transcriptAnalysis, usageData, claudeStatusData, accountEmail] = await Promise.all([
@@ -146,6 +151,12 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
     if (data.session_id) {
         skillsMetrics = getSkillsMetrics(data.session_id);
     }
+
+    const turnCount = transcriptAnalysis?.turnCount;
+    const sessionCost = data.cost?.total_cost_usd;
+    const turnCost = hasTurnCostWidget && turnCount && data.session_id && sessionCost !== undefined
+        ? updateTurnCost({ sessionId: data.session_id, turns: turnCount, sessionCost })
+        : null;
 
     const compactionData = hasCompactionWidget
         ? (transcriptAnalysis?.compactionData ?? ZERO_COMPACTION_STATS)
@@ -172,6 +183,8 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
         skillsMetrics,
         compactionData,
         turnGrowths: hasTurnsWidget ? (transcriptAnalysis?.turnGrowths ?? []) : undefined,
+        turnCost: hasTurnCostWidget ? turnCost : undefined,
+        toolCounts: hasToolUsageWidget ? (transcriptAnalysis?.toolCounts ?? null) : undefined,
         terminalWidth: getTerminalWidth({
             sessionId: data.session_id,
             ttlSeconds: settings.terminalWidthCacheTtlSeconds
