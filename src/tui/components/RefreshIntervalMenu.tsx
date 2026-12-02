@@ -90,7 +90,7 @@ export function buildConfigureStatusLineItems(
             label: '📏 Sticky Width Hold',
             sublabel: `(${stickyWidthSeconds}s)`,
             value: 'stickyWidthHold',
-            description: 'How long a widget with sticky width (set with W in Edit Lines) keeps its widest width before shrinking to fit what it shows now. Enter 0-3600 seconds.'
+            description: 'How long a widget with sticky width (set with W in Edit Lines) keeps its widest width before shrinking to fit what it shows now. Enter 0-3600 seconds; 0 holds nothing.'
         }
     ];
 }

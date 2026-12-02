@@ -6,6 +6,14 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+
+### Fixed
+
+- A widget cut to its maximum width at a wide character (such as CJK text) is padded back to that
+  width, so it no longer flickers by a column. A `maxWidth` with a fraction or a negative in
+  `settings.json` reads as the nearest whole width. The docs and the Sticky Width Hold menu say
+  that a hold of `0` holds nothing, and name the per-session `sticky-widths/` folder.
+
 ## [2.20.0] - 2026-12-02
 
 ### Added

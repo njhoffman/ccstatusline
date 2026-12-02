@@ -123,6 +123,11 @@ export function applyWidgetWidths(lines: PreRenderedWidget[][], options: WidgetW
 
             let content = cutToMaxWidth(item, entry.content);
             let target = item.minWidth ?? 0;
+            // A cut at a wide character can land a column short; pad it back,
+            // so a cut widget is always exactly its maximum width
+            if (content !== entry.content && item.maxWidth) {
+                target = Math.max(target, item.maxWidth);
+            }
 
             if (item.stickyWidth && session) {
                 const previous = session.widgets[item.id];

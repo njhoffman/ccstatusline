@@ -11,7 +11,10 @@ import {
 } from 'vitest';
 
 import { DEFAULT_SETTINGS } from '../../types/Settings';
-import type { WidgetItem } from '../../types/Widget';
+import {
+    WidgetItemSchema,
+    type WidgetItem
+} from '../../types/Widget';
 import { stripSgrCodes } from '../ansi';
 import { updateColorMap } from '../colors';
 import {
@@ -48,6 +51,14 @@ describe('cutToMaxWidth', () => {
 
     it('leaves widgets that cut themselves alone', () => {
         expect(cutToMaxWidth({ id: 'a', type: 'git-branch', maxWidth: 4 }, '⎇ feature')).toBe('⎇ feature');
+    });
+});
+
+describe('maxWidth in settings', () => {
+    it('reads a fraction or a negative as the nearest whole width', () => {
+        expect(WidgetItemSchema.parse({ id: '1', type: 'custom-text', maxWidth: 7.6 }).maxWidth).toBe(7);
+        expect(WidgetItemSchema.parse({ id: '1', type: 'custom-text', maxWidth: -3 }).maxWidth).toBe(0);
+        expect(WidgetItemSchema.parse({ id: '1', type: 'custom-text' }).maxWidth).toBeUndefined();
     });
 });
 
@@ -90,6 +101,13 @@ describe('applyWidgetWidths', () => {
 
     it('pads to the minimum width, and fills an empty widget with blanks', () => {
         expect(apply([[entry('$9.87', { minWidth: 7 }), entry('', { minWidth: 3 }), entry('', {})]], 0)).toEqual([['$9.87  ', '   ', '']]);
+    });
+
+    it('pads a cut that lands short on a wide character back to the maximum width', () => {
+        const lines = [[entry('a日本語日本語', { maxWidth: 8, ellipsis: 'start' })], [entry('日本語日本語abc', { maxWidth: 8 })]];
+        apply(lines, 0);
+        expect(lines.map(line => line[0]?.plainLength)).toEqual([8, 8]);
+        expect(lines[0]?.[0]?.content).toBe('...本語 ');
     });
 
     it('never pads past the maximum width', () => {
@@ -186,9 +204,7 @@ describe('width options with Powerline, auto-align, merges and flex separators',
         return lines.map((line, index) => renderStatusLine(line, settings, context, preRendered[index] ?? [], maxWidths));
     }
 
-    const text = (id: string, customText: string, extra: Partial<WidgetItem> = {}): WidgetItem => ({
-        id, type: 'custom-text', customText, color: 'white', backgroundColor: 'bgBlue', ...extra
-    });
+    const text = (id: string, customText: string, extra: Partial<WidgetItem> = {}): WidgetItem => ({ id, type: 'custom-text', customText, color: 'white', backgroundColor: 'bgBlue', ...extra });
 
     it('keeps an empty padded widget\'s Powerline segment, background and separators', () => {
         const [shown] = renderLines([[text('1', 'abc', { minWidth: 6 }), text('2', 'next', { backgroundColor: 'bgRed' })]], powerline);

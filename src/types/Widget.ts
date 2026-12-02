@@ -18,7 +18,8 @@ export const WidgetItemSchema = z.object({
     customText: z.string().optional(),
     customSymbol: z.string().optional(),
     commandPath: z.string().optional(),
-    maxWidth: z.number().optional(),
+    // Whole columns; older settings with a fraction or a negative read as the nearest valid width
+    maxWidth: z.number().transform(value => Math.max(0, Math.floor(value))).optional(),
     // Width options that stop a widget changing width between renders: pad to
     // at least minWidth, or to the widest it has been lately (stickyWidth),
     // on the side widthAlign leaves; cut past maxWidth at the ellipsis end
