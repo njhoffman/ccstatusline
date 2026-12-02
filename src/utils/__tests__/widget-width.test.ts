@@ -1,3 +1,4 @@
+import chalk from 'chalk';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -12,7 +13,9 @@ import {
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
 import { stripSgrCodes } from '../ansi';
+import { updateColorMap } from '../colors';
 import {
+    calculateMaxWidthsFromPreRendered,
     preRenderAllWidgets,
     renderStatusLine,
     type PreRenderedWidget
@@ -152,5 +155,100 @@ describe('width options in a rendered line', () => {
 
         expect(shown.indexOf('next')).toBe(empty.indexOf('next'));
         expect(shown.indexOf('next')).toBeGreaterThan(0);
+    });
+});
+
+describe('width options with Powerline, auto-align, merges and flex separators', () => {
+    const base = { ...DEFAULT_SETTINGS, defaultPadding: ' ' };
+    const powerline = { ...base, powerline: { ...DEFAULT_SETTINGS.powerline, enabled: true } };
+    const autoAlign = { ...powerline, powerline: { ...powerline.powerline, autoAlign: true } };
+    const originalChalkLevel = chalk.level;
+    let dir: string;
+
+    // Colors on, as the real entry point sets them, so segments have backgrounds
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-width-render-'));
+        chalk.level = 2;
+        updateColorMap();
+    });
+
+    afterEach(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+        chalk.level = originalChalkLevel;
+        updateColorMap();
+    });
+
+    function renderLines(lines: WidgetItem[][], settings: typeof base, options: { sessionId?: string; now?: number } = {}): string[] {
+        const context = { isPreview: false, terminalWidth: 120 };
+        const preRendered = preRenderAllWidgets(lines, settings, context);
+        applyWidgetWidths(preRendered, { holdMs: 300_000, cacheDir: dir, ...options });
+        const maxWidths = calculateMaxWidthsFromPreRendered(preRendered, settings);
+        return lines.map((line, index) => renderStatusLine(line, settings, context, preRendered[index] ?? [], maxWidths));
+    }
+
+    const text = (id: string, customText: string, extra: Partial<WidgetItem> = {}): WidgetItem => ({
+        id, type: 'custom-text', customText, color: 'white', backgroundColor: 'bgBlue', ...extra
+    });
+
+    it('keeps an empty padded widget\'s Powerline segment, background and separators', () => {
+        const [shown] = renderLines([[text('1', 'abc', { minWidth: 6 }), text('2', 'next', { backgroundColor: 'bgRed' })]], powerline);
+        const [empty] = renderLines([[text('1', '', { minWidth: 6 }), text('2', 'next', { backgroundColor: 'bgRed' })]], powerline);
+        const plainShown = stripSgrCodes(shown ?? '');
+        const plainEmpty = stripSgrCodes(empty ?? '');
+
+        expect(plainEmpty.indexOf('next')).toBe(plainShown.indexOf('next'));
+        expect(plainEmpty.split('\uE0B0').length).toBe(plainShown.split('\uE0B0').length);
+        // The blank segment is still drawn on its background
+        expect(stripSgrCodes(empty ?? '').startsWith(' '.repeat(8))).toBe(true);
+        expect(empty).toMatch(/\x1b\[48;5;26m {8}/);
+    });
+
+    it('aligns auto-align columns by the padded widths', () => {
+        const [first, second] = renderLines([
+            [text('a1', 'ab', { minWidth: 9 }), text('a2', 'X')],
+            [text('b1', 'abcd'), text('b2', 'Y')]
+        ], autoAlign);
+
+        const columnOf = (line: string | undefined, mark: string) => stripSgrCodes(line ?? '').indexOf(mark);
+        expect(columnOf(first, 'X')).toBe(columnOf(second, 'Y'));
+        expect(columnOf(first, 'X')).toBeGreaterThanOrEqual(9);
+    });
+
+    it('leaves a widget excluded from auto-align out of the column widths', () => {
+        const [first, second] = renderLines([
+            [text('a1', 'ab', { minWidth: 9, excludeFromAutoAlign: true }), text('a2', 'X')],
+            [text('b1', 'abcd'), text('b2', 'Y')]
+        ], autoAlign);
+
+        const plainFirst = stripSgrCodes(first ?? '');
+        const plainSecond = stripSgrCodes(second ?? '');
+        // The excluded widget keeps its own padded width, without widening the other line's column
+        expect(plainFirst).toContain('ab       ');
+        expect(plainSecond.indexOf('Y')).toBeLessThan(9);
+    });
+
+    it('pads the head of a no-padding merge, keeping its partner joined after the blanks', () => {
+        const [line] = renderLines([[
+            { id: '1', type: 'custom-text', customText: 'ab', minWidth: 5, merge: 'no-padding' },
+            { id: '2', type: 'custom-text', customText: 'cd' }
+        ]], { ...base, defaultSeparator: '|' });
+
+        expect(stripSgrCodes(line ?? '')).toContain('ab   cd');
+    });
+
+    it('keeps a flex-separated right side fixed while a sticky widget before it shrinks', () => {
+        const widgets = (cost: string): WidgetItem[] => [
+            { id: 'cost', type: 'custom-text', customText: cost, stickyWidth: true },
+            { id: 'f', type: 'flex-separator' },
+            { id: 'end', type: 'custom-text', customText: 'END' }
+        ];
+        const [wide] = renderLines([widgets('$10.02')], base, { sessionId: 's', now: 1000 });
+        const [narrow] = renderLines([widgets('$9.8')], base, { sessionId: 's', now: 2000 });
+        const plainWide = stripSgrCodes(wide ?? '');
+        const plainNarrow = stripSgrCodes(narrow ?? '');
+
+        expect(plainNarrow.length).toBe(plainWide.length);
+        expect(plainNarrow.indexOf('END')).toBe(plainWide.indexOf('END'));
+        expect(plainNarrow.startsWith(' $9.8  ')).toBe(true);
     });
 });
