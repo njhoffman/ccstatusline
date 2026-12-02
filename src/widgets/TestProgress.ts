@@ -84,10 +84,16 @@ export function formatRunAge(endedAt: number, now: number): string {
     return `${Math.floor(age / DAY_MS)}d ago`;
 }
 
+// The mode is named only when something set it: the default pane is what a
+// run does anyway
+function shownMode(mode: TestProgressMode | null): TestProgressMode | null {
+    return mode === 'default' ? null : mode;
+}
+
 function formatStatus(mode: TestProgressMode | null, run: TestRunSummary | null, now: number): string {
     const endedAt = run?.endedAt;
     const age = typeof endedAt === 'number' ? formatRunAge(endedAt, now) : null;
-    return [mode, run ? formatTestRun(run) : null, age]
+    return [shownMode(mode), run ? formatTestRun(run) : null, age]
         .filter((part): part is string => part !== null)
         .join(' · ');
 }
@@ -95,7 +101,7 @@ function formatStatus(mode: TestProgressMode | null, run: TestRunSummary | null,
 export class TestProgressWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the test-progress pane mode and this project\'s latest test run'; }
-    getDetails(): string { return 'The pane mode (off, compact, verbose or default) a test-progress run started here would use, set with /ccstatusline:tests or ccstatusline --test-view, then the project\'s newest run: done/total and failures while it runs, ✓ passed or ✗ failed counts after, with how long ago the run ended. Shows nothing outside tmux until a run exists.'; }
+    getDetails(): string { return 'The pane mode (off, compact or verbose; nothing for the default pane) a test-progress run started here would use, set with /ccstatusline:tests or ccstatusline --test-view, then the project\'s newest run: done/total and failures while it runs, ✓ passed or ✗ failed counts after, with how long ago the run ended. Shows nothing outside tmux until a run exists.'; }
     getDisplayName(): string { return 'Test Progress'; }
     getCategory(): string { return 'Environment'; }
     getLabelPrefix(): string { return LABEL; }
@@ -124,7 +130,7 @@ export class TestProgressWidget implements Widget {
         }
 
         const mode = resolveTestProgressMode();
-        if (mode === null && !run) {
+        if (shownMode(mode) === null && !run) {
             return null;
         }
 

@@ -6,6 +6,11 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Changed
+
+- Test Progress leaves out the pane mode while it is the default, and shows nothing when there is
+  no run besides; `off`, `compact` and `verbose` still show.
+
 ## [2.19.0] - 2026-12-02
 
 ### Added

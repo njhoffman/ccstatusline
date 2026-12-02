@@ -137,8 +137,14 @@ describe('TestProgressWidget', () => {
         const readRun = vi.spyOn(testProgress, 'readLatestTestRun').mockReturnValue(null);
         vi.spyOn(git, 'runGit').mockReturnValue(null);
 
-        expect(new TestProgressWidget().render({ id: '1', type: 'test-progress' }, { data: { cwd: '/scratch' } }, DEFAULT_SETTINGS)).toBe('Tests: default');
+        expect(new TestProgressWidget().render({ id: '1', type: 'test-progress' }, { data: { cwd: '/scratch' } }, DEFAULT_SETTINGS)).toBeNull();
         expect(readRun).toHaveBeenCalledWith('/scratch');
+    });
+
+    it('leaves out the default mode, and shows nothing with no run besides', () => {
+        expect(render({ mode: 'default', run: finished() })).toBe('Tests: ✓4712');
+        expect(render({ mode: 'default' })).toBeNull();
+        expect(render({ mode: 'verbose', run: finished() })).toBe('Tests: verbose · ✓4712');
     });
 
     it('shows a sample in the preview', () => {
