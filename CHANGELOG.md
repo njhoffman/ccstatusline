@@ -6,9 +6,13 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.20.1] - 2026-12-02
+
 
 ### Fixed
 
+- Active Subagents counts only the agents in the session's own folder, never a `subagents` folder
+  beside the transcripts that other sessions of the project would share.
 - A widget cut to its maximum width at a wide character (such as CJK text) is padded back to that
   width, so it no longer flickers by a column. A `maxWidth` with a fraction or a negative in
   `settings.json` reads as the nearest whole width. The docs and the Sticky Width Hold menu say

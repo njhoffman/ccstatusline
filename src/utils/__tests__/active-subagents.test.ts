@@ -62,14 +62,13 @@ describe('countActiveSubagents', () => {
         expect(countActiveSubagents(transcriptPath, now)).toBe(1);
     });
 
-    it('also looks beside the transcript, and counts an agent once', () => {
-        const flat = path.join(dir, 'subagents');
-        fs.mkdirSync(flat);
-        fs.writeFileSync(path.join(flat, 'agent-a.meta.json'), '{}');
-        fs.writeFileSync(path.join(flat, 'agent-x.meta.json'), '{}');
+    it('ignores a subagents folder beside the transcripts, which other sessions share', () => {
+        const shared = path.join(dir, 'subagents');
+        fs.mkdirSync(shared);
+        fs.writeFileSync(path.join(shared, 'agent-x.meta.json'), '{}');
         agent('a', '{}', 0);
 
-        expect(countActiveSubagents(transcriptPath, Date.now() + 1000)).toBe(2);
+        expect(countActiveSubagents(transcriptPath, Date.now() + 1000)).toBe(1);
     });
 
     it('is zero without a subagents directory', () => {

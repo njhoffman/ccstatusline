@@ -8,13 +8,13 @@ import * as path from 'node:path';
 
 export const ACTIVE_SUBAGENT_IDLE_MS = 10 * 60 * 1000;
 
+// Only the session's own folder: a subagents folder beside the transcripts
+// would be shared by every session of the project, so its agents can't be
+// told apart without reading each transcript
 function getSubagentDirs(transcriptPath: string): string[] {
     const transcriptDir = path.dirname(transcriptPath);
     const transcriptStem = path.parse(transcriptPath).name;
-    return [
-        path.join(transcriptDir, transcriptStem, 'subagents'),
-        path.join(transcriptDir, 'subagents')
-    ];
+    return [path.join(transcriptDir, transcriptStem, 'subagents')];
 }
 
 function modifiedAt(filePath: string): number | null {
