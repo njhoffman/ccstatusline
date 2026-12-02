@@ -13,11 +13,9 @@ import { updateTurnCost } from '../turn-cost';
 
 describe('updateTurnCost', () => {
     let dir: string;
-    let cachePath: string;
 
     beforeEach(() => {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-turn-cost-'));
-        cachePath = path.join(dir, 'turn-costs.json');
     });
 
     afterEach(() => {
@@ -25,7 +23,7 @@ describe('updateTurnCost', () => {
     });
 
     function update(promptId: string | null, count: number, sessionCost: number, sessionId = 's1') {
-        return updateTurnCost({ sessionId, turns: { count, lastPromptId: promptId }, sessionCost, cachePath, now: 1000 });
+        return updateTurnCost({ sessionId, turns: { count, lastPromptId: promptId }, sessionCost, cacheDir: dir });
     }
 
     it('counts the first turn of a session from zero', () => {
@@ -59,29 +57,29 @@ describe('updateTurnCost', () => {
         expect(update('q2', 2, 3.25, 'b').turnCost).toBe(0.25);
     });
 
-    it('shows only the average before any prompt', () => {
+    it('shows only the average before any prompt, and writes nothing', () => {
         expect(update(null, 0, 0)).toEqual({ turnCost: null, averageCost: null });
-        expect(fs.existsSync(cachePath)).toBe(false);
+        expect(fs.readdirSync(dir)).toEqual([]);
     });
 
-    it('starts over from a cache it cannot read', () => {
-        fs.writeFileSync(cachePath, '{"version": 1, "sess');
+    it('keeps each session in its own file', () => {
+        update('p1', 1, 1, 'a');
+        update('q1', 1, 3, 'b');
 
-        expect(update('p1', 1, 0.2).turnCost).toBe(0.2);
-        expect(JSON.parse(fs.readFileSync(cachePath, 'utf8'))).toEqual({
-            version: 1,
-            sessions: { s1: { promptId: 'p1', cost: 0.2, previousEnd: 0, updatedAt: 1000 } }
-        });
+        expect(fs.readdirSync(dir).sort()).toEqual(['a.json', 'b.json']);
+        expect(JSON.parse(fs.readFileSync(path.join(dir, 'a.json'), 'utf8'))).toEqual({ version: 2, promptId: 'p1', cost: 1, previousEnd: 0 });
     });
 
-    it('keeps the 50 most recently updated sessions', () => {
-        for (let index = 0; index < 52; index++) {
-            updateTurnCost({ sessionId: `s${index}`, turns: { count: 1, lastPromptId: 'p' }, sessionCost: 1, cachePath, now: index });
-        }
+    it('never takes a turn\'s recorded total back when an older render finishes late', () => {
+        update('p1', 1, 1.5);
+        update('p1', 1, 1.2);
+        expect(update('p2', 2, 1.75).turnCost).toBe(0.25);
+    });
 
-        const sessions = Object.keys((JSON.parse(fs.readFileSync(cachePath, 'utf8')) as { sessions: object }).sessions);
-        expect(sessions).toHaveLength(50);
-        expect(sessions).not.toContain('s0');
-        expect(sessions).not.toContain('s1');
+    it('starts over from a session file it cannot read', () => {
+        fs.writeFileSync(path.join(dir, 's1.json'), '{"version": 2, "prom');
+
+        expect(update('p5', 5, 2).turnCost).toBeNull();
+        expect(update('p1', 1, 0.2, 'fresh').turnCost).toBe(0.2);
     });
 });

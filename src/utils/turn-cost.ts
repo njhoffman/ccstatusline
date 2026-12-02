@@ -1,7 +1,8 @@
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-
+import {
+    getSessionCacheDir,
+    readSessionCache,
+    writeSessionCache
+} from './session-cache';
 import type { TurnCount } from './transcript-activity';
 
 // What the latest user turn cost. Claude Code reports only the session's
@@ -12,22 +13,20 @@ import type { TurnCount } from './transcript-activity';
 // Only turns rendered while this ran are known: a turn started before the
 // widget was added, or before the last render of a resumed session, has no
 // starting total and shows nothing until the next prompt.
+//
+// Each session keeps its own file, so sessions never overwrite each other's
+// totals. Two renders of one session can still finish out of order, so a
+// turn's recorded total only ever goes up.
 
-const TURN_COST_CACHE_VERSION = 1;
-const TURN_COST_MAX_SESSIONS = 50;
+const TURN_COST_CACHE_VERSION = 2;
 
 interface SessionTurnCost {
+    version: number;
     promptId: string;
     // The newest session total seen during this turn
     cost: number;
     // The session total when the turn before it ended
     previousEnd: number | null;
-    updatedAt: number;
-}
-
-interface TurnCostCache {
-    version: number;
-    sessions: Record<string, SessionTurnCost>;
 }
 
 export interface TurnCostResult {
@@ -41,50 +40,23 @@ export interface TurnCostOptions {
     sessionId: string;
     turns: TurnCount;
     sessionCost: number;
-    cachePath?: string;
+    cacheDir?: string;
     now?: number;
 }
 
-export function getTurnCostCachePath(): string {
-    return path.join(os.homedir(), '.cache', 'ccstatusline', 'turn-costs.json');
+export function getTurnCostCacheDir(): string {
+    return getSessionCacheDir('turn-costs');
 }
 
-function readCache(cachePath: string): TurnCostCache {
-    try {
-        const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8')) as { version?: unknown; sessions?: unknown } | null;
-        if (parsed?.version === TURN_COST_CACHE_VERSION && typeof parsed.sessions === 'object' && parsed.sessions !== null) {
-            return { version: TURN_COST_CACHE_VERSION, sessions: parsed.sessions as Record<string, SessionTurnCost> };
-        }
-    } catch {
-        // A missing or torn file is an empty cache
+function readEntry(dir: string, sessionId: string): SessionTurnCost | null {
+    const value = readSessionCache(dir, sessionId) as Partial<SessionTurnCost> | null;
+    if (value?.version !== TURN_COST_CACHE_VERSION
+        || typeof value.promptId !== 'string'
+        || typeof value.cost !== 'number'
+        || (value.previousEnd !== null && typeof value.previousEnd !== 'number')) {
+        return null;
     }
-    return { version: TURN_COST_CACHE_VERSION, sessions: {} };
-}
-
-function writeCache(cachePath: string, cache: TurnCostCache): void {
-    const tempPath = `${cachePath}.${process.pid}.tmp`;
-    try {
-        fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-        fs.writeFileSync(tempPath, JSON.stringify(cache), 'utf8');
-        fs.renameSync(tempPath, cachePath);
-    } catch {
-        // Best effort: rendering never fails over the cache
-        try {
-            fs.unlinkSync(tempPath);
-        } catch { /* nothing to clean up */ }
-    }
-}
-
-function pruneSessions(cache: TurnCostCache): void {
-    const ids = Object.keys(cache.sessions);
-    if (ids.length <= TURN_COST_MAX_SESSIONS) {
-        return;
-    }
-
-    const oldest = ids.sort((a, b) => (cache.sessions[a]?.updatedAt ?? 0) - (cache.sessions[b]?.updatedAt ?? 0));
-    for (const stale of oldest.slice(0, ids.length - TURN_COST_MAX_SESSIONS)) {
-        Reflect.deleteProperty(cache.sessions, stale);
-    }
+    return value as SessionTurnCost;
 }
 
 /** Records this render's session total and works out the latest turn's cost. */
@@ -95,26 +67,22 @@ export function updateTurnCost(options: TurnCostOptions): TurnCostResult {
         return { turnCost: null, averageCost };
     }
 
-    const cachePath = options.cachePath ?? getTurnCostCachePath();
-    const now = options.now ?? Date.now();
-    const cache = readCache(cachePath);
-    const previous = cache.sessions[sessionId];
+    const dir = options.cacheDir ?? getTurnCostCacheDir();
+    const previous = readEntry(dir, sessionId);
 
     let entry: SessionTurnCost;
     if (!previous) {
         // The first turn of a session starts from nothing
-        entry = { promptId: turns.lastPromptId, cost: sessionCost, previousEnd: turns.count === 1 ? 0 : null, updatedAt: now };
+        entry = { version: TURN_COST_CACHE_VERSION, promptId: turns.lastPromptId, cost: sessionCost, previousEnd: turns.count === 1 ? 0 : null };
     } else if (previous.promptId !== turns.lastPromptId) {
-        entry = { promptId: turns.lastPromptId, cost: sessionCost, previousEnd: previous.cost, updatedAt: now };
+        entry = { version: TURN_COST_CACHE_VERSION, promptId: turns.lastPromptId, cost: sessionCost, previousEnd: previous.cost };
     } else {
-        entry = { ...previous, cost: sessionCost, updatedAt: now };
+        // An older render finishing late must not take the total back
+        entry = { ...previous, cost: Math.max(previous.cost, sessionCost) };
     }
 
-    const changed = previous?.promptId !== entry.promptId || previous.cost !== entry.cost;
-    if (changed) {
-        cache.sessions[sessionId] = entry;
-        pruneSessions(cache);
-        writeCache(cachePath, cache);
+    if (previous?.promptId !== entry.promptId || previous.cost !== entry.cost) {
+        writeSessionCache(dir, sessionId, entry, options.now);
     }
 
     if (entry.previousEnd === null) {

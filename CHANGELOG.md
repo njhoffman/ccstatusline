@@ -9,6 +9,9 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ### Fixed
 
+- Last Turn Cost keeps one file per session (`~/.cache/ccstatusline/turn-costs/`), so another
+  session's write can no longer leave a stale total that the next turn is charged for, and a
+  late render can no longer lower a turn's recorded total.
 - Sticky widths are kept in one file per session (`~/.cache/ccstatusline/sticky-widths/`), written
   only when a width grows or its hold runs out, so two sessions rendering at once no longer drop
   each other's held widths and a steady line no longer rewrites the cache on every render.
