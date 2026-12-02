@@ -160,6 +160,9 @@ export interface TestRunSummary {
     // its exit status.
     counted: boolean;
     exitStatus: number | null;
+    // When a finished or aborted run ended, in epoch ms: its end record's time,
+    // else (killed) when its events were last written; null while it runs
+    endedAt: number | null;
 }
 
 type JsonRecord = Record<string, unknown>;
@@ -223,8 +226,10 @@ export function readLatestTestRun(root: string, options: ReadRunOptions = {}): T
     );
 
     let content: string;
+    let modifiedAt: number;
     try {
         content = fs.readFileSync(eventsPath, 'utf8');
+        modifiedAt = fs.statSync(eventsPath).mtimeMs;
     } catch {
         return null;
     }
@@ -286,6 +291,7 @@ export function readLatestTestRun(root: string, options: ReadRunOptions = {}): T
         const counted = endPassed + endFailed + endSkipped > 0;
         const aborted = end.aborted === true || exitStatus === null;
         const succeeded = counted ? endFailed === 0 && exitStatus === 0 : exitStatus === 0;
+        const endTs = numberField(end, 'ts');
         return {
             state: aborted ? 'aborted' : succeeded ? 'passed' : 'failed',
             done: endPassed + endFailed + endSkipped,
@@ -295,7 +301,8 @@ export function readLatestTestRun(root: string, options: ReadRunOptions = {}): T
             total: numberField(end, 'planned') ?? total,
             totalEstimated: false,
             counted,
-            exitStatus
+            exitStatus,
+            endedAt: endTs === null ? modifiedAt : endTs * 1000
         };
     }
 
@@ -313,7 +320,8 @@ export function readLatestTestRun(root: string, options: ReadRunOptions = {}): T
         total,
         totalEstimated,
         counted: done > 0,
-        exitStatus: null
+        exitStatus: null,
+        endedAt: alive ? null : modifiedAt
     };
 }
 

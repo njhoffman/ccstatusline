@@ -6,6 +6,14 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-02
+
+### Added
+
+- Test Progress says how long ago a finished run ended (`✓4712 · 12m ago`), and its new `stale-run`
+  hide state hides the widget once the latest run ended over 30 minutes ago. A run that was killed
+  is dated by when its events were last written.
+
 ## [2.15.8] - 2026-12-02
 
 ### Changed

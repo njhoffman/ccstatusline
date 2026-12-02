@@ -18,6 +18,7 @@ import * as testProgress from '../../utils/test-progress';
 import { getWidget } from '../../utils/widgets';
 import {
     TestProgressWidget,
+    formatRunAge,
     formatTestRun
 } from '../TestProgress';
 
@@ -31,6 +32,7 @@ const finished = (overrides: Partial<TestRunSummary> = {}): TestRunSummary => ({
     totalEstimated: false,
     counted: true,
     exitStatus: 0,
+    endedAt: null,
     ...overrides
 });
 
@@ -69,6 +71,20 @@ describe('formatTestRun', () => {
     });
 });
 
+describe('formatRunAge', () => {
+    const now = 1_800_000_000_000;
+
+    it.each<[string, number, string]>([
+        ['under a minute', 59_000, 'just now'],
+        ['minutes', 12 * 60_000 + 59_000, '12m ago'],
+        ['hours', 3 * 3_600_000 + 1_000, '3h ago'],
+        ['days', 2 * 86_400_000, '2d ago'],
+        ['a clock behind the run', -5_000, 'just now']
+    ])('formats %s', (_label, age, expected) => {
+        expect(formatRunAge(now - age, now)).toBe(expected);
+    });
+});
+
 describe('TestProgressWidget', () => {
     afterEach(() => {
         vi.restoreAllMocks();
@@ -76,6 +92,22 @@ describe('TestProgressWidget', () => {
 
     it('shows the mode and the latest run', () => {
         expect(render({ mode: 'compact', run: finished() })).toBe('Tests: compact · ✓4712');
+    });
+
+    it('says how long ago a finished run ended', () => {
+        vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+
+        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 12 * 60_000 }) })).toBe('Tests: compact · ✓4712 · 12m ago');
+        expect(render({ mode: null, run: finished({ state: 'aborted', endedAt: 1_800_000_000_000 - 2 * 3_600_000 }) })).toBe('Tests: aborted · 2h ago');
+    });
+
+    it('hides a run that ended over 30 minutes ago when stale-run is hidden', () => {
+        vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+        const item = { metadata: { hide: 'stale-run' } };
+
+        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 31 * 60_000 }), item })).toBeNull();
+        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 29 * 60_000 }), item })).toBe('Tests: compact · ✓4712 · 29m ago');
+        expect(render({ mode: 'compact', run: finished({ state: 'running', endedAt: null }), item })).toBe('Tests: compact · 4716/4716');
     });
 
     it('shows the mode alone before any run', () => {
@@ -118,6 +150,6 @@ describe('TestProgressWidget', () => {
 
         expect(widget).toBeInstanceOf(TestProgressWidget);
         expect(widget?.supportsRawValue()).toBe(true);
-        expect(widget?.getHideableStates?.().map(state => state.key)).toEqual(['no-run']);
+        expect(widget?.getHideableStates?.().map(state => state.key)).toEqual(['no-run', 'stale-run']);
     });
 });

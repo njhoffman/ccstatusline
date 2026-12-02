@@ -232,7 +232,8 @@ describe('readLatestTestRun', () => {
             total: 10,
             totalEstimated: true,
             counted: true,
-            exitStatus: null
+            exitStatus: null,
+            endedAt: null
         });
     });
 
@@ -250,7 +251,7 @@ describe('readLatestTestRun', () => {
     });
 
     it('reports a finished run from its end record', () => {
-        writeRun([start(), result(1, 'pass'), { t: 'end', status: 0, passed: 4712, failed: 0, skipped: 4, planned: 4716, aborted: false }]);
+        writeRun([start(), result(1, 'pass'), { t: 'end', ts: 1795870929.5, status: 0, passed: 4712, failed: 0, skipped: 4, planned: 4716, aborted: false }]);
 
         expect(read()).toEqual({
             state: 'passed',
@@ -261,8 +262,28 @@ describe('readLatestTestRun', () => {
             total: 4716,
             totalEstimated: false,
             counted: true,
-            exitStatus: 0
+            exitStatus: 0,
+            endedAt: 1795870929500
         });
+    });
+
+    function setEventsTime(seconds: number): void {
+        const eventsPath = path.join(stateDir, getTestProgressProject(root), 'latest', 'events.jsonl');
+        fs.utimesSync(eventsPath, seconds, seconds);
+    }
+
+    it('dates a killed run by when its events were last written', () => {
+        writeRun([start(), result(1, 'pass')]);
+        setEventsTime(1_700_000_000);
+
+        expect(read(false)?.endedAt).toBe(1_700_000_000_000);
+    });
+
+    it('dates an end record without a time by when its events were last written', () => {
+        writeRun([start(), { t: 'end', status: 0, passed: 1, failed: 0, skipped: 0, aborted: false }]);
+        setEventsTime(1_700_000_100);
+
+        expect(read()?.endedAt).toBe(1_700_000_100_000);
     });
 
     it('reports failures and aborts', () => {

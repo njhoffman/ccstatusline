@@ -23,6 +23,8 @@ import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 const LABEL = 'Tests: ';
 
 const NO_RUN_HIDEABLE_STATE: HideableState = { key: 'no-run', label: 'when this project has no test run' };
+const STALE_RUN_MS = 30 * 60 * 1000;
+const STALE_RUN_HIDEABLE_STATE: HideableState = { key: 'stale-run', label: 'when the latest run ended over 30 minutes ago' };
 
 const PREVIEW_MODE: TestProgressMode = 'compact';
 const PREVIEW_RUN: TestRunSummary = {
@@ -34,7 +36,8 @@ const PREVIEW_RUN: TestRunSummary = {
     total: 4716,
     totalEstimated: false,
     counted: true,
-    exitStatus: null
+    exitStatus: null,
+    endedAt: null
 };
 
 // test-progress names runs by the git top level, or the directory itself
@@ -62,8 +65,29 @@ export function formatTestRun(run: TestRunSummary): string {
     }
 }
 
-function formatStatus(mode: TestProgressMode | null, run: TestRunSummary | null): string {
-    return [mode, run ? formatTestRun(run) : null]
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** How long ago a run ended, in its largest whole unit: 12m ago, 3h ago. */
+export function formatRunAge(endedAt: number, now: number): string {
+    const age = Math.max(0, now - endedAt);
+    if (age < MINUTE_MS) {
+        return 'just now';
+    }
+    if (age < HOUR_MS) {
+        return `${Math.floor(age / MINUTE_MS)}m ago`;
+    }
+    if (age < DAY_MS) {
+        return `${Math.floor(age / HOUR_MS)}h ago`;
+    }
+    return `${Math.floor(age / DAY_MS)}d ago`;
+}
+
+function formatStatus(mode: TestProgressMode | null, run: TestRunSummary | null, now: number): string {
+    const endedAt = run?.endedAt;
+    const age = typeof endedAt === 'number' ? formatRunAge(endedAt, now) : null;
+    return [mode, run ? formatTestRun(run) : null, age]
         .filter((part): part is string => part !== null)
         .join(' · ');
 }
@@ -71,7 +95,7 @@ function formatStatus(mode: TestProgressMode | null, run: TestRunSummary | null)
 export class TestProgressWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the test-progress pane mode and this project\'s latest test run'; }
-    getDetails(): string { return 'The pane mode (off, compact, verbose or default) a test-progress run started here would use, set with /ccstatusline:tests or ccstatusline --test-view, then the project\'s newest run: done/total and failures while it runs, ✓ passed or ✗ failed counts after. Shows nothing outside tmux until a run exists.'; }
+    getDetails(): string { return 'The pane mode (off, compact, verbose or default) a test-progress run started here would use, set with /ccstatusline:tests or ccstatusline --test-view, then the project\'s newest run: done/total and failures while it runs, ✓ passed or ✗ failed counts after, with how long ago the run ended. Shows nothing outside tmux until a run exists.'; }
     getDisplayName(): string { return 'Test Progress'; }
     getCategory(): string { return 'Environment'; }
     getLabelPrefix(): string { return LABEL; }
@@ -80,17 +104,22 @@ export class TestProgressWidget implements Widget {
     }
 
     getHideableStates(): HideableState[] {
-        return [NO_RUN_HIDEABLE_STATE];
+        return [NO_RUN_HIDEABLE_STATE, STALE_RUN_HIDEABLE_STATE];
     }
 
     render(item: WidgetItem, context: RenderContext, _settings: Settings): string | null {
         if (context.isPreview) {
-            return formatRawOrLabeledValue(item, LABEL, formatStatus(PREVIEW_MODE, PREVIEW_RUN));
+            return formatRawOrLabeledValue(item, LABEL, formatStatus(PREVIEW_MODE, PREVIEW_RUN, 0));
         }
 
+        const now = Date.now();
         const root = getProjectRoot(context);
         const run = root ? readLatestTestRun(root) : null;
         if (!run && isHidden(item, NO_RUN_HIDEABLE_STATE.key)) {
+            return null;
+        }
+        const endedAt = run?.endedAt;
+        if (typeof endedAt === 'number' && now - endedAt > STALE_RUN_MS && isHidden(item, STALE_RUN_HIDEABLE_STATE.key)) {
             return null;
         }
 
@@ -99,7 +128,7 @@ export class TestProgressWidget implements Widget {
             return null;
         }
 
-        return formatRawOrLabeledValue(item, LABEL, formatStatus(mode, run));
+        return formatRawOrLabeledValue(item, LABEL, formatStatus(mode, run, now));
     }
 
     supportsRawValue(): boolean { return true; }
