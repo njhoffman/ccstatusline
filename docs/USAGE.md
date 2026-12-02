@@ -99,7 +99,7 @@ The exact live compaction threshold is not included in the status payload. This 
 ### Environment, Layout & Custom
 
 - **Current Working Dir** / **Terminal Width** / **Memory Usage** - Show the current working directory, detected terminal width, and system memory usage. Current Working Dir can prepend an optional custom glyph, including when raw-value mode replaces the `cwd:` label. When combining home abbreviation with a segment limit, `~` is preserved without counting toward that limit. Press `l` in its editor to cycle clickable links (`off` → file manager → VS Code → Cursor → Zed). The displayed path still honors home abbreviation, segment limits, and fish-style shortening, while the link always targets the original absolute directory. File-manager links use `file://` URLs on POSIX and Windows, including UNC shares; local terminals need OSC 8 hyperlink support.
-- **Test Progress** - Show the [test-progress](#test-progress-pane) pane mode a test run started here would use (left out while it is the default pane), then this project's latest run: `compact · 1179/4716 ✗2` while it runs (`~` marks a total guessed from the last run), `✓4712 · 12m ago` or `✗3 · 2h ago` once it ends, with how long ago it ended, `aborted` if it was stopped. Outside tmux it shows only the run, and nothing until there is one. The `no-run` hide state hides it until the project has a run, and `stale-run` hides it once the latest run ended over 30 minutes ago.
+- **Test Progress** - Show the [test-progress](#test-progress-pane) pane mode a test run started here would use (left out while it is the default pane), then this project's latest run: `compact · 1179/4716 ✗2` while it runs (`~` marks a total guessed from the last run), `✓4712 · 12m ago` or `✗3 · 2h ago` once it ends, with how long ago it ended, `aborted` if it was stopped. Outside tmux it shows only the run, and nothing until there is one. The `no-run` hide state hides it until the project has a run, and `stale-run` hides it once the latest run ended over 30 minutes ago. `b` adds a 10-cell bar of the tests done while a run goes: `[█████░░░░░] 2458/4916 ✗2`.
 - **Transcript Path** - Show the path to the current session's transcript file.
 - **Remote Control Status** - Show whether Claude Code remote control is attached to the current session.
 - **Custom Text** / **Custom Symbol** / **Custom Command** / **Link** - Add user-defined text, a single symbol or emoji, custom command output, or a clickable OSC 8 hyperlink.
@@ -361,6 +361,23 @@ A widget whose text changes length between renders (a cost gaining a digit, a wi
 
 A widget with a minimum or sticky width keeps its space as blanks while it shows nothing, separators and background included, so what follows stays put. In `settings.json` the options are `minWidth`, `stickyWidth`, `widthAlign` (`left` or `right`), `maxWidth` and `ellipsis` (`end`, `start` or `none`) on the widget.
 
+## Progress Bars
+
+Every bar (Context Bar, the Context % and usage widgets in their bar modes, the reset timers, Test Progress) is drawn the same way. A widget's `p` mode still picks the bar's length, brackets and the text beside it; the style picks the glyphs:
+
+| Style | Look | Style | Look |
+| --- | --- | --- | --- |
+| `block` | `█████░░░░░` | `smooth` | `████▌░░░░░` (eighths of a cell) |
+| `half` | `▄▄▄▄▄▁▁▁▁▁` | `dots` | `●●●●●○○○○○` |
+| `thin` | `▂▂▂▂▂▁▁▁▁▁` | `squares` | `■■■■■□□□□□` |
+| `line` | `━━━━━─────` | `braille` | `⣿⣿⣿⣿⣿⣀⣀⣀⣀⣀` |
+| `shaded` | `▓▓▓▓▓░░░░░` | `ascii` | `#####-----` |
+
+- **Gradient** colors the filled cells by where they sit in the bar: `traffic` runs green, yellow, red, so a fuller bar reaches redder cells. Any [gradient preset](#gradient-colors) name or `gradient:` spec works too. It needs 256 colors or more; the text after the bar keeps the widget's color.
+- **Animate** sweeps a bright cell along the filled part, but only while the bar is moving: for 30 seconds after its value changes (Test Progress: while a run goes). The bar steps once per status line refresh, so a short [refresh interval](#claude-code-status-line-settings) makes it smoother.
+
+`B` (Shift+B) in the line editor sets them for one widget, where `inherit` takes the global choice; Global Overrides `(r)` sets them for every bar. Without either, each mode keeps the look it always had. In `settings.json` the global values are `barStyle`, `barGradient` and `barAnimate`, and a widget's are `metadata.barStyle`, `metadata.barGradient` (`off` turns a global gradient off) and `metadata.barAnimate` (`true` or `false`).
+
 ## Widget Editor Keybinds
 
 Common controls in the line editor:
@@ -380,6 +397,7 @@ Common controls in the line editor:
 - `m` cycle merge mode (`off` → `merge` → `merge no padding`); on the last widget, clear an existing merge. A merge joins the widget to the next one. When the next one renders nothing (a widget hidden at zero or without data), the merge carries on past it only if that widget is merged onward too; otherwise it ends there, and the usual separator follows
 - `x` exclude the selected widget and the rest of its line from shared Powerline column widths (shown only when Powerline auto-alignment is enabled)
 - `W` (Shift+W) set the widget's width options; see [Widget Width](#widget-width)
+- `B` (Shift+B) on a widget with a bar, set its bar style, gradient and animation; see [Progress Bars](#progress-bars)
 - `Esc` go back
 
 Widget picker:

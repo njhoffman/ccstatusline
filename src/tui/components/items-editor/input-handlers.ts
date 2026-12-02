@@ -21,6 +21,7 @@ import {
 } from '../../../utils/widgets';
 import { EDIT_HIDE_STATES_ACTION } from '../../../widgets/shared/hideable';
 import { EDIT_LABEL_ACTION } from '../../../widgets/shared/raw-or-labeled';
+import { EDIT_BAR_STYLE_ACTION } from '../BarStyleEditor';
 import { EDIT_WIDTH_ACTION } from '../WidthEditor';
 
 export type WidgetPickerAction = 'change' | 'add' | 'insert';
@@ -496,7 +497,8 @@ export function handleNormalInputMode({
                 // widget-level action handling.
                 if (matchedKeybind.action === EDIT_HIDE_STATES_ACTION
                     || matchedKeybind.action === EDIT_LABEL_ACTION
-                    || matchedKeybind.action === EDIT_WIDTH_ACTION) {
+                    || matchedKeybind.action === EDIT_WIDTH_ACTION
+                    || matchedKeybind.action === EDIT_BAR_STYLE_ACTION) {
                     setCustomEditorWidget({ widget: currentWidget, impl: widgetImpl, action: matchedKeybind.action });
                     return;
                 }

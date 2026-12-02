@@ -42,6 +42,13 @@ import {
     getLabelModifierText
 } from '../../widgets/shared/raw-or-labeled';
 
+import {
+    BarStyleEditor,
+    EDIT_BAR_STYLE_ACTION,
+    applyWidgetBarChoice,
+    getBarStyleKeybind,
+    readWidgetBarChoice
+} from './BarStyleEditor';
 import { ConfirmDialog } from './ConfirmDialog';
 import { HideStatesEditor } from './HideStatesEditor';
 import { LabelEditor } from './LabelEditor';
@@ -232,6 +239,11 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
 
         // Every widget can be given a width; like 'h', widgets leave 'W' unbound
         keybinds.push(getWidthKeybind());
+
+        // Widgets with a bar get the bar style editor; like 'W', 'B' stays unbound
+        if (widgetImpl.hasProgressBar?.()) {
+            keybinds.push(getBarStyleKeybind());
+        }
 
         return keybinds;
     };
@@ -476,6 +488,18 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                 widget={customEditorWidget.widget}
                 states={customEditorWidget.impl.getHideableStates?.() ?? []}
                 onComplete={handleEditorComplete}
+                onCancel={handleEditorCancel}
+            />
+        );
+    }
+
+    if (customEditorWidget?.action === EDIT_BAR_STYLE_ACTION) {
+        const barWidget = customEditorWidget.widget;
+        return (
+            <BarStyleEditor
+                scope='widget'
+                initial={readWidgetBarChoice(barWidget)}
+                onComplete={(choice) => { handleEditorComplete(applyWidgetBarChoice(barWidget, choice)); }}
                 onCancel={handleEditorCancel}
             />
         );

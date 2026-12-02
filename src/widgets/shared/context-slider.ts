@@ -5,8 +5,10 @@ import type {
 } from '../../types/Widget';
 import { formatPercent } from '../../utils/number-format';
 
-import { makeLineProgressBar } from './progress-bar';
-import { makeSliderBar } from './usage-display';
+import {
+    renderStyledBar,
+    type BarEnvironment
+} from './styled-bar';
 
 export type ContextSliderMode = 'none' | 'slider' | 'slider-only' | 'line';
 
@@ -48,14 +50,14 @@ export function cycleContextSliderMode(item: WidgetItem): WidgetItem {
     };
 }
 
-export function renderContextSlider(mode: ContextSliderMode, percent: number, format: NumberFormat = {}): string | null {
+export function renderContextSlider(mode: ContextSliderMode, percent: number, env: BarEnvironment, format: NumberFormat = {}): string | null {
     if (mode === 'none') {
         return null;
     }
     if (mode === 'line') {
-        return `${makeLineProgressBar(percent)} ${formatPercent(percent, format)}`;
+        return `${renderStyledBar(percent, env, { width: 16, modeStyle: 'line' })} ${formatPercent(percent, format)}`;
     }
-    const slider = makeSliderBar(percent);
+    const slider = renderStyledBar(percent, env, { width: 10, modeStyle: 'shaded' });
     if (mode === 'slider') {
         return `${slider} ${formatPercent(percent, format)}`;
     }

@@ -30,6 +30,10 @@ import {
 } from '../../utils/input-guards';
 import { getNextNumberStyle } from '../../utils/number-format';
 
+import {
+    BarStyleEditor,
+    type BarChoice
+} from './BarStyleEditor';
 import { ConfirmDialog } from './ConfirmDialog';
 
 const NUMBER_FORMAT_KIND_WIDTH = Math.max(...NUMBER_KINDS.map(kind => kind.length));
@@ -58,6 +62,21 @@ function cycleGlobalNumberStyle(settings: Settings, kind: NumberKind): Settings 
     };
 }
 
+// The global bar settings in a few words, or the defaults' name
+function describeGlobalBars(settings: Settings): string {
+    const parts: string[] = [];
+    if (settings.barStyle) {
+        parts.push(settings.barStyle);
+    }
+    if (settings.barGradient) {
+        parts.push(`gradient ${settings.barGradient}`);
+    }
+    if (settings.barAnimate) {
+        parts.push('animated');
+    }
+    return parts.length > 0 ? parts.join(', ') : '(mode defaults)';
+}
+
 export interface GlobalOverridesMenuProps {
     settings: Settings;
     onUpdate: (settings: Settings) => void;
@@ -76,6 +95,7 @@ export const GlobalOverridesMenu: React.FC<GlobalOverridesMenuProps> = ({ settin
     const [numberFormatMode, setNumberFormatMode] = useState(false);
     const [numberFormatKindIndex, setNumberFormatKindIndex] = useState(0);
     const [gradientMode, setGradientMode] = useState(false);
+    const [barMode, setBarMode] = useState(false);
     const [gradientIndex, setGradientIndex] = useState(0);
     const [gradientCustomStep, setGradientCustomStep] = useState<'start' | 'end' | null>(null);
     const [gradientStartHex, setGradientStartHex] = useState('');
@@ -95,6 +115,10 @@ export const GlobalOverridesMenu: React.FC<GlobalOverridesMenuProps> = ({ settin
     const currentFgIndex = settings.overrideForegroundColor === undefined ? -1 : fgColors.indexOf(settings.overrideForegroundColor);
 
     useInput((input, key) => {
+        // The bar style editor reads its own keys
+        if (barMode) {
+            return;
+        }
         const shortcut = getPlainInput(input, key);
         if (editingPadding) {
             if (key.return) {
@@ -267,6 +291,8 @@ export const GlobalOverridesMenu: React.FC<GlobalOverridesMenuProps> = ({ settin
                     minimalistMode: newMinimalistMode
                 };
                 onUpdate(updatedSettings);
+            } else if (shortcut === 'r' || shortcut === 'R') {
+                setBarMode(true);
             } else if (shortcut === 'n' || shortcut === 'N') {
                 setNumberFormatMode(true);
                 setNumberFormatKindIndex(0);
@@ -332,6 +358,20 @@ export const GlobalOverridesMenu: React.FC<GlobalOverridesMenuProps> = ({ settin
                     <Text dimColor>A global style forces that type across every widget. Decimal places are set per-widget or in settings.json.</Text>
                 </Box>
             </Box>
+        );
+    }
+
+    if (barMode) {
+        return (
+            <BarStyleEditor
+                scope='global'
+                initial={{ style: settings.barStyle, gradient: settings.barGradient, animate: settings.barAnimate }}
+                onComplete={(choice: BarChoice) => {
+                    onUpdate({ ...settings, barStyle: choice.style, barGradient: choice.gradient, barAnimate: choice.animate });
+                    setBarMode(false);
+                }}
+                onCancel={() => { setBarMode(false); }}
+            />
         );
     }
 
@@ -457,6 +497,12 @@ export const GlobalOverridesMenu: React.FC<GlobalOverridesMenuProps> = ({ settin
                         <Text>  Minimalist Mode: </Text>
                         <Text color={minimalistMode ? 'green' : 'red'}>{minimalistMode ? '✓ Enabled' : '✗ Disabled'}</Text>
                         <Text dimColor> - Press (m) to toggle</Text>
+                    </Box>
+
+                    <Box>
+                        <Text>    Progress Bars: </Text>
+                        <Text color='cyan'>{describeGlobalBars(settings)}</Text>
+                        <Text dimColor> - Press (r) to configure</Text>
                     </Box>
 
                     <Box>

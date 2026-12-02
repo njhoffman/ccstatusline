@@ -98,6 +98,11 @@ export interface Widget {
      * leaves the widget's whole foreground alone.
      */
     colorsOnlyItsRuns?(item: WidgetItem): boolean;
+    /**
+     * Whether the widget can draw a progress bar, so the line editor offers
+     * the bar style editor (B) for it.
+     */
+    hasProgressBar?(): boolean;
 }
 
 export interface WidgetEditorProps {

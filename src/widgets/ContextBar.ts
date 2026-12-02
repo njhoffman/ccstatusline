@@ -7,6 +7,7 @@ import type {
     WidgetItem
 } from '../types/Widget';
 import { getContextWindowMetrics } from '../utils/context-window';
+import { formatTokens } from '../utils/format-tokens';
 import {
     getContextConfig,
     getModelContextIdentifier
@@ -15,12 +16,12 @@ import {
     formatPercent,
     resolveNumberFormat
 } from '../utils/number-format';
-import { formatTokens } from '../utils/renderer';
-import { makeUsageProgressBar } from '../utils/usage';
 
-import { makeLineProgressBar } from './shared/progress-bar';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
-import { makeSliderBar } from './shared/usage-display';
+import {
+    renderStyledBar,
+    type BarEnvironment
+} from './shared/styled-bar';
 
 const LABEL = 'Context: ';
 
@@ -81,14 +82,14 @@ function normalizeMetadata(item: WidgetItem): Record<string, string> {
     return metadata;
 }
 
-function makeBar(mode: DisplayMode, percent: number): string {
+function makeBar(mode: DisplayMode, percent: number, env: BarEnvironment): string {
     switch (mode) {
         case 'slider':
-            return makeSliderBar(percent);
+            return renderStyledBar(percent, env, { width: 10, modeStyle: 'shaded' });
         case 'line':
-            return makeLineProgressBar(percent);
+            return renderStyledBar(percent, env, { width: 16, modeStyle: 'line' });
         default:
-            return makeUsageProgressBar(percent, mode === 'progress' ? 32 : 16);
+            return `[${renderStyledBar(percent, env, { width: mode === 'progress' ? 32 : 16, modeStyle: 'block' })}]`;
     }
 }
 
@@ -179,7 +180,7 @@ export class ContextBarWidget implements Widget {
             const usedDisplay = formatTokens(50000, tokenFormat, 0);
             const totalDisplay = formatTokens(200000, tokenFormat, 0);
             const percentDisplay = formatPercent(25, percentFormat, 0);
-            const previewDisplay = formatBarLabel(makeBar(displayMode, 25), labelMode, usedDisplay, totalDisplay, percentDisplay);
+            const previewDisplay = formatBarLabel(makeBar(displayMode, 25, { item, settings, context }), labelMode, usedDisplay, totalDisplay, percentDisplay);
             return formatRawOrLabeledValue(item, this.getLabelPrefix(), previewDisplay);
         }
 
@@ -203,7 +204,7 @@ export class ContextBarWidget implements Widget {
         const totalDisplay = formatTokens(total, tokenFormat, 0);
         const percentDisplay = formatPercent(clampedPercent, percentFormat, 0);
 
-        const display = formatBarLabel(makeBar(displayMode, clampedPercent), labelMode, usedDisplay, totalDisplay, percentDisplay);
+        const display = formatBarLabel(makeBar(displayMode, clampedPercent, { item, settings, context }), labelMode, usedDisplay, totalDisplay, percentDisplay);
 
         return formatRawOrLabeledValue(item, this.getLabelPrefix(), display);
     }
@@ -218,5 +219,8 @@ export class ContextBarWidget implements Widget {
     supportsRawValue(): boolean { return true; }
 
     supportsColors(item: WidgetItem): boolean { return true; }
+    hasProgressBar(): boolean { return true; }
+    // The bar colors its gradient and shimmer cells itself
+    colorsOnlyItsRuns(_item: WidgetItem): boolean { return true; }
     supportsNumberFormat(): boolean { return true; }
 }

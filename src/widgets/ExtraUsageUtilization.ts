@@ -26,7 +26,8 @@ import {
     getUsageDisplayModifierText,
     getUsagePercentCustomKeybinds,
     isUsageInverted,
-    toggleUsageInverted
+    toggleUsageInverted,
+    usesUsageBar
 } from './shared/usage-display';
 
 // The usage API reports `utilization: null` until the first charge of the month,
@@ -81,7 +82,7 @@ export class ExtraUsageUtilizationWidget implements Widget {
             const previewPercent = 2.6;
             const renderedPercent = inverted ? 100 - previewPercent : previewPercent;
 
-            const bar = formatUsageBar(item, renderedPercent, format);
+            const bar = formatUsageBar(item, renderedPercent, format, { item, settings, context });
             if (bar !== null) {
                 return formatRawOrLabeledValue(item, this.getLabelPrefix(), bar);
             }
@@ -109,7 +110,7 @@ export class ExtraUsageUtilizationWidget implements Widget {
         const percent = Math.max(0, Math.min(100, utilization));
         const renderedPercent = inverted ? 100 - percent : percent;
 
-        const bar = formatUsageBar(item, renderedPercent, format);
+        const bar = formatUsageBar(item, renderedPercent, format, { item, settings, context });
         if (bar !== null) {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(), bar);
         }
@@ -123,5 +124,8 @@ export class ExtraUsageUtilizationWidget implements Widget {
 
     supportsRawValue(): boolean { return true; }
     supportsColors(item: WidgetItem): boolean { return true; }
+    hasProgressBar(): boolean { return true; }
+    // Bars color their gradient and shimmer cells themselves
+    colorsOnlyItsRuns(item: WidgetItem): boolean { return usesUsageBar(item); }
     supportsNumberFormat(): boolean { return true; }
 }

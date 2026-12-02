@@ -5,6 +5,7 @@ import type {
     HideableState,
     WidgetItem
 } from '../../types/Widget';
+import { drawBar } from '../../utils/bar-style';
 import {
     DEFAULT_RESET_LOCALE,
     canonicalizeLocale
@@ -19,9 +20,9 @@ import {
 } from './metadata';
 import type { TimerProgressBarOptions } from './progress-bar';
 import {
-    makeLineProgressBar,
-    makeTimerProgressBar
-} from './progress-bar';
+    renderStyledBar,
+    type BarEnvironment
+} from './styled-bar';
 
 export type UsageDisplayMode = 'time' | 'progress' | 'progress-short' | 'slider' | 'slider-only' | 'line';
 
@@ -80,44 +81,28 @@ export function isUsageSliderMode(mode: UsageDisplayMode): boolean {
 interface SliderBarOptions { cursorPercent?: number }
 
 // The bar modes' text: "[████░░░░] 50.0%", "━━━━──── 50.0%", "▓▓▓▓░░░░ 50.0%" or
-// "▓▓▓▓░░░░". Null in the other modes, without calling getCursor, which can be costly
-// to resolve.
+// "▓▓▓▓░░░░", in the bar style the widget or settings choose. Null in the other
+// modes, without calling getCursor, which can be costly to resolve.
 export function formatUsageBar(
     item: WidgetItem,
     percent: number,
     format: NumberFormat,
+    env: BarEnvironment,
     getCursor: () => SliderBarOptions | undefined = () => undefined
 ): string | null {
     const mode = getUsageDisplayMode(item);
     if (isUsageProgressMode(mode)) {
-        return `${renderUsageProgressBar(percent, mode, getCursor())} ${formatPercent(percent, format)}`;
+        return `${renderUsageProgressBar(percent, mode, env, getCursor())} ${formatPercent(percent, format)}`;
     }
     if (isUsageSliderMode(mode)) {
-        const slider = makeSliderBar(percent, undefined, getCursor());
+        const slider = renderStyledBar(percent, env, { width: SLIDER_WIDTH, modeStyle: 'shaded', cursorPercent: getCursor()?.cursorPercent });
         return mode === 'slider' ? `${slider} ${formatPercent(percent, format)}` : slider;
     }
     return null;
 }
 
 export function makeSliderBar(percent: number, width: number = SLIDER_WIDTH, options?: SliderBarOptions): string {
-    const clamped = Math.max(0, Math.min(100, percent));
-    const filled = Math.round((clamped / 100) * width);
-    const cursorPos = options?.cursorPercent !== undefined
-        ? Math.min(Math.floor((Math.max(0, Math.min(100, options.cursorPercent)) / 100) * width), width - 1)
-        : -1;
-
-    let bar = '';
-    for (let i = 0; i < width; i++) {
-        if (i === cursorPos) {
-            bar += '│';
-        } else if (i < filled) {
-            bar += '▓';
-        } else {
-            bar += '░';
-        }
-    }
-
-    return bar;
+    return drawBar(percent, { width, style: 'shaded', cursorPercent: options?.cursorPercent });
 }
 
 export function getUsageProgressBarWidth(mode: UsageDisplayMode): number {
@@ -125,11 +110,20 @@ export function getUsageProgressBarWidth(mode: UsageDisplayMode): number {
 }
 
 // Block modes keep their brackets; the thin line uses the same medium width.
-export function renderUsageProgressBar(percent: number, mode: UsageDisplayMode, options?: TimerProgressBarOptions): string {
+export function renderUsageProgressBar(percent: number, mode: UsageDisplayMode, env: BarEnvironment, options?: TimerProgressBarOptions): string {
     const width = getUsageProgressBarWidth(mode);
-    return mode === 'line'
-        ? makeLineProgressBar(percent, width, options)
-        : `[${makeTimerProgressBar(percent, width, options)}]`;
+    const bar = renderStyledBar(percent, env, {
+        width,
+        modeStyle: mode === 'line' ? 'line' : 'block',
+        cursorPercent: options?.cursorPercent
+    });
+    return mode === 'line' ? bar : `[${bar}]`;
+}
+
+// Bars draw their gradient and shimmer cells as colored runs
+export function usesUsageBar(item: WidgetItem): boolean {
+    const mode = getUsageDisplayMode(item);
+    return isUsageProgressMode(mode) || isUsageSliderMode(mode);
 }
 
 export function isUsageInverted(item: WidgetItem): boolean {

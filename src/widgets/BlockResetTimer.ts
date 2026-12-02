@@ -48,7 +48,8 @@ import {
     toggleUsageCompact,
     toggleUsageDateMode,
     toggleUsageHourFormat,
-    toggleUsageInverted
+    toggleUsageInverted,
+    usesUsageBar
 } from './shared/usage-display';
 
 const LABEL = 'Reset: ';
@@ -112,7 +113,7 @@ export class BlockResetTimerWidget implements Widget {
         if (context.isPreview) {
             const previewPercent = inverted ? 90.0 : 10.0;
 
-            const bar = formatUsageBar(item, previewPercent, format);
+            const bar = formatUsageBar(item, previewPercent, format, { item, settings, context });
             if (bar !== null) {
                 return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
             }
@@ -150,7 +151,7 @@ export class BlockResetTimerWidget implements Widget {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), USAGE_TIMER_LOADING_MESSAGE);
         }
 
-        const bar = formatUsageBar(item, inverted ? window.remainingPercent : window.elapsedPercent, format);
+        const bar = formatUsageBar(item, inverted ? window.remainingPercent : window.elapsedPercent, format, { item, settings, context });
         if (bar !== null) {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
         }
@@ -194,5 +195,8 @@ export class BlockResetTimerWidget implements Widget {
 
     supportsRawValue(): boolean { return true; }
     supportsColors(item: WidgetItem): boolean { return true; }
+    hasProgressBar(): boolean { return true; }
+    // Bars color their gradient and shimmer cells themselves
+    colorsOnlyItsRuns(item: WidgetItem): boolean { return usesUsageBar(item); }
     supportsNumberFormat(): boolean { return true; }
 }

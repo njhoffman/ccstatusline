@@ -147,6 +147,22 @@ describe('TestProgressWidget', () => {
         expect(render({ mode: 'verbose', run: finished() })).toBe('Tests: verbose · ✓4712');
     });
 
+    it('draws a bar for the share done while a run goes, when b turns it on', () => {
+        const widget = new TestProgressWidget();
+        const toggled = widget.handleEditorAction('toggle-bar', { id: '1', type: 'test-progress' });
+        expect(toggled?.metadata).toEqual({ bar: 'true' });
+        expect(widget.getEditorDisplay(toggled ?? { id: '1', type: 'test-progress' }).modifierText).toBe('(bar)');
+        expect(widget.hasProgressBar()).toBe(true);
+
+        const running = { ...finished(), state: 'running' as const, done: 2458, total: 4916, failed: 2, endedAt: null };
+        expect(render({ run: running, item: { metadata: { bar: 'true' } } })).toBe('Tests: [█████░░░░░] 2458/4916 ✗2');
+        expect(render({ run: running, item: { metadata: { bar: 'true', barStyle: 'ascii' } } })).toBe('Tests: [#####-----] 2458/4916 ✗2');
+        // No bar without a total, nor once the run has ended
+        expect(render({ run: { ...running, total: null }, item: { metadata: { bar: 'true' } } })).toBe('Tests: 2458 ✗2');
+        expect(render({ run: finished(), item: { metadata: { bar: 'true' } } })).toBe('Tests: ✓4712');
+        expect(render({ run: running })).toBe('Tests: 2458/4916 ✗2');
+    });
+
     it('shows a sample in the preview', () => {
         expect(render({ isPreview: true })).toBe('Tests: compact · 2358/4716 ✗1');
     });

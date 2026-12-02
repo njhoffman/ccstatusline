@@ -27,6 +27,7 @@ import type { UsageWindowMetrics } from '../../utils/usage-types';
 
 import { isHidden } from './hideable';
 import { formatRawOrLabeledValue } from './raw-or-labeled';
+import type { BarEnvironment } from './styled-bar';
 import {
     USAGE_NO_DATA_HIDEABLE_STATE,
     cycleUsageDisplayMode,
@@ -36,7 +37,8 @@ import {
     isUsageCursorEnabled,
     isUsageInverted,
     toggleUsageCursor,
-    toggleUsageInverted
+    toggleUsageInverted,
+    usesUsageBar
 } from './usage-display';
 
 export type UsagePercentWidgetKind = 'session' | 'weekly' | 'weekly-sonnet' | 'weekly-opus' | 'fable-weekly' | 'spend-limit';
@@ -140,9 +142,10 @@ function renderUsageDisplay(
     label: string,
     percent: number,
     format: NumberFormat,
+    env: BarEnvironment,
     getCursorOptions: () => UsageCursorOptions | undefined
 ): string {
-    const bar = formatUsageBar(item, percent, format, getCursorOptions);
+    const bar = formatUsageBar(item, percent, format, env, getCursorOptions);
     return formatRawOrLabeledValue(item, label, bar ?? formatPercent(percent, format));
 }
 
@@ -198,7 +201,7 @@ export function renderUsagePercentWidgetValue(
 
     if (context.isPreview) {
         const renderedPercent = inverted ? 100 - config.previewPercent : config.previewPercent;
-        return renderUsageDisplay(item, config.label, renderedPercent, format, () => showCursor ? { cursorPercent: 50 } : undefined);
+        return renderUsageDisplay(item, config.label, renderedPercent, format, { item, settings, context }, () => showCursor ? { cursorPercent: 50 } : undefined);
     }
 
     const data: RenderUsageData = context.usageData ?? {};
@@ -215,7 +218,7 @@ export function renderUsagePercentWidgetValue(
     const percent = Math.max(0, Math.min(100, usagePercent));
     const renderedPercent = inverted ? 100 - percent : percent;
 
-    return renderUsageDisplay(item, config.label, renderedPercent, format, () => {
+    return renderUsageDisplay(item, config.label, renderedPercent, format, { item, settings, context }, () => {
         if (!showCursor) {
             return undefined;
         }
@@ -269,5 +272,8 @@ export class UsagePercentWidget implements Widget {
 
     supportsRawValue(): boolean { return true; }
     supportsColors(item: WidgetItem): boolean { return true; }
+    hasProgressBar(): boolean { return true; }
+    // Bars color their gradient and shimmer cells themselves
+    colorsOnlyItsRuns(item: WidgetItem): boolean { return usesUsageBar(item); }
     supportsNumberFormat(): boolean { return true; }
 }

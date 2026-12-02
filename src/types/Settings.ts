@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { BarStyleSchema } from './BarStyle';
 import { ColorLevelSchema } from './ColorLevel';
 import { GlobalNumberFormatSchema } from './NumberFormat';
 import { PowerlineConfigSchema } from './PowerlineConfig';
@@ -87,6 +88,11 @@ export const SettingsSchema = z.object({
     terminalWidthCacheTtlSeconds: z.number().min(0).max(300).default(5),
     // How long a sticky-width widget keeps its widest width before shrinking
     stickyWidthSeconds: z.number().int().min(0).max(3600).default(300),
+    // Progress bars: glyphs, gradient (traffic, a preset name or a gradient
+    // spec) and shimmer, for every bar whose widget doesn't set its own
+    barStyle: BarStyleSchema.optional(),
+    barGradient: z.string().optional(),
+    barAnimate: z.boolean().optional(),
     customCommandCacheTtlSeconds: z.number().min(0).max(60).default(0),
     minimalistMode: z.boolean().default(false),
     powerline: PowerlineConfigSchema.default({

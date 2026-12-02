@@ -75,6 +75,7 @@ The project has dual runtime compatibility - works with both Bun and Node.js:
   - Detects installation status and manages settings.json updates
   - Validates config directory paths with proper error handling
 - **colors.ts**: Color definitions and ANSI code mapping
+- **bar-style.ts**: Draws every progress bar: styles, gradient and shimmer. Widgets call it through `src/widgets/shared/styled-bar.ts`, which picks the widget's, the global or the mode's style
 - **model-context.ts**: Model-to-context-window mapping
   - Window size comes from, in order: the `CCSTATUSLINE_CONTEXT_WINDOW_SIZE` env override, the size Claude Code reports, a size parsed from any model id (e.g. `[1m]`), then a fallback of 200k that `CCSTATUSLINE_CONTEXT_SIZE_FALLBACK` can change
   - Usable tokens are 80% of the window by default, adjusted by Claude Code's auto-compact settings
@@ -92,7 +93,7 @@ All widgets must implement:
 - `render()`: Core rendering logic that produces the widget output
 - `supportsRawValue()`: Whether widget supports raw value mode
 - `supportsColors()`: Whether widget supports color customization
-- Optional: `getDetails()`, `renderEditor()`, `getCustomKeybinds()`, `getHideableStates()`, `supportsNumberFormat()`, `getLabelPrefix()`, `handleEditorAction()`, `getNumericValue()`, `preservesRenderedColors()`
+- Optional: `getDetails()`, `renderEditor()`, `getCustomKeybinds()`, `getHideableStates()`, `supportsNumberFormat()`, `getLabelPrefix()`, `handleEditorAction()`, `getNumericValue()`, `preservesRenderedColors()`, `colorsOnlyItsRuns()`, `handlesMaxWidth()`, `hasProgressBar()`
 
 **Widget Registry Pattern:**
 - Located in src/utils/widgets.ts

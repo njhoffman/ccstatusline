@@ -6,6 +6,17 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.20.0] - 2026-12-02
+
+### Added
+
+- Progress bar styles for every bar: `block`, `half`, `thin`, `line`, `shaded`, `smooth` (eighths
+  of a cell), `dots`, `squares`, `braille` and `ascii`, plus a position gradient (`traffic` green
+  to red, or any gradient preset) and a shimmer that sweeps the bar while its value is changing.
+  `B` in the line editor sets them per widget; Global Overrides `(r)` sets them for all bars. A
+  bar's `p` mode still sets its length and brackets, and without a style each mode looks as before.
+- Test Progress `b` adds a 10-cell bar of the tests done while a run goes.
+
 ### Changed
 
 - Test Progress leaves out the pane mode while it is the default, and shows nothing when there is

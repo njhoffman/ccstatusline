@@ -26,7 +26,8 @@ import {
     isUsageProgressMode,
     isUsageSliderMode,
     toggleUsageCompact,
-    toggleUsageInverted
+    toggleUsageInverted,
+    usesUsageBar
 } from './shared/usage-display';
 
 const LABEL = 'Block: ';
@@ -76,7 +77,7 @@ export class BlockTimerWidget implements Widget {
         if (context.isPreview) {
             const previewPercent = inverted ? 26.1 : 73.9;
 
-            const bar = formatUsageBar(item, previewPercent, format);
+            const bar = formatUsageBar(item, previewPercent, format, { item, settings, context });
             if (bar !== null) {
                 return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
             }
@@ -91,7 +92,7 @@ export class BlockTimerWidget implements Widget {
             if (isHidden(item, NO_DATA_HIDEABLE_STATE.key)) {
                 return null;
             }
-            const bar = formatUsageBar(item, 0, format);
+            const bar = formatUsageBar(item, 0, format, { item, settings, context });
             if (bar !== null) {
                 return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
             }
@@ -99,7 +100,7 @@ export class BlockTimerWidget implements Widget {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), compact ? '0h' : '0hr 0m');
         }
 
-        const bar = formatUsageBar(item, inverted ? window.remainingPercent : window.elapsedPercent, format);
+        const bar = formatUsageBar(item, inverted ? window.remainingPercent : window.elapsedPercent, format, { item, settings, context });
         if (bar !== null) {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
         }
@@ -118,5 +119,8 @@ export class BlockTimerWidget implements Widget {
 
     supportsRawValue(): boolean { return true; }
     supportsColors(item: WidgetItem): boolean { return true; }
+    hasProgressBar(): boolean { return true; }
+    // Bars color their gradient and shimmer cells themselves
+    colorsOnlyItsRuns(item: WidgetItem): boolean { return usesUsageBar(item); }
     supportsNumberFormat(): boolean { return true; }
 }

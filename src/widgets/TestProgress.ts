@@ -1,6 +1,7 @@
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
+    CustomKeybind,
     HideableState,
     Widget,
     WidgetEditorDisplay,
@@ -17,14 +18,27 @@ import {
     type TestRunSummary
 } from '../utils/test-progress';
 
+import { makeModifierText } from './shared/editor-display';
 import { isHidden } from './shared/hideable';
+import {
+    isMetadataFlagEnabled,
+    toggleMetadataFlag
+} from './shared/metadata';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
+import {
+    renderStyledBar,
+    type BarEnvironment
+} from './shared/styled-bar';
 
 const LABEL = 'Tests: ';
 
 const NO_RUN_HIDEABLE_STATE: HideableState = { key: 'no-run', label: 'when this project has no test run' };
 const STALE_RUN_MS = 30 * 60 * 1000;
 const STALE_RUN_HIDEABLE_STATE: HideableState = { key: 'stale-run', label: 'when the latest run ended over 30 minutes ago' };
+
+const BAR_KEY = 'bar';
+const TOGGLE_BAR_ACTION = 'toggle-bar';
+const BAR_WIDTH = 10;
 
 const PREVIEW_MODE: TestProgressMode = 'compact';
 const PREVIEW_RUN: TestRunSummary = {
@@ -46,7 +60,10 @@ function getProjectRoot(context: RenderContext): string | null {
     return runGit('rev-parse --show-toplevel', context) ?? resolveGitCwd(context) ?? null;
 }
 
-export function formatTestRun(run: TestRunSummary): string {
+// Draws the bar for a share of the tests; given only while the bar is on
+export type TestBarDrawer = (percent: number) => string;
+
+export function formatTestRun(run: TestRunSummary, drawBar?: TestBarDrawer): string {
     switch (run.state) {
         case 'running': {
             if (!run.counted) {
@@ -54,7 +71,11 @@ export function formatTestRun(run: TestRunSummary): string {
             }
             const total = run.total === null ? '' : `/${run.totalEstimated ? '~' : ''}${run.total}`;
             const failed = run.failed > 0 ? ` ✗${run.failed}` : '';
-            return `${run.done}${total}${failed}`;
+            // A bar needs a total to measure against
+            const bar = drawBar && run.total !== null && run.total > 0
+                ? `[${drawBar(Math.min(100, (run.done / run.total) * 100))}] `
+                : '';
+            return `${bar}${run.done}${total}${failed}`;
         }
         case 'passed':
             return run.counted ? `✓${run.passed}` : '✓';
@@ -90,10 +111,10 @@ function shownMode(mode: TestProgressMode | null): TestProgressMode | null {
     return mode === 'default' ? null : mode;
 }
 
-function formatStatus(mode: TestProgressMode | null, run: TestRunSummary | null, now: number): string {
+function formatStatus(mode: TestProgressMode | null, run: TestRunSummary | null, now: number, drawBar?: TestBarDrawer): string {
     const endedAt = run?.endedAt;
     const age = typeof endedAt === 'number' ? formatRunAge(endedAt, now) : null;
-    return [shownMode(mode), run ? formatTestRun(run) : null, age]
+    return [shownMode(mode), run ? formatTestRun(run, drawBar) : null, age]
         .filter((part): part is string => part !== null)
         .join(' · ');
 }
@@ -105,17 +126,34 @@ export class TestProgressWidget implements Widget {
     getDisplayName(): string { return 'Test Progress'; }
     getCategory(): string { return 'Environment'; }
     getLabelPrefix(): string { return LABEL; }
-    getEditorDisplay(_item: WidgetItem): WidgetEditorDisplay {
-        return { displayText: this.getDisplayName() };
+    getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
+        return {
+            displayText: this.getDisplayName(),
+            modifierText: makeModifierText(isMetadataFlagEnabled(item, BAR_KEY) ? ['bar'] : [])
+        };
+    }
+
+    getCustomKeybinds(): CustomKeybind[] {
+        return [{ key: 'b', label: '(b)ar while running', action: TOGGLE_BAR_ACTION }];
+    }
+
+    handleEditorAction(action: string, item: WidgetItem): WidgetItem | null {
+        return action === TOGGLE_BAR_ACTION ? toggleMetadataFlag(item, BAR_KEY) : null;
     }
 
     getHideableStates(): HideableState[] {
         return [NO_RUN_HIDEABLE_STATE, STALE_RUN_HIDEABLE_STATE];
     }
 
-    render(item: WidgetItem, context: RenderContext, _settings: Settings): string | null {
+    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
+        const env: BarEnvironment = { item, settings, context };
+        // The bar shimmers, when animated, for as long as the run goes
+        const drawBar: TestBarDrawer | undefined = isMetadataFlagEnabled(item, BAR_KEY)
+            ? percent => renderStyledBar(percent, env, { width: BAR_WIDTH, modeStyle: 'block', active: true })
+            : undefined;
+
         if (context.isPreview) {
-            return formatRawOrLabeledValue(item, LABEL, formatStatus(PREVIEW_MODE, PREVIEW_RUN, 0));
+            return formatRawOrLabeledValue(item, LABEL, formatStatus(PREVIEW_MODE, PREVIEW_RUN, 0, drawBar));
         }
 
         const now = Date.now();
@@ -134,9 +172,12 @@ export class TestProgressWidget implements Widget {
             return null;
         }
 
-        return formatRawOrLabeledValue(item, LABEL, formatStatus(mode, run, now));
+        return formatRawOrLabeledValue(item, LABEL, formatStatus(mode, run, now, drawBar));
     }
 
     supportsRawValue(): boolean { return true; }
     supportsColors(_item: WidgetItem): boolean { return true; }
+    hasProgressBar(): boolean { return true; }
+    // The bar colors its gradient and shimmer cells itself
+    colorsOnlyItsRuns(item: WidgetItem): boolean { return isMetadataFlagEnabled(item, BAR_KEY); }
 }

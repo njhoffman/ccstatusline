@@ -74,7 +74,7 @@ export abstract class ContextPercentageWidgetBase implements Widget {
 
         const displayPercentage = isInverse ? 100 - usedPercentage : usedPercentage;
         const format = resolveNumberFormat('percent', item, settings);
-        const sliderResult = renderContextSlider(getContextSliderMode(item), displayPercentage, format);
+        const sliderResult = renderContextSlider(getContextSliderMode(item), displayPercentage, { item, settings, context }, format);
         return formatRawOrLabeledValue(item, this.getLabelPrefix(item), sliderResult ?? formatPercent(displayPercentage, format));
     }
 
@@ -87,5 +87,8 @@ export abstract class ContextPercentageWidgetBase implements Widget {
 
     supportsRawValue(): boolean { return true; }
     supportsColors(item: WidgetItem): boolean { return true; }
+    hasProgressBar(): boolean { return true; }
+    // Bars color their gradient and shimmer cells themselves
+    colorsOnlyItsRuns(item: WidgetItem): boolean { return getContextSliderMode(item) !== 'none'; }
     supportsNumberFormat(): boolean { return true; }
 }

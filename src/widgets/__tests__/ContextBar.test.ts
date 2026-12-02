@@ -10,15 +10,21 @@ import {
 import type { RenderContext } from '../../types';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
-import * as usage from '../../utils/usage';
+import { getWidget } from '../../utils/widgets';
 import { ContextBarWidget } from '../ContextBar';
 import { ContextLengthWidget } from '../ContextLength';
 import { ContextWindowWidget } from '../ContextWindow';
+import * as styledBar from '../shared/styled-bar';
+
+const realRenderStyledBar = styledBar.renderStyledBar;
 
 describe('ContextBarWidget', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
-        vi.spyOn(usage, 'makeUsageProgressBar').mockImplementation((percent: number, width = 15) => `[bar:${percent.toFixed(1)}:${width}]`);
+        // The block bars stand in as their percent and width; the others draw for real
+        vi.spyOn(styledBar, 'renderStyledBar').mockImplementation((percent, env, options) => options.modeStyle === 'block'
+            ? `bar:${percent.toFixed(1)}:${options.width}`
+            : realRenderStyledBar(percent, env, options));
     });
 
     afterEach(() => {
@@ -307,5 +313,9 @@ describe('ContextBarWidget', () => {
             type: 'context-bar',
             numberFormat: { decimals: 2 }
         }, context, DEFAULT_SETTINGS)).toBe('Context: [bar:25.0:16] 50.00k/200.00k (25.00%)');
+    });
+
+    it('is registered', () => {
+        expect(getWidget('context-bar')).toBeInstanceOf(ContextBarWidget);
     });
 });

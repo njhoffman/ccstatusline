@@ -1,5 +1,6 @@
 import type { BlockMetrics } from '../types';
 
+import { drawBar } from './bar-style';
 import { getCachedBlockMetrics } from './jsonl';
 import {
     FIVE_HOUR_BLOCK_MS,
@@ -319,7 +320,5 @@ export function getUsageErrorMessage(error: UsageError): string {
 }
 
 export function makeUsageProgressBar(percent: number, width = 15): string {
-    const filled = Math.round((percent / 100) * width);
-    const empty = width - filled;
-    return '[' + '█'.repeat(filled) + '░'.repeat(empty) + ']';
+    return `[${drawBar(percent, { width, style: 'block' })}]`;
 }
