@@ -1,7 +1,3 @@
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-
 import type { WidgetItem } from '../types/Widget';
 
 import {
@@ -10,6 +6,11 @@ import {
     truncateStyledTextStart
 } from './ansi';
 import type { PreRenderedWidget } from './renderer';
+import {
+    getSessionCacheDir,
+    readSessionCache,
+    writeSessionCache
+} from './session-cache';
 import { getWidget } from './widgets';
 
 // Widgets that change width between renders (a cost gaining a digit, a widget
@@ -18,8 +19,7 @@ import { getWidget } from './widgets';
 // it has been lately (sticky); a padded widget with nothing to show keeps its
 // space as blanks.
 
-const STICKY_CACHE_VERSION = 1;
-const STICKY_MAX_SESSIONS = 50;
+const STICKY_CACHE_VERSION = 2;
 
 interface StickyEntry {
     width: number;
@@ -28,13 +28,8 @@ interface StickyEntry {
 }
 
 interface StickySession {
-    updatedAt: number;
-    widgets: Record<string, StickyEntry>;
-}
-
-interface StickyCache {
     version: number;
-    sessions: Record<string, StickySession>;
+    widgets: Record<string, StickyEntry>;
 }
 
 export interface WidgetWidthOptions {
@@ -43,49 +38,19 @@ export interface WidgetWidthOptions {
     sessionId?: string;
     holdMs: number;
     now?: number;
-    cachePath?: string;
+    cacheDir?: string;
 }
 
-export function getStickyWidthCachePath(): string {
-    return path.join(os.homedir(), '.cache', 'ccstatusline', 'sticky-widths.json');
+export function getStickyWidthCacheDir(): string {
+    return getSessionCacheDir('sticky-widths');
 }
 
-function readCache(cachePath: string): StickyCache {
-    try {
-        const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8')) as { version?: unknown; sessions?: unknown } | null;
-        if (parsed?.version === STICKY_CACHE_VERSION && typeof parsed.sessions === 'object' && parsed.sessions !== null) {
-            return { version: STICKY_CACHE_VERSION, sessions: parsed.sessions as Record<string, StickySession> };
-        }
-    } catch {
-        // A missing or torn file is an empty cache
+function readStickySession(dir: string, sessionId: string): StickySession {
+    const value = readSessionCache(dir, sessionId) as { version?: unknown; widgets?: unknown } | null;
+    if (value?.version === STICKY_CACHE_VERSION && typeof value.widgets === 'object' && value.widgets !== null) {
+        return { version: STICKY_CACHE_VERSION, widgets: value.widgets as Record<string, StickyEntry> };
     }
-    return { version: STICKY_CACHE_VERSION, sessions: {} };
-}
-
-function writeCache(cachePath: string, cache: StickyCache): void {
-    const tempPath = `${cachePath}.${process.pid}.tmp`;
-    try {
-        fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-        fs.writeFileSync(tempPath, JSON.stringify(cache), 'utf8');
-        fs.renameSync(tempPath, cachePath);
-    } catch {
-        // Best effort: rendering never fails over the cache
-        try {
-            fs.unlinkSync(tempPath);
-        } catch { /* nothing to clean up */ }
-    }
-}
-
-function pruneSessions(cache: StickyCache): void {
-    const ids = Object.keys(cache.sessions);
-    if (ids.length <= STICKY_MAX_SESSIONS) {
-        return;
-    }
-
-    const oldest = ids.sort((a, b) => (cache.sessions[a]?.updatedAt ?? 0) - (cache.sessions[b]?.updatedAt ?? 0));
-    for (const stale of oldest.slice(0, ids.length - STICKY_MAX_SESSIONS)) {
-        Reflect.deleteProperty(cache.sessions, stale);
-    }
+    return { version: STICKY_CACHE_VERSION, widgets: {} };
 }
 
 /**
@@ -93,7 +58,13 @@ function pruneSessions(cache: StickyCache): void {
  * reached, until that is older than the hold, then its current width.
  */
 export function nextStickyEntry(previous: StickyEntry | undefined, width: number, now: number, holdMs: number): StickyEntry {
-    if (!previous || width >= previous.width || now - previous.at > holdMs) {
+    if (!previous || width > previous.width || now - previous.at > holdMs) {
+        return { width, at: now };
+    }
+    // Still at its widest: the hold runs from the last time it was this wide,
+    // but that time is only moved on now and then, so a steady widget doesn't
+    // write its session file on every render
+    if (width === previous.width && now - previous.at > holdMs / 10) {
         return { width, at: now };
     }
     return previous;
@@ -137,13 +108,10 @@ function usesWidthOptions(item: WidgetItem): boolean {
 export function applyWidgetWidths(lines: PreRenderedWidget[][], options: WidgetWidthOptions): void {
     const now = options.now ?? Date.now();
     const sessionId = options.sessionId;
-    const cachePath = options.cachePath ?? getStickyWidthCachePath();
+    const cacheDir = options.cacheDir ?? getStickyWidthCacheDir();
     const hasSticky = sessionId !== undefined
         && lines.some(line => line.some(entry => entry.widget.stickyWidth === true));
-    const cache = hasSticky ? readCache(cachePath) : null;
-    const session: StickySession | null = cache && sessionId !== undefined
-        ? (cache.sessions[sessionId] ?? { updatedAt: now, widgets: {} })
-        : null;
+    const session = hasSticky ? readStickySession(cacheDir, sessionId) : null;
     let changed = false;
 
     for (const line of lines) {
@@ -177,10 +145,7 @@ export function applyWidgetWidths(lines: PreRenderedWidget[][], options: WidgetW
         }
     }
 
-    if (cache && session && sessionId !== undefined && changed) {
-        session.updatedAt = now;
-        cache.sessions[sessionId] = session;
-        pruneSessions(cache);
-        writeCache(cachePath, cache);
+    if (session && sessionId !== undefined && changed) {
+        writeSessionCache(cacheDir, sessionId, session, now);
     }
 }

@@ -6,6 +6,13 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+
+### Fixed
+
+- Sticky widths are kept in one file per session (`~/.cache/ccstatusline/sticky-widths/`), written
+  only when a width grows or its hold runs out, so two sessions rendering at once no longer drop
+  each other's held widths and a steady line no longer rewrites the cache on every render.
+
 ## [2.18.0] - 2026-12-02
 
 ### Added

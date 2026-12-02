@@ -61,18 +61,19 @@ describe('nextStickyEntry', () => {
         const wide = nextStickyEntry(undefined, 6, 1000, 300_000);
         expect(wide).toEqual({ width: 6, at: 1000 });
         expect(nextStickyEntry(wide, 4, 200_000, 300_000)).toBe(wide);
+        // At its widest again: the time moves on only once a tenth of the hold has passed
+        expect(nextStickyEntry(wide, 6, 20_000, 300_000)).toBe(wide);
         expect(nextStickyEntry(wide, 6, 200_000, 300_000)).toEqual({ width: 6, at: 200_000 });
+        expect(nextStickyEntry(wide, 8, 2000, 300_000)).toEqual({ width: 8, at: 2000 });
         expect(nextStickyEntry(wide, 4, 301_001, 300_000)).toEqual({ width: 4, at: 301_001 });
     });
 });
 
 describe('applyWidgetWidths', () => {
     let dir: string;
-    let cachePath: string;
 
     beforeEach(() => {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-widths-'));
-        cachePath = path.join(dir, 'sticky-widths.json');
     });
 
     afterEach(() => {
@@ -80,7 +81,7 @@ describe('applyWidgetWidths', () => {
     });
 
     function apply(lines: PreRenderedWidget[][], now: number, sessionId: string | null = 's1') {
-        applyWidgetWidths(lines, { sessionId: sessionId ?? undefined, holdMs: 300_000, now, cachePath });
+        applyWidgetWidths(lines, { sessionId: sessionId ?? undefined, holdMs: 300_000, now, cacheDir: dir });
         return lines.map(line => line.map(item => item.content));
     }
 
@@ -106,6 +107,21 @@ describe('applyWidgetWidths', () => {
         expect(apply([[entry('x', { id: 'b', stickyWidth: true })]], 1, 's1')).toEqual([['x']]);
         expect(apply([[entry('x', { id: 'a', stickyWidth: true })]], 1, null)).toEqual([['x']]);
         expect(apply([[entry('x', { id: 'a', stickyWidth: true })]], 1, 's1')).toEqual([['x         ']]);
+    });
+
+    it('keeps each session in its own file, written only when a width changes', () => {
+        const sticky = { id: 'cost', stickyWidth: true };
+        apply([[entry('$10.02', sticky)]], 0, 'a');
+        apply([[entry('x', sticky)]], 0, 'b');
+        expect(fs.readdirSync(dir).sort()).toEqual(['a.json', 'b.json']);
+
+        const file = path.join(dir, 'a.json');
+        const written = fs.statSync(file).mtimeMs;
+        fs.utimesSync(file, 1, 1);
+        apply([[entry('$9.87', sticky)]], 1000, 'a');
+        apply([[entry('$10.02', sticky)]], 2000, 'a');
+        expect(fs.statSync(file).mtimeMs).toBe(1000);
+        expect(written).toBeGreaterThan(1000);
     });
 
     it('updates the measured width the renderer aligns by', () => {
