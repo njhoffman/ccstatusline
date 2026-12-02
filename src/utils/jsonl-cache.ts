@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import type { BlockMetrics } from '../types';
 
+import { withCacheLock } from './cache-lock';
 import { getClaudeConfigDir } from './claude-settings';
 import { getBlockMetrics } from './jsonl-blocks';
 
@@ -31,6 +32,18 @@ interface BlockCache {
  * interval late.
  */
 const EMPTY_RESULT_TTL_MS = 60 * 1000;
+
+/**
+ * How long a scan's lock holds off other processes before it counts as
+ * abandoned by a scanner that was killed.
+ *
+ * @remarks
+ * Every open session finds the cached start expired at the same moment, and
+ * each scan parses every recent transcript, so without the lock they all scan
+ * at once. A scan over a large transcript folder can take a few minutes on a
+ * busy machine.
+ */
+const SCAN_LOCK_STALE_MS = 5 * 60 * 1000;
 
 function normalizeConfigDir(configDir: string): string {
     return path.resolve(configDir);
@@ -206,14 +219,19 @@ export function getCachedBlockMetrics(sessionDurationHours = 5): BlockMetrics | 
         return null;
     }
 
-    // Cache miss or expired - run full calculation
-    const metrics = getBlockMetrics();
+    // Cache miss or expired - run the full calculation, in one process at a
+    // time. The others report no block until the scanner has written its
+    // answer, which their next render reads.
+    const scan: { metrics: BlockMetrics | null } = { metrics: null };
+    withCacheLock(getBlockCachePath(activeConfigDir), () => {
+        const metrics = getBlockMetrics();
+        scan.metrics = metrics;
+        if (metrics) {
+            writeBlockCache(metrics.startTime, activeConfigDir);
+        } else {
+            writeEmptyBlockCache(new Date(now.getTime() + EMPTY_RESULT_TTL_MS), activeConfigDir);
+        }
+    }, { staleMs: SCAN_LOCK_STALE_MS });
 
-    if (metrics) {
-        writeBlockCache(metrics.startTime, activeConfigDir);
-    } else {
-        writeEmptyBlockCache(new Date(now.getTime() + EMPTY_RESULT_TTL_MS), activeConfigDir);
-    }
-
-    return metrics;
+    return scan.metrics;
 }

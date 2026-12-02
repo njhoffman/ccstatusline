@@ -23,7 +23,15 @@ function isEexist(error: unknown): boolean {
  * entry is not. A lock older than LOCK_STALE_MS is assumed abandoned by a
  * crashed writer and is stolen so the cache can't wedge permanently.
  */
-export function withCacheLock(cachePath: string, fn: () => void): void {
+export interface CacheLockOptions {
+    // How old a lock must be before it counts as abandoned; raise it for work
+    // that can take longer than a write
+    staleMs?: number;
+}
+
+/** @returns Whether fn ran: false when another process holds a fresh lock. */
+export function withCacheLock(cachePath: string, fn: () => void, options: CacheLockOptions = {}): boolean {
+    const staleMs = options.staleMs ?? LOCK_STALE_MS;
     const lockPath = `${cachePath}.lock`;
     let haveLock = false;
     // Only EEXIST means "another writer genuinely holds the lock" -- anything
@@ -41,7 +49,7 @@ export function withCacheLock(cachePath: string, fn: () => void): void {
             if (isEexist(error)) {
                 contended = true;
                 try {
-                    if (Date.now() - fs.statSync(lockPath).mtimeMs > LOCK_STALE_MS) {
+                    if (Date.now() - fs.statSync(lockPath).mtimeMs > staleMs) {
                         fs.unlinkSync(lockPath);
                         fs.closeSync(fs.openSync(lockPath, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY));
                         haveLock = true;
@@ -55,7 +63,9 @@ export function withCacheLock(cachePath: string, fn: () => void): void {
 
         if (haveLock || !contended) {
             fn();
+            return true;
         }
+        return false;
     } finally {
         if (haveLock) {
             try {

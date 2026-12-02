@@ -359,6 +359,46 @@ describe('getCachedBlockMetrics negative caching', () => {
         expect(readRawCache().emptyUntil).toBe(first);
     });
 
+    it('leaves the scan to the process holding its lock, and releases its own', async () => {
+        const { getCachedBlockMetrics } = await import('../jsonl');
+        const cachePath = getBlockCachePath();
+        fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+        fs.writeFileSync(`${cachePath}.lock`, '');
+
+        // Another session is scanning: this one neither scans nor writes
+        expect(getCachedBlockMetrics()).toBeNull();
+        expect(fs.existsSync(cachePath)).toBe(false);
+
+        fs.unlinkSync(`${cachePath}.lock`);
+        expect(getCachedBlockMetrics()).toBeNull();
+        expect(typeof readRawCache().emptyUntil).toBe('string');
+        expect(fs.existsSync(`${cachePath}.lock`)).toBe(false);
+    });
+
+    it('takes over a scan lock abandoned for over 5 minutes', async () => {
+        const { getCachedBlockMetrics } = await import('../jsonl');
+        const cachePath = getBlockCachePath();
+        fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+        fs.writeFileSync(`${cachePath}.lock`, '');
+        const sixMinutesAgo = (Date.now() - 6 * 60 * 1000) / 1000;
+        fs.utimesSync(`${cachePath}.lock`, sixMinutesAgo, sixMinutesAgo);
+
+        expect(getCachedBlockMetrics()).toBeNull();
+        expect(typeof readRawCache().emptyUntil).toBe('string');
+    });
+
+    it('keeps a scan lock younger than 5 minutes', async () => {
+        const { getCachedBlockMetrics } = await import('../jsonl');
+        const cachePath = getBlockCachePath();
+        fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+        fs.writeFileSync(`${cachePath}.lock`, '');
+        const fourMinutesAgo = (Date.now() - 4 * 60 * 1000) / 1000;
+        fs.utimesSync(`${cachePath}.lock`, fourMinutesAgo, fourMinutesAgo);
+
+        expect(getCachedBlockMetrics()).toBeNull();
+        expect(fs.existsSync(cachePath)).toBe(false);
+    });
+
     it('scans again once the record lapses', async () => {
         const { getCachedBlockMetrics } = await import('../jsonl');
         const cachePath = getBlockCachePath();

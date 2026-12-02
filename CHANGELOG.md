@@ -6,9 +6,14 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.18.1] - 2026-12-02
+
 
 ### Fixed
 
+- When the usage data has no reset time, only one session at a time scans recent transcripts for
+  the 5-hour block start; the others show no block until it has written its answer. A scan lock
+  left by a killed process is taken over after 5 minutes. Upstream issue #839.
 - Last Turn Cost keeps one file per session (`~/.cache/ccstatusline/turn-costs/`), so another
   session's write can no longer leave a stale total that the next turn is charged for, and a
   late render can no longer lower a turn's recorded total.
