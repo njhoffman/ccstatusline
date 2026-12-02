@@ -137,7 +137,7 @@ For pinned installs, launch the TUI with `npx -y ccstatusline@latest` or `bunx -
 
 ## 🆕 Recent Updates
 
-### This fork: v2.3.0 - v2.13.0
+### This fork: v2.3.0 - v2.20.3
 
 This fork adds the following on top of upstream, which is merged through v2.2.34. Upstream's own updates are below, and [CHANGELOG.md](CHANGELOG.md) has the details for each version.
 
@@ -151,6 +151,14 @@ This fork adds the following on top of upstream, which is merged through v2.2.34
 - **💬 Longer widget explanations** - The widget list and picker explain what each usage, token, cache and timer widget measures.
 - **⚡ Faster refreshes** - Rendering the status line no longer loads the TUI's ink library.
 - **Session Lines Changed** - The lines Claude added and removed this session, as Claude Code reports them, apart from the working-tree diff Git Changes shows.
+- **Test Progress and `--test-view`** - The project's latest test run (counts, failures, how long ago it finished, an optional bar) and the pane mode a run would use, which `ccstatusline --test-view` sets.
+- **Turns Until Compaction** - The room left under the usable context window divided by the recent growth per turn, `Compact in: ~6 turns`.
+- **Last Turn Cost, Tool Usage Summary, Active Subagents and API Time Share** - What the latest turn cost next to the average per turn, the tools Claude called most, how many subagents are running, and the share of the session's time spent waiting on the model.
+- **Widget widths** - Any widget can be cut to a maximum width, padded to a minimum, or held at the widest it has been lately, so values that change length don't shift the rest of the line.
+- **Progress bar styles** - Every bar can use another style (block, half, thin, line, shaded, smooth, dots, squares, braille, ascii), a color gradient, and a shimmer while its value changes, per widget or for all of them under Global Overrides.
+- **Git Root Dir for dotbare and subprojects** - Shows the project's name in directories tracked by dotbare, and adds the nearest subdirectory with its own `CLAUDE.md`, `.shell (test-progress)`.
+- **Faster transcript reads** - Each render parses only the lines appended to the transcript since the last one.
+
 ### v2.2.33 - v2.2.34 - Cache insights, daily spend, and flexible displays
 
 Includes all 47 merged PRs and the package-size badge fix since the v2.2.33 tag.
