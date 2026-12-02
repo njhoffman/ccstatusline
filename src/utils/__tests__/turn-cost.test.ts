@@ -67,7 +67,7 @@ describe('updateTurnCost', () => {
         update('q1', 1, 3, 'b');
 
         expect(fs.readdirSync(dir).sort()).toEqual(['a.json', 'b.json']);
-        expect(JSON.parse(fs.readFileSync(path.join(dir, 'a.json'), 'utf8'))).toEqual({ version: 2, promptId: 'p1', cost: 1, previousEnd: 0 });
+        expect(JSON.parse(fs.readFileSync(path.join(dir, 'a.json'), 'utf8'))).toEqual({ version: 2, promptId: 'p1', cost: 1, previousEnd: 0, costStartTurn: 0 });
     });
 
     it('never takes a turn\'s recorded total back when an older render finishes late', () => {
@@ -81,5 +81,27 @@ describe('updateTurnCost', () => {
 
         expect(update('p5', 5, 2).turnCost).toBeNull();
         expect(update('p1', 1, 0.2, 'fresh').turnCost).toBe(0.2);
+    });
+
+    it('averages over the turns since the total started again, once a drop is seen', () => {
+        // 40 prompts, then a resume whose total starts from zero
+        update('p1', 1, 0.1);
+        update('p40', 40, 20);
+        const resumed = update('p41', 41, 1.2);
+        expect(resumed.turnCost).toBe(1.2);
+        expect(resumed.averageCost).toBe(1.2);
+
+        const next = update('p42', 42, 2);
+        expect(next.turnCost).toBeCloseTo(0.8);
+        expect(next.averageCost).toBe(1);
+    });
+
+    it('averages over every prompt when the total never drops, or its start is unknown', () => {
+        update('p1', 1, 1);
+        expect(update('p2', 2, 3).averageCost).toBe(1.5);
+
+        // First seen mid-session: no start, so every prompt counts
+        expect(update('p9', 9, 9, 'late').averageCost).toBe(1);
+        expect(update('p10', 10, 10, 'late').averageCost).toBe(1);
     });
 });
