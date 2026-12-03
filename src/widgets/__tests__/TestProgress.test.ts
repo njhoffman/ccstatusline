@@ -350,6 +350,11 @@ describe('TestProgressWidget', () => {
 });
 
 describe('field lists', () => {
+    // render() spies on git and test-progress; other files must get them back
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     const fields = (state: 'idle' | 'running', list: [string, string][]) => ({ [state === 'idle' ? 'idleFields' : 'runningFields']: JSON.stringify(list) });
     const running = finished({ state: 'running', done: 30, passed: 27, failed: 2, skipped: 1, total: 40 });
 
