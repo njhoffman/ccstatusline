@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.27.0] - 2026-12-03
+
 ### Added
 
 - Bar animation speed: `slow`, `normal` or `fast` (a step every other draw, one, or two), per
