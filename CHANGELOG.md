@@ -6,6 +6,13 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- Project Version widget: the project's version, e.g. `v2.22.0`, from the nearest
+  `package.json`, `Cargo.toml`, `pyproject.toml`, `composer.json`, `deno.json`, `VERSION` or
+  `version.txt` up to the repository root, or from the latest version tag. It can add the commits
+  since the tag (`v2.22.0+3`), mark a version not tagged yet (`v2.23.0*`), and name its source.
+
 ## [2.22.0] - 2026-12-02
 
 ### Added

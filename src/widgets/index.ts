@@ -104,6 +104,7 @@ export { VoiceStatusWidget } from './VoiceStatus';
 export { FastModeWidget } from './FastMode';
 export { RemoteControlStatusWidget } from './RemoteControlStatus';
 export { SshStatusWidget } from './SshStatus';
+export { ProjectVersionWidget } from './ProjectVersion';
 export { CacheTimerWidget } from './CacheTimer';
 export { TranscriptPathWidget } from './TranscriptPath';
 export { CacheMissesWidget } from './CacheMisses';
