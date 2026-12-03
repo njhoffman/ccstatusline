@@ -293,7 +293,12 @@ describe('ItemsEditor', () => {
             await press('e', '(default: "remote ")');
             await press('\t', '(label-mark)');
             expect(output()).not.toContain('(label:');
-            await press('f', '(icon)');
+            for (const format of ['name', 'icon-name']) {
+                await press('f', `(${format}`);
+                expect(output()).not.toContain('(e)dit label…');
+                expect(output()).not.toContain('(label:');
+            }
+            await press('f', '(icon');
             expect(output()).not.toContain('(e)dit label…');
         } finally {
             instance.unmount();

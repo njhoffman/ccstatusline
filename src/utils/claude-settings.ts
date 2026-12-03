@@ -803,8 +803,16 @@ export function getSandboxConfig(cwd: string = process.cwd()): { enabled: boolea
 
 const RemoteSessionFileSchema = z.object({
     sessionId: z.string().optional(),
-    bridgeSessionId: z.string().nullable().optional()
+    bridgeSessionId: z.string().nullable().optional(),
+    name: z.string().nullable().optional()
 });
+
+export interface RemoteControlStatus {
+    enabled: boolean;
+    // The session's name as remote control lists it (/rename or the automatic
+    // title), or null before Claude Code has named it
+    name: string | null;
+}
 
 /**
  * Reads the per-PID session manifests Claude Code writes to `<config>/sessions/<pid>.json`
@@ -825,8 +833,9 @@ const RemoteSessionFileSchema = z.object({
  * - Returns `{ enabled: false }` when the manifest exists but `bridgeSessionId` is
  *   missing, `null`, or empty (disconnected).
  * - Returns `{ enabled: true }` when a non-empty `bridgeSessionId` is set.
+ * - `name` carries the manifest's session name either way, null when it has none.
  */
-export function getRemoteControlStatus(sessionId: string | undefined): { enabled: boolean } | null {
+export function getRemoteControlStatus(sessionId: string | undefined): RemoteControlStatus | null {
     if (!sessionId) {
         return null;
     }
@@ -864,7 +873,11 @@ export function getRemoteControlStatus(sessionId: string | undefined): { enabled
         }
 
         const bridge = result.data.bridgeSessionId;
-        return { enabled: typeof bridge === 'string' && bridge.length > 0 };
+        const name = result.data.name?.trim();
+        return {
+            enabled: typeof bridge === 'string' && bridge.length > 0,
+            name: name && name.length > 0 ? name : null
+        };
     }
 
     return null;

@@ -1411,7 +1411,7 @@ describe('getRemoteControlStatus', () => {
         writeSessionFile('100.json', JSON.stringify({ sessionId: 'session-b', bridgeSessionId: 'bridge-b' }));
         writeSessionFile('200.json', JSON.stringify({ sessionId: 'session-a', bridgeSessionId: 'bridge-a' }));
 
-        expect(getRemoteControlStatus('session-a')).toEqual({ enabled: true });
+        expect(getRemoteControlStatus('session-a')).toEqual({ enabled: true, name: null });
     });
 
     it.each([
@@ -1421,7 +1421,24 @@ describe('getRemoteControlStatus', () => {
     ])('returns { enabled: false } when the matching session\'s bridge id is $name', ({ manifest }) => {
         writeSessionFile('100.json', JSON.stringify(manifest));
 
-        expect(getRemoteControlStatus('session-a')).toEqual({ enabled: false });
+        expect(getRemoteControlStatus('session-a')).toEqual({ enabled: false, name: null });
+    });
+
+    it('returns the session name from the manifest, trimmed, whether or not a bridge is attached', () => {
+        writeSessionFile('100.json', JSON.stringify({ sessionId: 'session-a', bridgeSessionId: 'bridge-a', name: '  my-session ' }));
+        expect(getRemoteControlStatus('session-a')).toEqual({ enabled: true, name: 'my-session' });
+
+        writeSessionFile('100.json', JSON.stringify({ sessionId: 'session-a', bridgeSessionId: null, name: 'my-session' }));
+        expect(getRemoteControlStatus('session-a')).toEqual({ enabled: false, name: 'my-session' });
+    });
+
+    it.each([
+        { label: 'null', name: null },
+        { label: 'blank', name: '   ' }
+    ])('returns a null name when the manifest name is $label', ({ name }) => {
+        writeSessionFile('100.json', JSON.stringify({ sessionId: 'session-a', bridgeSessionId: 'bridge-a', name }));
+
+        expect(getRemoteControlStatus('session-a')).toEqual({ enabled: true, name: null });
     });
 
     it('returns null when no readable, well-formed manifest matches the session', () => {

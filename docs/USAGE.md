@@ -101,7 +101,8 @@ The exact live compaction threshold is not included in the status payload. This 
 - **Current Working Dir** / **Terminal Width** / **Memory Usage** - Show the current working directory, detected terminal width, and system memory usage. Current Working Dir can prepend an optional custom glyph, including when raw-value mode replaces the `cwd:` label. When combining home abbreviation with a segment limit, `~` is preserved without counting toward that limit. Press `l` in its editor to cycle clickable links (`off` → file manager → VS Code → Cursor → Zed). The displayed path still honors home abbreviation, segment limits, and fish-style shortening, while the link always targets the original absolute directory. File-manager links use `file://` URLs on POSIX and Windows, including UNC shares; local terminals need OSC 8 hyperlink support.
 - **Test Progress** - Show the [test-progress](#test-progress-pane) pane mode a test run started here would use (left out while it is the default pane), then this project's latest run: `compact · 1179/4716 ✗2` while it runs (`~` marks a total guessed from the last run), `✓4712 · 12m ago` or `✗3 · 2h ago` once it ends, with how long ago it ended, `aborted` if it was stopped. Outside tmux it shows only the run, and nothing until there is one. The `no-run` hide state hides it until the project has a run, and `stale-run` hides it once the latest run ended over 30 minutes ago. `b` adds a 10-cell bar of the tests done while a run goes: `[█████░░░░░] 2458/4916 ✗2`.
 - **Transcript Path** - Show the path to the current session's transcript file.
-- **Remote Control Status** - Show whether Claude Code remote control is attached to the current session.
+- **Remote Control Status** - Show whether Claude Code remote control is attached to the current session. The `name` and `icon-name` formats show the session's name as remote control lists it while connected (`remote` until the session is named) and `off` otherwise; with the `off` hide state on, the widget only appears while connected, as just its icon or as the name.
+- **SSH Connection** - Show that the session is reached over SSH, and nothing when it is local: an icon (the default), icon and host, the host, `user@host`, the client's address, or `ssh`. Inside tmux it asks the pane's tmux session for `SSH_CONNECTION` (`tmux show-environment`), which tmux refreshes on every attach, so a session started locally and reattached over SSH shows it, and one reattached locally stops showing it, whatever the pane's own environment still says. Outside tmux, or when the tmux session has no value, `SSH_CONNECTION`, `SSH_CLIENT` and `SSH_TTY` decide. That needs `SSH_CONNECTION` in tmux's `update-environment`, as it is by default.
 - **Custom Text** / **Custom Symbol** / **Custom Command** / **Link** - Add user-defined text, a single symbol or emoji, custom command output, or a clickable OSC 8 hyperlink.
 - **Separator** / **Flex Separator** - Add a manual divider or a width-filling flexible spacer. Manual separators stay saved but are hidden in Powerline mode, reappearing when it is disabled; flex separators still work there as layout spacers.
 
@@ -447,6 +448,7 @@ Widget-specific shortcuts:
 - **Claude Status**: `h` toggle the 48-hour incident-history strip, `l` toggle the link to the status page
 - **Voice Status**: `f` cycle format, `n` toggle Nerd Font microphone icons
 - **Fast Mode**: `f` cycle format, `n` toggle Nerd Font lightning icons
+- **SSH Connection**: `f` cycle format, `n` toggle the Nerd Font SSH icon, `g` replace that icon (Backspace leaves it out)
 - **Current Working Dir**: `l` cycle links (`off` → file manager → VS Code → Cursor → Zed; off by default), `h` home abbreviation, `s` segment editor, `f` fish-style path, `g` optional leading glyph (off by default; pair with raw value to replace the `cwd:` label with the glyph)
 - **Skills**: `v` cycle view mode, `l` edit list limit in list mode
 - **Input Speed / Output Speed / Total Speed**: `w` edit the rolling window in seconds
@@ -483,6 +485,7 @@ Supported states by widget family:
 - **Input/Output/Total Speed**: `no-data` hides the `—` placeholder when no speed data exists
 - **Output Style**: `default-value` hides the widget when the style is `default`
 - **Fast Mode**: `off` hides the widget when fast mode is disabled; a missing `fast_mode` field always hides it
+- **Remote Control Status**: `off` hides the widget while remote control is detached, so it shows presence only (off by default)
 - **Compaction Counter**: `zero` hides the counter before any compaction occurs
 - **Turns Until Compaction**: `far` hides estimates of more than 20 turns (off by default)
 - **Skills**: `empty` hides the widget before any skill is used

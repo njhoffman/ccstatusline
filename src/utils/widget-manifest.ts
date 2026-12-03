@@ -116,6 +116,7 @@ export const WIDGET_MANIFEST: WidgetManifestEntry[] = [
     { type: 'voice-status', create: () => new widgets.VoiceStatusWidget() },
     { type: 'fast-mode', create: () => new widgets.FastModeWidget() },
     { type: 'remote-control-status', create: () => new widgets.RemoteControlStatusWidget() },
+    { type: 'ssh-status', create: () => new widgets.SshStatusWidget() },
     { type: 'worktree-mode', create: () => new widgets.GitWorktreeModeWidget() },
     { type: 'worktree-name', create: () => new widgets.GitWorktreeNameWidget() },
     { type: 'worktree-branch', create: () => new widgets.GitWorktreeBranchWidget() },

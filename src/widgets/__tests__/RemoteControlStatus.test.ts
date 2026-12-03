@@ -23,7 +23,7 @@ function makeContext(overrides: Partial<RenderContext> = {}): RenderContext {
 }
 
 beforeEach(() => {
-    vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+    vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
 });
 
 afterEach(() => {
@@ -38,7 +38,7 @@ describe('RemoteControlStatusWidget', () => {
 
         it('has correct description', () => {
             expect(new RemoteControlStatusWidget().getDescription())
-                .toBe('Shows whether Claude Code remote control is attached to the current session');
+                .toBe('Shows whether Claude Code remote control is attached to the current session, as an icon, a word or the session name');
         });
 
         it('has correct category', () => {
@@ -149,14 +149,19 @@ describe('RemoteControlStatusWidget', () => {
                 .toEqual({ format: 'icon-text' });
         });
 
-        it('cycles icon -> icon-text -> text -> word -> label-check -> label-mark -> icon', () => {
+        it('cycles icon -> icon-text -> text -> word -> label-check -> label-mark -> name -> icon-name -> icon', () => {
             const widget = new RemoteControlStatusWidget();
             const iconText = widget.handleEditorAction('cycle-format', ITEM);
             const text = widget.handleEditorAction('cycle-format', iconText ?? ITEM);
             const word = widget.handleEditorAction('cycle-format', text ?? ITEM);
             const labelCheck = widget.handleEditorAction('cycle-format', word ?? ITEM);
             const labelMark = widget.handleEditorAction('cycle-format', labelCheck ?? ITEM);
-            const back = widget.handleEditorAction('cycle-format', labelMark ?? ITEM);
+            const name = widget.handleEditorAction('cycle-format', labelMark ?? ITEM);
+            const iconName = widget.handleEditorAction('cycle-format', name ?? ITEM);
+            const back = widget.handleEditorAction('cycle-format', iconName ?? ITEM);
+
+            expect(name?.metadata?.format).toBe('name');
+            expect(iconName?.metadata?.format).toBe('icon-name');
 
             expect(iconText?.metadata?.format).toBe('icon-text');
             expect(text?.metadata?.format).toBe('text');
@@ -182,12 +187,12 @@ describe('RemoteControlStatusWidget', () => {
 
     describe('render() - format icon (default), standard glyphs', () => {
         it('renders 📡 ○ when OFF', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('📡 ○');
         });
 
         it('renders 📡 ◉ when ON', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             expect(new RemoteControlStatusWidget().render(ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('📡 ◉');
         });
     });
@@ -196,12 +201,12 @@ describe('RemoteControlStatusWidget', () => {
         const NERD_ITEM: WidgetItem = { ...ITEM, metadata: { nerdFont: 'true' } };
 
         it('renders nf-md-wifi_off (U+F05AA) when OFF', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(NERD_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('\u{F05AA}');
         });
 
         it('renders connected glyph (U+F1EB) when ON', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             expect(new RemoteControlStatusWidget().render(NERD_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('\uF1EB');
         });
     });
@@ -212,32 +217,32 @@ describe('RemoteControlStatusWidget', () => {
         const SLOT_ITEM: WidgetItem = { ...ITEM, metadata: { nerdFont: 'true', symbolOn: WIFI, symbolOff: OFF_GLYPH } };
 
         it('renders the On override when ON', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             expect(new RemoteControlStatusWidget().render(SLOT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe(WIFI);
         });
 
         it('renders the Off override when OFF', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(SLOT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe(OFF_GLYPH);
         });
 
         it('uses the overrides in icon-text and collapses the space for a blank glyph', () => {
             const widget = new RemoteControlStatusWidget();
             const iconText: WidgetItem = { ...SLOT_ITEM, metadata: { ...SLOT_ITEM.metadata, format: 'icon-text' } };
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             const blankOff: WidgetItem = { ...iconText, metadata: { ...iconText.metadata, symbolOff: '' } };
             expect(widget.render(iconText, makeContext(), DEFAULT_SETTINGS)).toBe(`${OFF_GLYPH} off`);
             expect(widget.render(blankOff, makeContext(), DEFAULT_SETTINGS)).toBe('off');
         });
 
         it('hides the widget when the glyph for the current state is blanked in icon format', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             const blankOff: WidgetItem = { ...SLOT_ITEM, metadata: { ...SLOT_ITEM.metadata, symbolOff: '' } };
             expect(new RemoteControlStatusWidget().render(blankOff, makeContext(), DEFAULT_SETTINGS)).toBeNull();
         });
 
         it('ignores the overrides when Nerd Font is off', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             const item: WidgetItem = { ...ITEM, metadata: { symbolOn: WIFI, symbolOff: OFF_GLYPH } };
             expect(new RemoteControlStatusWidget().render(item, makeContext(), DEFAULT_SETTINGS)).toBe('📡 ◉');
         });
@@ -253,15 +258,79 @@ describe('RemoteControlStatusWidget', () => {
         });
     });
 
+    describe('render() - name formats', () => {
+        const NAME_ITEM: WidgetItem = { ...ITEM, metadata: { format: 'name' } };
+        const ICON_NAME_ITEM: WidgetItem = { ...ITEM, metadata: { format: 'icon-name' } };
+
+        it('shows the session name while connected and off when not', () => {
+            const widget = new RemoteControlStatusWidget();
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: 'my-session' });
+            expect(widget.render(NAME_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('my-session');
+
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: 'my-session' });
+            expect(widget.render(NAME_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('off');
+        });
+
+        it('falls back to "remote" while connected to an unnamed session', () => {
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
+            expect(new RemoteControlStatusWidget().render(NAME_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('remote');
+        });
+
+        it('puts the icon before the name, and drops it in raw value mode', () => {
+            const widget = new RemoteControlStatusWidget();
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: 'my-session' });
+            expect(widget.render(ICON_NAME_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('📡 my-session');
+            expect(widget.render({ ...ICON_NAME_ITEM, rawValue: true }, makeContext(), DEFAULT_SETTINGS)).toBe('my-session');
+            expect(widget.render(
+                { ...ICON_NAME_ITEM, metadata: { format: 'icon-name', nerdFont: 'true' } },
+                makeContext(),
+                DEFAULT_SETTINGS
+            )).toBe('\uF1EB  my-session');
+        });
+
+        it('offers the Nerd Font keybind in icon-name only outside raw value mode', () => {
+            const widget = new RemoteControlStatusWidget();
+            const nerdFontKeybind = { key: 'n', label: '(n)erd font', action: 'toggle-nerd-font' };
+            expect(widget.getCustomKeybinds(ICON_NAME_ITEM)).toContainEqual(nerdFontKeybind);
+            expect(widget.getCustomKeybinds({ ...ICON_NAME_ITEM, rawValue: true })).not.toContainEqual(nerdFontKeybind);
+            expect(widget.getCustomKeybinds(NAME_ITEM)).not.toContainEqual(nerdFontKeybind);
+        });
+
+        it('previews a connected, named session', () => {
+            expect(new RemoteControlStatusWidget().render(NAME_ITEM, makeContext({ isPreview: true }), DEFAULT_SETTINGS))
+                .toBe('my-session');
+        });
+    });
+
+    describe('render() - hide when off', () => {
+        const HIDE_ITEM: WidgetItem = { ...ITEM, metadata: { hide: 'off' } };
+
+        it('declares the off state, not hidden by default', () => {
+            expect(new RemoteControlStatusWidget().getHideableStates())
+                .toEqual([{ key: 'off', label: 'when remote control is off' }]);
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
+            expect(new RemoteControlStatusWidget().render(ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('📡 ○');
+        });
+
+        it('hides while off and shows while connected when the off state is enabled', () => {
+            const widget = new RemoteControlStatusWidget();
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
+            expect(widget.render(HIDE_ITEM, makeContext(), DEFAULT_SETTINGS)).toBeNull();
+
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
+            expect(widget.render(HIDE_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('📡 ◉');
+        });
+    });
+
     describe('render() - format icon-text', () => {
         const FORMAT_ITEM: WidgetItem = { ...ITEM, metadata: { format: 'icon-text' } };
 
         it('reserves space for the built-in Nerd Font icons before the word', () => {
             const widget = new RemoteControlStatusWidget();
             const item: WidgetItem = { ...FORMAT_ITEM, metadata: { format: 'icon-text', nerdFont: 'true' } };
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             expect(widget.render(item, makeContext(), DEFAULT_SETTINGS)).toBe('\uF1EB  on');
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(widget.render(item, makeContext(), DEFAULT_SETTINGS)).toBe('\u{F05AA}  off');
         });
 
@@ -278,12 +347,12 @@ describe('RemoteControlStatusWidget', () => {
         });
 
         it('renders 📡 off when OFF', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('📡 off');
         });
 
         it('renders 📡 on when ON', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('📡 on');
         });
     });
@@ -292,12 +361,12 @@ describe('RemoteControlStatusWidget', () => {
         const FORMAT_ITEM: WidgetItem = { ...ITEM, metadata: { format: 'text' } };
 
         it('renders "off" when OFF', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('off');
         });
 
         it('renders "on" when ON', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('on');
         });
     });
@@ -306,12 +375,12 @@ describe('RemoteControlStatusWidget', () => {
         const FORMAT_ITEM: WidgetItem = { ...ITEM, metadata: { format: 'word' } };
 
         it('renders "remote off" when OFF', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('remote off');
         });
 
         it('renders "remote on" when ON', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('remote on');
         });
     });
@@ -320,12 +389,12 @@ describe('RemoteControlStatusWidget', () => {
         const FORMAT_ITEM: WidgetItem = { ...ITEM, metadata: { format: 'label-check' } };
 
         it('renders "remote ❌" when OFF', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('remote ❌');
         });
 
         it('renders "remote ✅" when ON', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('remote ✅');
         });
     });
@@ -334,12 +403,12 @@ describe('RemoteControlStatusWidget', () => {
         const FORMAT_ITEM: WidgetItem = { ...ITEM, metadata: { format: 'label-mark' } };
 
         it('renders "remote ✗" when OFF', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('remote ✗');
         });
 
         it('renders "remote ✓" when ON', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: true, name: null });
             expect(new RemoteControlStatusWidget().render(FORMAT_ITEM, makeContext(), DEFAULT_SETTINGS)).toBe('remote ✓');
         });
     });
@@ -353,7 +422,7 @@ describe('RemoteControlStatusWidget', () => {
             const item: WidgetItem = { ...ITEM, metadata: { format, label: 'RC: ' } };
             expect(widget.getLabelPrefix(item)).toBe('remote ');
             for (const enabled of [false, true]) {
-                vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled });
+                vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled, name: null });
                 const value = enabled ? on : off;
                 expect(widget.render(item, makeContext(), DEFAULT_SETTINGS)).toBe(`RC: ${value}`);
                 expect(widget.render({ ...item, rawValue: true }, makeContext(), DEFAULT_SETTINGS)).toBe(value);
@@ -385,13 +454,13 @@ describe('RemoteControlStatusWidget', () => {
 
     describe('render() - preview mode', () => {
         it('renders the ON state for the default format', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(ITEM, makeContext({ isPreview: true }), DEFAULT_SETTINGS))
                 .toBe('📡 ◉');
         });
 
         it('renders the ON state for word format with nerd font', () => {
-            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false });
+            vi.spyOn(claudeSettings, 'getRemoteControlStatus').mockReturnValue({ enabled: false, name: null });
             const item: WidgetItem = { ...ITEM, metadata: { format: 'word', nerdFont: 'true' } };
             expect(new RemoteControlStatusWidget().render(item, makeContext({ isPreview: true }), DEFAULT_SETTINGS))
                 .toBe('remote on');
@@ -456,10 +525,10 @@ describe('RemoteControlStatusWidget', () => {
         it.each(cases)('removes only the label from $name format', ({ item, off, on }) => {
             const statusSpy = vi.spyOn(claudeSettings, 'getRemoteControlStatus');
 
-            statusSpy.mockReturnValue({ enabled: false });
+            statusSpy.mockReturnValue({ enabled: false, name: null });
             expect(new RemoteControlStatusWidget().render(item, makeContext(), DEFAULT_SETTINGS)).toBe(off);
 
-            statusSpy.mockReturnValue({ enabled: true });
+            statusSpy.mockReturnValue({ enabled: true, name: null });
             expect(new RemoteControlStatusWidget().render(item, makeContext(), DEFAULT_SETTINGS)).toBe(on);
         });
 

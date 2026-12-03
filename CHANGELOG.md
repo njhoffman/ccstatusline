@@ -6,6 +6,15 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- SSH Connection widget: shows when the session is reached over SSH, as an icon, the host,
+  `user@host` or the client's address, and nothing when local. Inside tmux it reads the tmux
+  session's `SSH_CONNECTION`, which tmux updates on each attach, so a long-lived session
+  reattached from elsewhere reports how it is reached now.
+- Remote Control Status: `name` and `icon-name` formats show the session's name while remote
+  control is attached, and an `off` hide state makes the widget appear only while attached.
+
 ## [2.21.0] - 2026-12-02
 
 ### Added
