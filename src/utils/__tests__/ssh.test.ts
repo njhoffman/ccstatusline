@@ -22,7 +22,7 @@ function makeDeps(env: NodeJS.ProcessEnv, tmuxOutput?: string | Error): Partial<
     });
     return {
         env,
-        tmux: exec as unknown as SshDeps['tmux'],
+        tmux: exec,
         hostname: () => 'devbox.example.com',
         username: () => 'alice',
         exec

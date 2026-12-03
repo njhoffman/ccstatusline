@@ -89,7 +89,7 @@ export function getSshConnection(deps: Partial<SshDeps> = {}): SshConnection | n
         clientIp = firstField(tmux.value);
     } else if (tmux.kind === 'unknown') {
         // An exported but empty SSH_CONNECTION says nothing, so SSH_CLIENT decides
-        const connection = env.SSH_CONNECTION || env.SSH_CLIENT;
+        const connection = env.SSH_CONNECTION?.trim() ? env.SSH_CONNECTION : env.SSH_CLIENT;
         if (connection && connection.trim().length > 0) {
             viaSsh = true;
             clientIp = firstField(connection);
