@@ -26,6 +26,9 @@ bun run example
 # Build for npm distribution
 bun run build   # Creates dist/ccstatusline.js for Node.js 20+
 
+# Benchmark the built status line (startup, refresh intervals, each widget); see docs/BENCHMARKS.md
+bun run build && bun run bench
+
 # Run tests
 bun test
 
