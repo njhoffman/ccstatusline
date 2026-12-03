@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { getColorLevelString } from '../types/ColorLevel';
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
@@ -11,6 +12,11 @@ import type {
     WidgetEditorProps,
     WidgetItem
 } from '../types/Widget';
+import { applyColors } from '../utils/colors';
+import {
+    getDotbareBranch,
+    isInDotbareDir
+} from '../utils/dotbare-git';
 import {
     getGitShortSha,
     isInsideGitWorkTree,
@@ -26,6 +32,10 @@ import {
 } from '../utils/hyperlink';
 import { isInsideJjRepo } from '../utils/jj';
 
+import {
+    DOTBARE_PART,
+    paintDotbare
+} from './shared/dotbare-color';
 import { makeModifierText } from './shared/editor-display';
 import {
     NO_GIT_HIDEABLE_STATE,
@@ -39,6 +49,7 @@ import {
     renderMaxWidthEditor
 } from './shared/max-width';
 import { isMetadataFlagEnabled } from './shared/metadata';
+import { renderPartColorsEditor } from './shared/part-colors-editor';
 import {
     formatSymbolPrefix,
     getSymbolKeybind,
@@ -51,6 +62,7 @@ const LINK_KEY = 'linkToRepo';
 const LEGACY_LINK_KEY = 'linkToGitHub';
 const TOGGLE_LINK_ACTION = 'toggle-link';
 const BRANCH_REF_PREFIX = 'refs/heads/';
+const EDIT_PART_COLORS_ACTION = 'edit-part-colors';
 
 function isLinkEnabled(item: WidgetItem): boolean {
     return isMetadataFlagEnabled(item, LINK_KEY)
@@ -77,7 +89,7 @@ function toggleLink(item: WidgetItem): WidgetItem {
 
 export class GitBranchWidget implements Widget {
     getDefaultColor(): string { return 'magenta'; }
-    getDescription(): string { return 'Shows the current git branch name'; }
+    getDescription(): string { return 'Shows the current git branch name, or the dotbare repository\'s in a directory dotbare tracks'; }
     getDisplayName(): string { return 'Git Branch'; }
     getCategory(): string { return 'Git'; }
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
@@ -127,6 +139,11 @@ export class GitBranchWidget implements Widget {
         }
 
         if (!isInsideGitWorkTree(context)) {
+            const dotbareBranch = isInDotbareDir(context) ? getDotbareBranch(context) : null;
+            if (dotbareBranch) {
+                const shown = dotbareBranch.startsWith('(') ? dotbareBranch : this.abbreviateBranch(dotbareBranch, fishStyle);
+                return paintDotbare(applyMaxWidth(item.rawValue ? shown : `${prefix}${shown}`, item.maxWidth), item, settings);
+            }
             return hideNoGit ? null : `${prefix}no git`;
         }
 
@@ -211,13 +228,29 @@ export class GitBranchWidget implements Widget {
             { key: 'l', label: '(l)ink to repo', action: TOGGLE_LINK_ACTION },
             { key: 'f', label: '(f)ish style', action: 'toggle-fish-style' },
             getMaxWidthKeybind(),
-            getSymbolKeybind()
+            getSymbolKeybind(),
+            { key: 'p', label: '(p)art colors', action: EDIT_PART_COLORS_ACTION }
         ];
     }
 
     renderEditor(props: WidgetEditorProps) {
         if (props.action === MAX_WIDTH_ACTION) {
             return renderMaxWidthEditor(props);
+        }
+        if (props.action === EDIT_PART_COLORS_ACTION) {
+            return renderPartColorsEditor(props, {
+                title: 'Git Branch',
+                parts: [DOTBARE_PART],
+                // The branch as a directory dotbare tracks shows it
+                sample: (draft) => {
+                    const settings = props.settings;
+                    if (!settings) {
+                        return '';
+                    }
+                    const text = paintDotbare(`${formatSymbolPrefix(draft, DEFAULT_SYMBOL)}master`, draft, settings);
+                    return applyColors(text, draft.color ?? this.getDefaultColor(), undefined, false, getColorLevelString(settings.colorLevel), undefined, true);
+                }
+            });
         }
         return renderSymbolOverrideEditor(props, DEFAULT_SYMBOL);
     }

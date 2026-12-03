@@ -1,3 +1,4 @@
+import { getColorLevelString } from '../types/ColorLevel';
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
@@ -9,16 +10,26 @@ import type {
     WidgetEditorProps,
     WidgetItem
 } from '../types/Widget';
+import { applyColors } from '../utils/colors';
+import {
+    getDotbareAheadBehind,
+    isInDotbareDir
+} from '../utils/dotbare-git';
 import {
     getGitAheadBehind,
     isInsideGitWorkTree
 } from '../utils/git';
 
 import {
+    DOTBARE_PART,
+    paintDotbare
+} from './shared/dotbare-color';
+import {
     NO_GIT_HIDEABLE_STATE,
     NO_UPSTREAM_HIDEABLE_STATE,
     isHidden
 } from './shared/hideable';
+import { renderPartColorsEditor } from './shared/part-colors-editor';
 import {
     getSlotSymbol,
     getSymbolKeybind,
@@ -33,11 +44,13 @@ const BEHIND_SLOT: SymbolSlot = { id: 'symbolBehind', label: 'Behind', defaultSy
 const PREVIEW_AHEAD = 2;
 const PREVIEW_BEHIND = 3;
 
+const EDIT_PART_COLORS_ACTION = 'edit-part-colors';
+
 const ZERO_HIDEABLE_STATE: HideableState = { key: 'zero', label: 'when not diverged (↑0↓0)', defaultEnabled: true };
 
 export class GitAheadBehindWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
-    getDescription(): string { return 'Shows commits ahead/behind upstream (↑2↓3)'; }
+    getDescription(): string { return 'Shows commits ahead/behind upstream (↑2↓3), for the dotbare repository in a directory dotbare tracks'; }
     getDisplayName(): string { return 'Git Ahead/Behind'; }
     getCategory(): string { return 'Git'; }
 
@@ -49,7 +62,7 @@ export class GitAheadBehindWidget implements Widget {
         return [NO_GIT_HIDEABLE_STATE, NO_UPSTREAM_HIDEABLE_STATE, ZERO_HIDEABLE_STATE];
     }
 
-    render(item: WidgetItem, context: RenderContext, _settings: Settings): string | null {
+    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const aheadSymbol = getSlotSymbol(item, AHEAD_SLOT);
         const behindSymbol = getSlotSymbol(item, BEHIND_SLOT);
 
@@ -59,15 +72,26 @@ export class GitAheadBehindWidget implements Widget {
             return `${aheadSymbol}${PREVIEW_AHEAD}${behindSymbol}${PREVIEW_BEHIND}`;
         }
 
-        if (!isInsideGitWorkTree(context)) {
+        let result: { ahead: number; behind: number } | null;
+        let dotbare = false;
+        if (isInsideGitWorkTree(context)) {
+            result = getGitAheadBehind(context);
+        } else if (isInDotbareDir(context)) {
+            dotbare = true;
+            result = getDotbareAheadBehind(context);
+        } else {
             return isHidden(item, NO_GIT_HIDEABLE_STATE.key) ? null : '(no git)';
         }
 
-        const result = getGitAheadBehind(context);
         if (!result) {
             return isHidden(item, NO_UPSTREAM_HIDEABLE_STATE.key) ? null : '(no upstream)';
         }
 
+        const text = this.format(item, result, aheadSymbol, behindSymbol);
+        return text !== null && dotbare ? paintDotbare(text, item, settings) : text;
+    }
+
+    private format(item: WidgetItem, result: { ahead: number; behind: number }, aheadSymbol: string, behindSymbol: string): string | null {
         if (result.ahead === 0 && result.behind === 0) {
             if (isHidden(item, ZERO_HIDEABLE_STATE.key, ZERO_HIDEABLE_STATE.defaultEnabled)) {
                 return null;
@@ -90,19 +114,37 @@ export class GitAheadBehindWidget implements Widget {
     }
 
     getCustomKeybinds(): CustomKeybind[] {
-        return [getSymbolKeybind()];
+        return [
+            getSymbolKeybind(),
+            { key: 'p', label: '(p)art colors', action: EDIT_PART_COLORS_ACTION }
+        ];
     }
 
     renderEditor(props: WidgetEditorProps) {
+        if (props.action === EDIT_PART_COLORS_ACTION) {
+            return renderPartColorsEditor(props, {
+                title: 'Git Ahead/Behind',
+                parts: [DOTBARE_PART],
+                // The counts as a directory dotbare tracks shows them
+                sample: (draft) => {
+                    const settings = props.settings;
+                    if (!settings) {
+                        return '';
+                    }
+                    const text = paintDotbare(this.format(draft, { ahead: PREVIEW_AHEAD, behind: PREVIEW_BEHIND }, getSlotSymbol(draft, AHEAD_SLOT), getSlotSymbol(draft, BEHIND_SLOT)) ?? '', draft, settings);
+                    return applyColors(text, draft.color ?? this.getDefaultColor(), undefined, false, getColorLevelString(settings.colorLevel), undefined, true);
+                }
+            });
+        }
         return renderSymbolSlotsEditor(props, [AHEAD_SLOT, BEHIND_SLOT]);
     }
 
     getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
         if (context.isPreview)
             return PREVIEW_AHEAD + PREVIEW_BEHIND;
-        if (!isInsideGitWorkTree(context))
-            return null;
-        const result = getGitAheadBehind(context);
+        const result = isInsideGitWorkTree(context)
+            ? getGitAheadBehind(context)
+            : (isInDotbareDir(context) ? getDotbareAheadBehind(context) : null);
         if (!result)
             return null;
         // Return total divergence (ahead + behind)
