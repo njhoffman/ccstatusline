@@ -27,6 +27,13 @@ import {
     formatRunAge,
     formatTestRun
 } from '../TestProgress';
+import {
+    DEFAULT_TEST_FIELDS,
+    getTestFields,
+    joinTestFields,
+    setTestFields
+} from '../shared/test-fields';
+import { applyFieldsKey } from '../shared/test-fields-editor';
 
 // Named colors take their codes from chalk, which tests run at level 0
 const originalChalkLevel = chalk.level;
@@ -320,8 +327,8 @@ describe('TestProgressWidget', () => {
         expect(widget.handleEditorAction('edit-part-colors', base)).toBeNull();
 
         const keys = (item: WidgetItem) => widget.getCustomKeybinds(item).map(keybind => keybind.key);
-        expect(keys(base)).toEqual(['b', 't', 'l', 'p']);
-        expect(keys({ ...base, metadata: { bar: 'true' } })).toEqual(['b', 'w', 'n', 's', 't', 'l', 'p']);
+        expect(keys(base)).toEqual(['b', 't', 'l', 'p', 'F']);
+        expect(keys({ ...base, metadata: { bar: 'true' } })).toEqual(['b', 'w', 'n', 's', 't', 'l', 'p', 'F']);
         expect(widget.getEditorDisplay({ ...base, metadata: { bar: 'always', barWidth: '20', barOnly: 'true', brackets: 'off', layout: 'long', age: 'off', partColors: 'off' } }).modifierText)
             .toBe('(bar always 20 only no [], layout long, no time, no part colors)');
     });
@@ -339,5 +346,58 @@ describe('TestProgressWidget', () => {
         expect(widget).toBeInstanceOf(TestProgressWidget);
         expect(widget?.supportsRawValue()).toBe(true);
         expect(widget?.getHideableStates?.().map(state => state.key)).toEqual(['no-run', 'stale-run']);
+    });
+});
+
+describe('field lists', () => {
+    const fields = (state: 'idle' | 'running', list: [string, string][]) => ({ [state === 'idle' ? 'idleFields' : 'runningFields']: JSON.stringify(list) });
+    const running = finished({ state: 'running', done: 30, passed: 27, failed: 2, skipped: 1, total: 40 });
+
+    it('shows each state in its own fields and separators', () => {
+        const item = { metadata: { ...LAYOUT.metadata, bar: 'true', ...fields('running', [['bar', ' '], ['progress', ' · '], ['failed', '']]), ...fields('idle', [['layout', ' * '], ['total', ' * '], ['age', '']]) } };
+        expect(render({ run: running, mode: 'side', item })).toMatch(/^Tests: \[.{10}\] 30\/40 · ✗2$/);
+        expect(render({ run: finished({ endedAt: Date.now() - 12 * 60 * 1000 }), mode: 'side', item })).toBe('Tests: side * 4716 * 12m ago');
+    });
+
+    it('drops a field with nothing to show along with its separator', () => {
+        const item = { metadata: fields('running', [['layout', ' · '], ['progress', ' | '], ['failed', ' / '], ['percent', '']]) };
+        expect(render({ run: finished({ state: 'running', done: 10, failed: 0, total: 40 }), item })).toBe('Tests: 10/40 | 25%');
+    });
+
+    it('renders every field', () => {
+        const all: [string, string][] = ['passed', 'failed', 'skipped', 'total', 'percent'].map(field => [field, ' ']);
+        expect(render({ run: running, item: { metadata: fields('running', all) } })).toBe('Tests: ✓27 ✗2 1 skipped 40 75%');
+        expect(render({ run: finished({ failed: 0 }), item: { metadata: fields('idle', [['percent', ' '], ['result', '']]) } })).toBe('Tests: 100% ✓4712');
+    });
+
+    it('hides when no field has anything to show', () => {
+        expect(render({ run: running, item: { metadata: fields('running', []) } })).toBeNull();
+    });
+
+    it('keeps the default lists out of the metadata, and ignores a broken stored list', () => {
+        const base: WidgetItem = { id: '1', type: 'test-progress' };
+        expect(setTestFields(base, 'idle', DEFAULT_TEST_FIELDS.idle).metadata).toBeUndefined();
+        const custom = setTestFields(base, 'running', [{ field: 'percent', separator: '' }]);
+        expect(getTestFields(custom, 'running')).toEqual([{ field: 'percent', separator: '' }]);
+        expect(getTestFields({ ...base, metadata: { idleFields: 'not json' } }, 'idle')).toEqual(DEFAULT_TEST_FIELDS.idle);
+        expect(getTestFields({ ...base, metadata: { idleFields: '[["nope"," "],["age",""]]' } }, 'idle')).toEqual([{ field: 'age', separator: '' }]);
+        expect(new TestProgressWidget().getEditorDisplay(custom).modifierText).toContain('running: percent');
+    });
+
+    it('joins with the separator of the shown field before each', () => {
+        const list = [{ field: 'layout', separator: ' A ' }, { field: 'bar', separator: ' B ' }, { field: 'age', separator: '' }] as const;
+        expect(joinTestFields([...list], field => (field === 'bar' ? null : field))).toBe('layout A age');
+    });
+
+    it('edits a list: cycle a field, its separator, add, delete and move', () => {
+        const list = [{ field: 'layout' as const, separator: ' ' }, { field: 'age' as const, separator: '' }];
+        expect(applyFieldsKey(list, 0, 'next')?.fields[0]?.field).toBe('bar');
+        expect(applyFieldsKey(list, 0, 'previous')?.fields[0]?.field).toBe('age');
+        expect(applyFieldsKey(list, 0, 'separator')?.fields[0]?.separator).toBe(' · ');
+        expect(applyFieldsKey(list, 0, 'add')).toEqual({ fields: [list[0], { field: 'bar', separator: ' ' }, list[1]], selected: 1 });
+        expect(applyFieldsKey(list, 1, 'delete')).toEqual({ fields: [list[0]], selected: 0 });
+        expect(applyFieldsKey(list, 1, 'up')).toEqual({ fields: [list[1], list[0]], selected: 0 });
+        expect(applyFieldsKey(list, 1, 'down')).toBeNull();
+        expect(applyFieldsKey([], 0, 'add')).toEqual({ fields: [{ field: 'layout', separator: ' ' }], selected: 0 });
     });
 });

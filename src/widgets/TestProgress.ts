@@ -40,6 +40,15 @@ import {
     renderStyledBar,
     type BarEnvironment
 } from './shared/styled-bar';
+import {
+    TEST_FIELD_STATES,
+    describeTestFields,
+    getTestFields,
+    hasCustomTestFields,
+    joinTestFields,
+    type TestField
+} from './shared/test-fields';
+import { renderTestFieldsEditor } from './shared/test-fields-editor';
 
 const LABEL = 'Tests: ';
 const DEFAULT_COLOR = 'cyan';
@@ -66,6 +75,7 @@ const TOGGLE_BRACKETS_ACTION = 'toggle-brackets';
 const CYCLE_AGE_ACTION = 'cycle-age';
 const CYCLE_LAYOUT_ACTION = 'cycle-layout';
 const EDIT_PART_COLORS_ACTION = 'edit-part-colors';
+const EDIT_FIELDS_ACTION = 'edit-fields';
 
 export const DEFAULT_BAR_WIDTH = 10;
 export const MIN_BAR_WIDTH = 1;
@@ -182,52 +192,16 @@ export interface TestRunFormat {
 
 const plain: PartPainter = text => text;
 
-export function formatTestRun(run: TestRunSummary, format: TestRunFormat = {}): string {
-    const paint = format.paint ?? plain;
-    const brackets = format.brackets ?? true;
-    const wrapBar = (bar: string) => (brackets ? `[${bar}]` : bar);
-    const count = (value: number | string) => paint(String(value), TEST_PARTS.count);
-    const failedMark = (failed: number) => `${paint('✗', TEST_PARTS.failed)}${count(failed)}`;
+const RUN_ITEM: WidgetItem = { id: 'run', type: 'test-progress' };
+const RUN_FIELDS = {
+    running: [{ field: 'bar', separator: ' ' }, { field: 'progress', separator: ' ' }, { field: 'failed', separator: '' }],
+    idle: [{ field: 'bar', separator: ' ' }, { field: 'result', separator: '' }]
+} satisfies Record<string, { field: TestField; separator: string }[]>;
 
-    switch (run.state) {
-        case 'running': {
-            if (!run.counted) {
-                return 'running';
-            }
-            // A bar needs a total to measure against
-            const bar = format.drawBar && run.total !== null && run.total > 0
-                ? wrapBar(format.drawBar(Math.min(100, (run.done / run.total) * 100)))
-                : null;
-            const total = run.total === null ? '' : `/${run.totalEstimated ? '~' : ''}${run.total}`;
-            const progress = bar !== null && format.barOnly ? null : count(`${run.done}${total}`);
-            const failed = run.failed > 0 ? failedMark(run.failed) : null;
-            return [bar, progress, failed].filter((part): part is string => part !== null).join(' ');
-        }
-        case 'passed':
-        case 'failed': {
-            if (!run.counted) {
-                return run.state === 'passed'
-                    ? paint('✓', TEST_PARTS.passed)
-                    : `${paint('✗', TEST_PARTS.failed)} exit ${run.exitStatus ?? '?'}`;
-            }
-            const finishedTotal = run.passed + run.failed + run.skipped;
-            const bar = format.drawBar && format.barAfterRun && finishedTotal > 0
-                ? wrapBar(format.drawBar(((finishedTotal - run.failed) / finishedTotal) * 100, format.finishedCellCodes))
-                : null;
-            let result: string;
-            if (run.state === 'passed') {
-                result = bar !== null && format.barOnly
-                    ? paint('✓', TEST_PARTS.passed)
-                    : `${paint('✓', TEST_PARTS.passed)}${count(run.passed)}`;
-            } else {
-                // The failure count stays even beside the bar: it is the number to act on
-                result = failedMark(run.failed);
-            }
-            return bar === null ? result : `${bar} ${result}`;
-        }
-        case 'aborted':
-            return 'aborted';
-    }
+/** The run alone, as the default fields show it: [bar] done/total ✗N, or [bar] ✓N / ✗N after. */
+export function formatTestRun(run: TestRunSummary, format: TestRunFormat = {}): string {
+    const parts: StatusParts = { mode: null, run, now: 0 };
+    return joinTestFields(RUN_FIELDS[run.state === 'running' ? 'running' : 'idle'], field => renderTestField(field, RUN_ITEM, parts, format));
 }
 
 const MINUTE_MS = 60 * 1000;
@@ -263,20 +237,101 @@ interface StatusParts {
     now: number;
 }
 
-function formatStatus(item: WidgetItem, parts: StatusParts, format: TestRunFormat): string {
+// The share of a finished run's tests that did not fail, or null without counts
+function finishedShare(run: TestRunSummary): number | null {
+    const finishedTotal = run.passed + run.failed + run.skipped;
+    return run.counted && finishedTotal > 0 ? ((finishedTotal - run.failed) / finishedTotal) * 100 : null;
+}
+
+/** One field's text for the run, or null when it has nothing to show. */
+export function renderTestField(field: TestField, item: WidgetItem, parts: StatusParts, format: TestRunFormat): string | null {
     const paint = format.paint ?? plain;
-    const layoutStyle = getLayoutStyle(item);
-    const ageStyle = getAgeStyle(item);
-    const layout = layoutStyle !== 'off' && parts.mode !== null
-        ? paint(formatLayout(parts.mode, layoutStyle), TEST_PARTS.layout)
-        : null;
-    const endedAt = parts.run?.endedAt;
-    const age = ageStyle !== 'off' && typeof endedAt === 'number'
-        ? paint(formatRunAge(endedAt, parts.now, ageStyle), TEST_PARTS.age)
-        : null;
-    return [layout, parts.run ? formatTestRun(parts.run, format) : null, age]
-        .filter((part): part is string => part !== null)
-        .join(' · ');
+    const count = (value: number | string) => paint(String(value), TEST_PARTS.count);
+    const run = parts.run;
+    const running = run?.state === 'running';
+    const finished = run?.state === 'passed' || run?.state === 'failed';
+    const brackets = format.brackets ?? true;
+
+    const drawRunBar = (): string | null => {
+        if (!format.drawBar || !run?.counted) {
+            return null;
+        }
+        if (running) {
+            return run.total !== null && run.total > 0 ? format.drawBar(Math.min(100, (run.done / run.total) * 100)) : null;
+        }
+        const share = finished && format.barAfterRun ? finishedShare(run) : null;
+        return share === null ? null : format.drawBar(share, format.finishedCellCodes);
+    };
+    const barShown = () => drawRunBar() !== null;
+
+    switch (field) {
+        case 'layout': {
+            const layoutStyle = getLayoutStyle(item);
+            return layoutStyle !== 'off' && parts.mode !== null ? paint(formatLayout(parts.mode, layoutStyle), TEST_PARTS.layout) : null;
+        }
+        case 'bar': {
+            const bar = drawRunBar();
+            return bar === null ? null : (brackets ? `[${bar}]` : bar);
+        }
+        case 'progress': {
+            if (!run || run.state === 'aborted') {
+                return null;
+            }
+            if (!run.counted) {
+                return running ? 'running' : null;
+            }
+            if (format.barOnly && barShown()) {
+                return null;
+            }
+            const total = run.total === null ? '' : `/${run.totalEstimated ? '~' : ''}${run.total}`;
+            return count(`${run.done}${total}`);
+        }
+        case 'passed':
+            return run?.counted && run.state !== 'aborted' ? `${paint('✓', TEST_PARTS.passed)}${count(run.passed)}` : null;
+        case 'failed':
+            return run?.counted && run.failed > 0 ? `${paint('✗', TEST_PARTS.failed)}${count(run.failed)}` : null;
+        case 'skipped':
+            return run?.counted && run.skipped > 0 ? `${count(run.skipped)} skipped` : null;
+        case 'total':
+            return run?.counted && run.total !== null ? count(`${run.totalEstimated ? '~' : ''}${run.total}`) : null;
+        case 'percent': {
+            if (!run?.counted) {
+                return null;
+            }
+            const share = running
+                ? (run.total !== null && run.total > 0 ? (run.done / run.total) * 100 : null)
+                : (finished ? finishedShare(run) : null);
+            return share === null ? null : count(`${Math.floor(Math.min(100, share))}%`);
+        }
+        case 'result': {
+            if (!run || running) {
+                return null;
+            }
+            if (run.state === 'aborted') {
+                return 'aborted';
+            }
+            if (!run.counted) {
+                return run.state === 'passed'
+                    ? paint('✓', TEST_PARTS.passed)
+                    : `${paint('✗', TEST_PARTS.failed)} exit ${run.exitStatus ?? '?'}`;
+            }
+            if (run.state === 'passed') {
+                return format.barOnly && barShown() ? paint('✓', TEST_PARTS.passed) : `${paint('✓', TEST_PARTS.passed)}${count(run.passed)}`;
+            }
+            // The failure count stays even beside the bar: it is the number to act on
+            return `${paint('✗', TEST_PARTS.failed)}${count(run.failed)}`;
+        }
+        case 'age': {
+            const ageStyle = getAgeStyle(item);
+            const endedAt = run?.endedAt;
+            return ageStyle !== 'off' && typeof endedAt === 'number' ? paint(formatRunAge(endedAt, parts.now, ageStyle), TEST_PARTS.age) : null;
+        }
+    }
+}
+
+function formatStatus(item: WidgetItem, parts: StatusParts, format: TestRunFormat): string {
+    const state = parts.run?.state === 'running' ? 'running' : 'idle';
+    return joinTestFields(getTestFields(item, state), field => renderTestField(field, item, parts, format));
 }
 
 function getPaintOptions(settings: Settings | undefined): PartPaintOptions {
@@ -355,6 +410,11 @@ export class TestProgressWidget implements Widget {
         if (!isPartColorsEnabled(item)) {
             modifiers.push('no part colors');
         }
+        for (const state of TEST_FIELD_STATES) {
+            if (hasCustomTestFields(item, state)) {
+                modifiers.push(`${state}: ${describeTestFields(getTestFields(item, state))}`);
+            }
+        }
         return {
             displayText: this.getDisplayName(),
             modifierText: makeModifierText(modifiers)
@@ -375,7 +435,8 @@ export class TestProgressWidget implements Widget {
         keybinds.push(
             { key: 't', label: '(t)ime since', action: CYCLE_AGE_ACTION },
             { key: 'l', label: '(l)ayout', action: CYCLE_LAYOUT_ACTION },
-            { key: 'p', label: '(p)art colors', action: EDIT_PART_COLORS_ACTION }
+            { key: 'p', label: '(p)art colors', action: EDIT_PART_COLORS_ACTION },
+            { key: 'F', label: '(F)ields', action: EDIT_FIELDS_ACTION }
         );
         return keybinds;
     }
@@ -404,6 +465,21 @@ export class TestProgressWidget implements Widget {
     }
 
     renderEditor(props: WidgetEditorProps) {
+        if (props.action === EDIT_FIELDS_ACTION) {
+            return renderTestFieldsEditor(props, {
+                // A run going and one that finished, in the draft's fields
+                sample: (draft, state) => {
+                    const settings = props.settings;
+                    if (!settings) {
+                        return '';
+                    }
+                    const colorLevel = getColorLevelString(settings.colorLevel);
+                    const context: RenderContext = { isPreview: true };
+                    const run = state === 'running' ? PREVIEW_RUN : PREVIEW_FINISHED_RUN;
+                    return applyColors(renderPreview(draft, settings, context, run), draft.color ?? DEFAULT_COLOR, undefined, false, colorLevel, undefined, true);
+                }
+            });
+        }
         if (props.action === EDIT_BAR_WIDTH_ACTION) {
             return renderNumberEditor(props, {
                 prompt: 'Bar width in cells',
@@ -461,7 +537,9 @@ export class TestProgressWidget implements Widget {
         }
 
         const format = makeRunFormat(item, settings, context, run?.state === 'running');
-        return formatRawOrLabeledValue(item, LABEL, formatStatus(item, { mode, run, now }, format));
+        const status = formatStatus(item, { mode, run, now }, format);
+        // Fields that all have nothing to show leave nothing to label
+        return status === '' ? null : formatRawOrLabeledValue(item, LABEL, status);
     }
 
     supportsRawValue(): boolean { return true; }
