@@ -6,6 +6,11 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- `--test-view notify` and `/ccstatusline:tests notify`: test-progress's notify layout (no pane,
+  a notifyd notification follows the run); `next` steps side, bottom, compact, notify, off.
+
 ### Fixed
 
 - Project Version finds the manifest from a working directory reached through a symlink, reads a

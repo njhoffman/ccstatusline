@@ -14,12 +14,13 @@ import { resolveExecutable } from './executable-path';
 // the newest run.
 
 // side is the default pane by name (the live view beside); bottom the live view
-// below at half the height; compact 4 rows below; verbose half the width beside
-export const TEST_PROGRESS_MODES = ['off', 'side', 'bottom', 'compact', 'verbose', 'default'] as const;
+// below at half the height; compact 4 rows below; verbose half the width beside;
+// notify no pane, a notifyd notification follows the run
+export const TEST_PROGRESS_MODES = ['off', 'side', 'bottom', 'compact', 'verbose', 'notify', 'default'] as const;
 export type TestProgressMode = typeof TEST_PROGRESS_MODES[number];
 
 // What `--test-view next` steps through, as `test-progress layout next` does
-const TEST_PROGRESS_CYCLE: readonly TestProgressMode[] = ['side', 'bottom', 'compact', 'off'];
+const TEST_PROGRESS_CYCLE: readonly TestProgressMode[] = ['side', 'bottom', 'compact', 'notify', 'off'];
 
 export const TEST_PROGRESS_MODE_OPTION = '@test_progress_pane';
 
@@ -41,7 +42,7 @@ export const runTmux: TmuxRunner = (args) => {
     }
 };
 
-const NAMED_MODES = ['off', 'bottom', 'compact', 'verbose'];
+const NAMED_MODES = ['off', 'bottom', 'compact', 'verbose', 'notify'];
 
 function modeFromEnvironment(value: string | undefined): TestProgressMode | null {
     if (value === '0' || value === 'off') {

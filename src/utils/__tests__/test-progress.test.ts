@@ -63,6 +63,7 @@ describe('resolveTestProgressMode', () => {
         ['compact', 'compact'],
         ['verbose', 'verbose'],
         ['bottom', 'bottom'],
+        ['notify', 'notify'],
         ['side', 'default'],
         ['', 'default'],
         ['on', 'default'],
@@ -193,13 +194,15 @@ describe('runTestViewCommand with test-progress installed', () => {
 });
 
 describe('runTestViewCommand without test-progress', () => {
-    it('sets side and bottom itself, and next steps side, bottom, compact, off', () => {
+    it('sets side and bottom itself, and next steps side, bottom, compact, notify, off', () => {
         const { tmux, state } = fakeTmux();
 
         expect(runTestViewCommand(['bottom'], TMUX_ENV, tmux, noLayout).ok).toBe(true);
         expect(state.pane).toBe('bottom');
         runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);
         expect(state.pane).toBe('compact');
+        runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);
+        expect(state.pane).toBe('notify');
         runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);
         expect(state.pane).toBe('off');
         runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);

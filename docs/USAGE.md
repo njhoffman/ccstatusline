@@ -137,9 +137,10 @@ test-progress (from the `~/.shell` dotfiles) runs a project's tests and shows th
 | `bottom` | The live view below this pane, half the height |
 | `compact` | 4 rows below this pane: the running test, its file and the progress bar |
 | `verbose` | Half the width beside this pane, listing every test under its file |
+| `notify` | No pane: a notifyd notification follows the run (its count, the test running, Stop; then Watch, Rerun, Log) |
 | `off` | No pane |
 | `default` | Clears this pane's setting (falls back to the window, session and global values) |
-| `next` | The next of side, bottom, compact and off |
+| `next` | The next of side, bottom, compact, notify and off |
 
 ```bash
 ccstatusline --test-view             # the mode this pane uses, and whether it is set here or inherited
