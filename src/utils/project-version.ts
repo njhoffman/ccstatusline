@@ -47,7 +47,8 @@ function readJsonVersion(filePath: string): string | null {
         return null;
     }
     try {
-        const parsed: unknown = JSON.parse(content);
+        // JSON.parse rejects the byte-order mark some editors write
+        const parsed: unknown = JSON.parse(content.replace(/^\uFEFF/, ''));
         if (parsed && typeof parsed === 'object' && 'version' in parsed) {
             const version = parsed.version;
             return typeof version === 'string' ? normalizeVersion(version) : null;
@@ -72,9 +73,11 @@ export function readTomlVersion(content: string, sections: string[]): string | n
         if (line.startsWith('#') || line.length === 0) {
             continue;
         }
-        const header = /^\[\s*([^\]]+?)\s*\]$/.exec(line);
-        if (header?.[1] !== undefined) {
-            section = header[1];
+        // [table] or [[array-of-tables]], optionally followed by a comment. An
+        // array table keeps its brackets, so it never matches a section asked for.
+        const header = /^(\[\[?)\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/.exec(line);
+        if (header?.[2] !== undefined) {
+            section = header[1] === '[[' ? `[[${header[2]}]]` : header[2];
             continue;
         }
         if (!sections.includes(section) || found.has(section)) {
@@ -132,6 +135,17 @@ function readDirectoryVersion(dir: string): ManifestVersion | null {
     return null;
 }
 
+// The path with symlinks resolved, so it compares with what git reports as the
+// repository root; the path as given when it can't be resolved
+function realPath(dir: string): string {
+    const resolved = path.resolve(dir);
+    try {
+        return fs.realpathSync(resolved);
+    } catch {
+        return resolved;
+    }
+}
+
 function isWithin(dir: string, root: string): boolean {
     const relative = path.relative(root, dir);
     return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
@@ -144,8 +158,8 @@ function isWithin(dir: string, root: string): boolean {
  * `stopDir` reads only the start directory.
  */
 export function findManifestVersion(startDir: string, stopDir: string): ManifestVersion | null {
-    let dir = path.resolve(startDir);
-    const stop = path.resolve(stopDir);
+    let dir = realPath(startDir);
+    const stop = realPath(stopDir);
     if (!isWithin(dir, stop)) {
         return readDirectoryVersion(dir);
     }

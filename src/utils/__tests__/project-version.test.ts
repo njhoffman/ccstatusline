@@ -23,7 +23,8 @@ import {
 let root: string;
 
 beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'project-version-'));
+    // Real, so the dir each result names matches where tmpdir is a link (macOS)
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'project-version-')));
 });
 
 afterEach(() => {
@@ -78,6 +79,21 @@ describe('readTomlVersion', () => {
 
     it('reads poetry projects and single quotes', () => {
         expect(readTomlVersion('[tool.poetry]\nversion = \'0.5.0\'\n', ['project', 'tool.poetry'])).toBe('0.5.0');
+    });
+
+    it('reads a header followed by a comment', () => {
+        expect(readTomlVersion('[package] # main crate\nversion = "1.0.0"\n', ['package'])).toBe('1.0.0');
+    });
+
+    it('does not take an array table for the section of the same name', () => {
+        const toml = [
+            '[package]',
+            'name = "x"',
+            '[[package]]',
+            'version = "9.0.0"'
+        ].join('\n');
+        expect(readTomlVersion(toml, ['package'])).toBeNull();
+        expect(readTomlVersion('[[bin]]\nname = "a"\n[package]\nversion = "2.0.0"\n', ['package'])).toBe('2.0.0');
     });
 
     it('is null without a version', () => {
@@ -135,6 +151,20 @@ describe('findManifestVersion', () => {
     ])('reads %s', (file, content) => {
         write(file, content);
         expect(findManifestVersion(root, root)).toEqual({ version: '3.1.0', source: file, dir: root });
+    });
+
+    it('reads a JSON manifest saved with a byte-order mark', () => {
+        write('package.json', JSON.stringify({ version: '9.9.9' }));
+        write('pkg/package.json', `\uFEFF${JSON.stringify({ version: '2.0.0' })}`);
+        expect(findManifestVersion(path.join(root, 'pkg'), root)?.version).toBe('2.0.0');
+    });
+
+    it('walks up to the stop directory from a cwd reached through a symlink', () => {
+        write('real/package.json', JSON.stringify({ version: '1.2.3' }));
+        fs.mkdirSync(path.join(root, 'real/sub'), { recursive: true });
+        fs.symlinkSync(path.join(root, 'real'), path.join(root, 'link'));
+        // git reports the real path for the repository root
+        expect(findManifestVersion(path.join(root, 'link/sub'), fs.realpathSync(path.join(root, 'real')))?.version).toBe('1.2.3');
     });
 
     it('ignores malformed JSON and non-string versions', () => {

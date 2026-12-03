@@ -59,14 +59,14 @@ Reviewed: 2026-12-02
 - [x] **Test Progress colors, time, bar and layout options.** (p2) [feature] Part colors for ✓, ✗,
   numbers, time and layout (src/widgets/shared/part-colors.ts); time since ago/short/off; bar while
   running or always, width, bar-only, brackets; a layout part replacing the automatic mode text.
-- [ ] **Project Version: a symlinked cwd skips the walk to the repo root.** (p2) [bug] `git rev-parse
+- [x] **Project Version: a symlinked cwd skips the walk to the repo root.** (p2) [bug] `git rev-parse
   --show-toplevel` gives the real path while the cwd keeps the link, so isWithin fails and
   findManifestVersion (src/utils/project-version.ts) reads only the start directory: cwd link/sub with
   real/package.json shows no version (or the tag). Resolve both with fs.realpathSync before comparing.
-- [ ] **Project Version: a BOM in a JSON manifest falls through to the parent's version.** (p2) [bug]
+- [x] **Project Version: a BOM in a JSON manifest falls through to the parent's version.** (p2) [bug]
   JSON.parse throws on a leading U+FEFF and readJsonVersion treats it as no version, so a monorepo
   package saved with a BOM shows the root's version. Strip the BOM before parsing.
-- [ ] **Project Version: TOML headers with a trailing comment are missed.** (p2) [bug] readTomlVersion's
+- [x] **Project Version: TOML headers with a trailing comment are missed.** (p2) [bug] readTomlVersion's
   header regex needs `]$`, so `[package] # main crate` never switches section and the version under it
   is skipped (a workspace member shows the workspace version). Allow `\s*(#.*)?$`; match `[[...]]`
   array headers explicitly too.
@@ -79,7 +79,7 @@ Reviewed: 2026-12-02
 - [ ] **Number editor appends to the current value.** (p3) [feature] src/widgets/shared/number-editor.tsx
   starts with the value filled in, so typing 5 over 10 gives 105 (clamped to 40). Replace the value on
   the first digit, as a selected field would.
-- [ ] **Project Version: reuse shared format-options.** (p3) [refactor] ProjectVersion.ts cycles its
+- [x] **Project Version: reuse shared format-options.** (p3) [refactor] ProjectVersion.ts cycles its
   format with its own cycleValue; SshStatus and RemoteControlStatus use shared/format-options.
 - [ ] **Version bump touches four files by hand.** (p2) [chore] package.json, plugin.json and
   marketplace.json (twice) are bumped manually; 2.21.0 shipped with the plugin manifests behind. A
