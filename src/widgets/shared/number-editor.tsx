@@ -25,6 +25,9 @@ export interface NumberEditorOptions {
 
 const NumberEditor: React.FC<WidgetEditorProps & { options: NumberEditorOptions }> = ({ widget, onComplete, onCancel, options }) => {
     const [text, setText] = useState(options.get(widget).toString());
+    // The value shown at first is replaced by the first digit typed, as a
+    // selected field would be; Backspace edits it instead
+    const [fresh, setFresh] = useState(true);
 
     useInput((input, key) => {
         if (key.return) {
@@ -37,8 +40,10 @@ const NumberEditor: React.FC<WidgetEditorProps & { options: NumberEditorOptions 
             onCancel();
         } else if (key.backspace || key.delete) {
             setText(text.slice(0, -1));
+            setFresh(false);
         } else if (shouldInsertInput(input, key) && /^\d+$/.test(input)) {
-            setText(text + input);
+            setText(fresh ? input : text + input);
+            setFresh(false);
         }
     });
 
@@ -46,7 +51,7 @@ const NumberEditor: React.FC<WidgetEditorProps & { options: NumberEditorOptions 
         <Box flexDirection='column'>
             <Box>
                 <Text>{`${options.prompt} (${options.min}-${options.max}): `}</Text>
-                <Text>{text}</Text>
+                <Text inverse={fresh && text.length > 0}>{text}</Text>
                 <BlinkingCursor>{' '}</BlinkingCursor>
             </Box>
             <Text dimColor>{options.hint ?? 'Press Enter to save, ESC to cancel.'}</Text>

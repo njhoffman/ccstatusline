@@ -244,7 +244,8 @@ describe('Test Progress bar width editor', () => {
         const wide = renderEditor({ ...ITEM, metadata: { barWidth: '12' } }, 'edit-bar-width');
         try {
             await wide.ready();
-            await wide.press('9', ENTER);
+            // The first digit replaces the value shown; later ones append
+            await wide.press('9', '9', ENTER);
             expect(wide.savedMetadata()).toEqual({ barWidth: '40' });
         } finally {
             wide.cleanup();
@@ -257,6 +258,17 @@ describe('Test Progress bar width editor', () => {
             expect(empty.savedMetadata()).toBeUndefined();
         } finally {
             empty.cleanup();
+        }
+    });
+
+    it('replaces the value shown with the first digit typed', async () => {
+        const editor = renderEditor({ ...ITEM, metadata: { barWidth: '12' } }, 'edit-bar-width');
+        try {
+            await editor.ready();
+            await editor.press('5', ENTER);
+            expect(editor.savedMetadata()).toEqual({ barWidth: '5' });
+        } finally {
+            editor.cleanup();
         }
     });
 
