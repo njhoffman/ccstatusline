@@ -22,6 +22,10 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 - SSH Connection and Test Progress's layout part keep what they ask tmux for 5 seconds, shared by
   the status line refreshes in between, instead of starting a tmux client on every render.
+- In the Test Progress bar width editor the first digit typed replaces the value shown, instead of
+  being appended to it.
+- `just bump patch|minor|major|X.Y.Z` (scripts/bump-version.ts) sets the version in package.json
+  and both plugin manifests and moves the [Unreleased] changelog entries into the new version.
 
 ## [2.24.0] - 2026-12-02
 

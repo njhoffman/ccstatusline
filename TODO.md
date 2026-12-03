@@ -76,15 +76,15 @@ Reviewed: 2026-12-02
   both values with one display-message.
 - [x] **SSH: an empty SSH_CONNECTION hides SSH_CLIENT.** (p3) [bug] `env.SSH_CONNECTION ?? env.SSH_CLIENT`
   in src/utils/ssh.ts: an exported but empty SSH_CONNECTION does not fall through. Use `||`; add a test.
-- [ ] **Number editor appends to the current value.** (p3) [feature] src/widgets/shared/number-editor.tsx
+- [x] **Number editor appends to the current value.** (p3) [feature] src/widgets/shared/number-editor.tsx
   starts with the value filled in, so typing 5 over 10 gives 105 (clamped to 40). Replace the value on
   the first digit, as a selected field would.
 - [x] **Project Version: reuse shared format-options.** (p3) [refactor] ProjectVersion.ts cycles its
   format with its own cycleValue; SshStatus and RemoteControlStatus use shared/format-options.
-- [ ] **Version bump touches four files by hand.** (p2) [chore] package.json, plugin.json and
+- [x] **Version bump touches four files by hand.** (p2) [chore] package.json, plugin.json and
   marketplace.json (twice) are bumped manually; 2.21.0 shipped with the plugin manifests behind. A
   scripts/bump-version.ts (or a Justfile recipe) writing all four, run in the release step.
-- [ ] **USAGE: Progress Bars still says `p` picks the bar.** (p3) [docs] docs/USAGE.md Progress Bars:
+- [x] **USAGE: Progress Bars still says `p` picks the bar.** (p3) [docs] docs/USAGE.md Progress Bars:
   Test Progress sets its bar with b, w and s, and p is its part colors. Name the exception.
 - [ ] **Refactor Thinking Effort's level colors onto the shared part-colors editor.** (p3) [refactor]
   effort-colors-editor.tsx duplicates most of part-colors-editor.tsx (cycle, custom color, defaults);

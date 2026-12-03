@@ -34,6 +34,11 @@ test *args:
     fi
     exec bun test "$@"
 
+# set the release version in package.json and the plugin manifests and roll CHANGELOG.md's [Unreleased] into it (LEVEL: patch, minor, major or X.Y.Z), then check the sites agree
+bump level:
+    bun run scripts/bump-version.ts {{ level }}
+    bun test src/__tests__/version-sites.test.ts
+
 # exit 1 when the link or the build is missing, or the build is stale: its version differs from package.json, or a source file is newer (deploy reinstalls then)
 install-check:
     #!/usr/bin/env bash
