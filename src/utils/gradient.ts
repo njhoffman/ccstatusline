@@ -45,7 +45,22 @@ export const GRADIENT_PRESETS: Record<string, string[]> = {
     retro: ['#3f51b1', '#5a55ae', '#7b5fac', '#8f6aae', '#a86aa4', '#cc6b8e', '#f18271', '#f3a469', '#f7c978'],
     summer: ['#fdbb2d', '#22c1c3'],
     rainbow: ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000'],
-    pastel: ['#aee9d8', '#cdeeb0', '#f6f0a8', '#f7c8a8', '#f3aecb', '#c3b6f0', '#aee9d8']
+    pastel: ['#aee9d8', '#cdeeb0', '#f6f0a8', '#f7c8a8', '#f3aecb', '#c3b6f0', '#aee9d8'],
+    // Added for progress bars: bright enough on dark backgrounds at both ends.
+    // viridis, magma and heat follow matplotlib's and ColorBrewer's scales,
+    // which stay readable with the common forms of color blindness
+    ocean: ['#00c6ff', '#0072ff'],
+    sunset: ['#f9d423', '#ff4e50', '#c2185b'],
+    fire: ['#ffe259', '#ff7e00', '#e52d27'],
+    ice: ['#e0f7ff', '#7ad7f0', '#2b8fd6'],
+    forest: ['#a8e063', '#56ab2f', '#1e6b30'],
+    aurora: ['#00f5a0', '#00d9f5', '#7b61ff'],
+    candy: ['#ff9a9e', '#fad0c4', '#a18cd1'],
+    neon: ['#39ff14', '#00ffff', '#ff00ff'],
+    viridis: ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'],
+    magma: ['#3b0f70', '#8c2981', '#de4968', '#fe9f6d', '#fcfdbf'],
+    heat: ['#2b83ba', '#abdda4', '#ffffbf', '#fdae61', '#d7191c'],
+    mono: ['#4a4a4a', '#e0e0e0']
 };
 
 export const GRADIENT_PRESET_NAMES: string[] = Object.keys(GRADIENT_PRESETS);
