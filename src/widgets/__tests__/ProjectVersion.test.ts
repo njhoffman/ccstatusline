@@ -14,7 +14,10 @@ import type {
 } from '../../types';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import * as projectVersion from '../../utils/project-version';
-import { ProjectVersionWidget } from '../ProjectVersion';
+import {
+    ProjectVersionWidget,
+    VERSION_PARTS
+} from '../ProjectVersion';
 
 const ITEM: WidgetItem = { id: 'project-version', type: 'project-version' };
 const CONTEXT: RenderContext = { data: { cwd: '/repo' } };
@@ -113,7 +116,29 @@ describe('ProjectVersionWidget', () => {
         expect(widget.handleEditorAction('unknown', ITEM)).toBeNull();
     });
 
-    it('offers f, s, t and u', () => {
-        expect(new ProjectVersionWidget().getCustomKeybinds().map(keybind => keybind.key)).toEqual(['f', 's', 't', 'u']);
+    it('offers f, s, t, u and p', () => {
+        expect(new ProjectVersionWidget().getCustomKeybinds().map(keybind => keybind.key)).toEqual(['f', 's', 't', 'u', 'p']);
+    });
+
+    it('colors the tag distance and the unreleased mark as parts, back to the widget color after each', () => {
+        const settings = { ...DEFAULT_SETTINGS, colorLevel: 3 as const };
+        const item = withMetadata({ 'distance': 'true', 'unreleased': 'true', 'color.distance': 'hex:112233', 'color.unreleased': 'hex:445566' });
+        expect(new ProjectVersionWidget().render(item, CONTEXT, settings))
+            .toBe('v2.22.0\x1b[38;2;17;34;51m+3\x1b[39m\x1b[38;2;68;85;102m*\x1b[39m');
+        expect(new ProjectVersionWidget().colorsOnlyItsRuns(item)).toBe(true);
+    });
+
+    it('leaves the markers plain with part colors off or at No Color', () => {
+        const item = withMetadata({ 'distance': 'true', 'unreleased': 'true', 'color.distance': 'hex:112233', 'partColors': 'off' });
+        expect(new ProjectVersionWidget().render(item, CONTEXT, { ...DEFAULT_SETTINGS, colorLevel: 3 })).toBe('v2.22.0+3*');
+        expect(new ProjectVersionWidget().colorsOnlyItsRuns(item)).toBe(false);
+        expect(new ProjectVersionWidget().getEditorDisplay(item).modifierText).toBe('(version, auto, +commits, unreleased*, no part colors)');
+        const colored = withMetadata({ 'distance': 'true', 'color.distance': 'hex:112233' });
+        expect(new ProjectVersionWidget().render(colored, CONTEXT, { ...DEFAULT_SETTINGS, colorLevel: 0 })).toBe('v2.22.0+3');
+    });
+
+    it('defaults the tag distance to yellow and the unreleased mark to bright red', () => {
+        expect(VERSION_PARTS.distance.defaultColor).toBe('yellow');
+        expect(VERSION_PARTS.unreleased.defaultColor).toBe('brightRed');
     });
 });

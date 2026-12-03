@@ -1,5 +1,6 @@
 import * as os from 'node:os';
 
+import { getColorLevelString } from '../types/ColorLevel';
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
@@ -7,8 +8,10 @@ import type {
     HideableState,
     Widget,
     WidgetEditorDisplay,
+    WidgetEditorProps,
     WidgetItem
 } from '../types/Widget';
+import { applyColors } from '../utils/colors';
 import {
     resolveGitCwd,
     runGitArgs
@@ -32,6 +35,13 @@ import {
     isMetadataFlagEnabled,
     toggleMetadataFlag
 } from './shared/metadata';
+import {
+    isPartColorsEnabled,
+    makePartPainter,
+    type ColorPart,
+    type PartPainter
+} from './shared/part-colors';
+import { renderPartColorsEditor } from './shared/part-colors-editor';
 
 const FORMATS = ['version', 'version-source'] as const;
 type VersionFormat = typeof FORMATS[number];
@@ -44,6 +54,15 @@ const UNRELEASED_KEY = 'unreleased';
 const CYCLE_SOURCE_ACTION = 'cycle-source';
 const TOGGLE_DISTANCE_ACTION = 'toggle-distance';
 const TOGGLE_UNRELEASED_ACTION = 'toggle-unreleased';
+const EDIT_PART_COLORS_ACTION = 'edit-part-colors';
+
+const DEFAULT_COLOR = 'cyan';
+
+export const VERSION_PARTS = {
+    distance: { key: 'distance', label: 'tag distance +N', defaultColor: 'yellow' },
+    unreleased: { key: 'unreleased', label: 'unreleased *', defaultColor: 'brightRed' }
+} satisfies Record<string, ColorPart>;
+const PART_LIST: ColorPart[] = Object.values(VERSION_PARTS);
 
 const UNRELEASED_MARK = '*';
 const NO_VERSION_TEXT = 'no version';
@@ -87,13 +106,15 @@ function getPreviewVersion(request: ProjectVersionRequest): ProjectVersion {
     return { version: '2.22.0', source: request.mode === 'tag' ? 'tag' : 'package.json', distance: 3, unreleased: false };
 }
 
-function formatVersion(item: WidgetItem, info: ProjectVersion, request: ProjectVersionRequest): string {
+const plain: PartPainter = text => text;
+
+export function formatVersion(item: WidgetItem, info: ProjectVersion, request: ProjectVersionRequest, paint: PartPainter = plain): string {
     let text = item.rawValue ? info.version : `v${info.version}`;
     if (request.wantDistance && info.distance !== null && info.distance > 0) {
-        text += `+${info.distance}`;
+        text += paint(`+${info.distance}`, VERSION_PARTS.distance);
     }
     if (request.wantUnreleased && info.unreleased) {
-        text += UNRELEASED_MARK;
+        text += paint(UNRELEASED_MARK, VERSION_PARTS.unreleased);
     }
     if (getFormat(item, FORMAT_OPTIONS) === 'version-source') {
         text += ` (${info.source})`;
@@ -102,7 +123,7 @@ function formatVersion(item: WidgetItem, info: ProjectVersion, request: ProjectV
 }
 
 export class ProjectVersionWidget implements Widget {
-    getDefaultColor(): string { return 'cyan'; }
+    getDefaultColor(): string { return DEFAULT_COLOR; }
     getDescription(): string { return 'Shows the project\'s version from package.json, Cargo.toml, pyproject.toml, composer.json, deno.json, VERSION or version.txt, or its latest git tag'; }
     getDisplayName(): string { return 'Project Version'; }
     getCategory(): string { return 'Environment'; }
@@ -114,6 +135,9 @@ export class ProjectVersionWidget implements Widget {
         }
         if (isMetadataFlagEnabled(item, UNRELEASED_KEY)) {
             modifiers.push('unreleased*');
+        }
+        if (!isPartColorsEnabled(item)) {
+            modifiers.push('no part colors');
         }
         return {
             displayText: this.getDisplayName(),
@@ -140,7 +164,7 @@ export class ProjectVersionWidget implements Widget {
         }
     }
 
-    render(item: WidgetItem, context: RenderContext, _settings: Settings): string | null {
+    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const request = getRequest(item);
         const info = context.isPreview
             ? getPreviewVersion(request)
@@ -154,7 +178,10 @@ export class ProjectVersionWidget implements Widget {
         if (info === null) {
             return isHidden(item, NONE_HIDEABLE_STATE.key, true) ? null : NO_VERSION_TEXT;
         }
-        return formatVersion(item, info, request);
+        return formatVersion(item, info, request, makePartPainter(item, {
+            colorLevel: getColorLevelString(settings.colorLevel),
+            colorsDisabled: settings.colorLevel === 0
+        }));
     }
 
     getCustomKeybinds(): CustomKeybind[] {
@@ -162,8 +189,35 @@ export class ProjectVersionWidget implements Widget {
             { key: 'f', label: '(f)ormat', action: CYCLE_FORMAT_ACTION },
             { key: 's', label: '(s)ource', action: CYCLE_SOURCE_ACTION },
             { key: 't', label: '(t)ag distance', action: TOGGLE_DISTANCE_ACTION },
-            { key: 'u', label: '(u)nreleased mark', action: TOGGLE_UNRELEASED_ACTION }
+            { key: 'u', label: '(u)nreleased mark', action: TOGGLE_UNRELEASED_ACTION },
+            { key: 'p', label: '(p)art colors', action: EDIT_PART_COLORS_ACTION }
         ];
+    }
+
+    renderEditor(props: WidgetEditorProps) {
+        return renderPartColorsEditor(props, {
+            title: 'Project Version',
+            parts: PART_LIST,
+            // Both markers, whatever the toggles: a tag with commits on top and
+            // a bump not yet tagged
+            sample: (draft) => {
+                const settings = props.settings;
+                if (!settings) {
+                    return '';
+                }
+                const colorLevel = getColorLevelString(settings.colorLevel);
+                const paint = makePartPainter(draft, { colorLevel, colorsDisabled: settings.colorLevel === 0 });
+                const request: ProjectVersionRequest = { mode: 'auto', wantDistance: true, wantUnreleased: true };
+                const text = formatVersion(draft, { version: '2.22.0', source: 'package.json', distance: 3, unreleased: true }, request, paint);
+                return applyColors(text, draft.color ?? DEFAULT_COLOR, undefined, false, colorLevel, undefined, true);
+            }
+        });
+    }
+
+    // The tag distance and the unreleased mark color themselves; the rest
+    // takes the widget's color
+    colorsOnlyItsRuns(item: WidgetItem): boolean {
+        return isPartColorsEnabled(item);
     }
 
     supportsRawValue(): boolean { return true; }
