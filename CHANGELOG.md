@@ -6,6 +6,25 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- Bar animation speed: `slow`, `normal` or `fast` (a step every other draw, one, or two), per
+  widget or for every bar, in the bar style editor and Global Overrides (`barSpeed`).
+- The bar style editor's sample is the widget itself, with its bar at the widget's own width; a
+  Sample width row tries other widths without saving them. A widget whose mode draws no bar gets a
+  plain sample bar.
+
+### Fixed
+
+- Animated bars move one step each time the status line is drawn. They took their step from the
+  clock in half seconds, so at a refresh interval of several seconds they jumped by a varying
+  number of steps, and `edge` could miss its flash every time.
+
+### Changed
+
+- The line editor's preview and the bar style editor's sample move a step every refresh interval
+  Claude Code is set to (10 seconds when none is set), as the status line does.
+
 ## [2.26.0] - 2026-12-03
 
 ### Added

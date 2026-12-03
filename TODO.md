@@ -114,7 +114,17 @@ Reviewed: 2026-12-02
 - [x] **Restore passing lint and tests after 78c41dd.**
 - [x] **Bump to 2.4.0 and push.**
 
-## 2. Widget and editor batch (2026-12-03)
+## 3. Bar animation timing (2026-12-03)
+
+- [x] **Bars move one step per status line draw.** (p1) [bug] The step came from the clock in half seconds, so at a multi-second refresh interval bars jumped by varying steps and `edge` could never flash.
+- [x] **Bar animation speed.** (p2) [feature] slow, normal or fast steps per draw, per widget and global.
+- [x] **Previews move at the refresh interval and speed.** (p2) [feature] The line editor's preview and the bar style editor's sample step once per Claude Code refresh interval.
+- [x] **Bar style sample at the widget's own width.** (p2) [feature] The sample renders the widget itself; a sample width row tries others without saving.
+- [ ] **Faster startup for piped renders.** (p2) [perf] A render costs ~0.3 s CPU, 0.2 s of it Node loading 1.6 MB of chunks even for `--version`; lazy-load what piped mode doesn't use so a 1-2 s refresh interval is affordable.
+
+## Completed
+
+### 2. Widget and editor batch (2026-12-03) (completed 2026-12-03)
 
 - [x] **Dotbare in Git Branch and Git Ahead/Behind.** (p2) [feature] In a directory dotbare tracks (no git repo of its own), read the dotbare repository, with its own color (brightYellow by default).
 - [x] **Git Root Dir: subfolder formats and part colors.** (p2) [feature] `s` cycles `root (sub)`, `sub` alone and off; the root, dotbare and subfolder names each take a color in a `p` editor (root: widget color, dotbare: brightYellow, subfolder: brightCyan).
