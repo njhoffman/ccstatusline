@@ -6,6 +6,22 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- Test Progress part colors (`p`): ✓ green and ✗ red by default, and a color of its own for the
+  test numbers, the time since and the layout; Space in the editor turns them all off.
+- Test Progress time since (`t`): `12m ago`, `12m`, or left out.
+- Test Progress bar options: `b` now cycles off, while running, and always, which keeps the bar
+  after the run as the passed/failed share in the ✓ and ✗ colors; `w` sets its width (1-40),
+  `n` shows the bar without the counts it stands for, and `s` drops its brackets.
+- Test Progress layout part (`l`, off by default): the test-progress layout a run started here
+  would open, short (`side`) or long (`pane side`), the default side pane included.
+
+### Changed
+
+- Test Progress no longer names the pane mode on its own: turn on the layout part (`l`) to show it.
+- A bar's color codes are written once per run of cells in one color, not once per cell.
+
 ## [2.23.0] - 2026-12-02
 
 ### Added

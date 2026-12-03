@@ -25,6 +25,9 @@ export interface StyledBarOptions {
     // Set when the widget knows whether its bar is moving (a test run going);
     // otherwise a change of value in the last 30 seconds counts
     active?: boolean;
+    // Colors for the filled and empty cells where no gradient is set
+    filledCode?: string;
+    emptyCode?: string;
 }
 
 function isActive(percent: number, env: BarEnvironment, explicit: boolean | undefined, now: number): boolean {
@@ -51,6 +54,8 @@ export function renderStyledBar(percent: number, env: BarEnvironment, options: S
         cursorPercent: options.cursorPercent,
         gradient: config.gradient,
         colorLevel: getColorLevelString(env.settings.colorLevel),
-        shimmerStep: animate ? getShimmerStep(now) : null
+        shimmerStep: animate ? getShimmerStep(now) : null,
+        filledCode: options.filledCode,
+        emptyCode: options.emptyCode
     });
 }

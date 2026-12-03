@@ -33,6 +33,16 @@ describe('drawBar', () => {
         }
     });
 
+    it('colors the filled and empty cells with the given codes, unless a gradient colors them', () => {
+        const options = { width: 4, style: 'ascii' as const, filledCode: '<g>', emptyCode: '<r>' };
+        expect(drawBar(50, options)).toBe('<g>##<r>--\x1b[39m');
+        expect(drawBar(100, options)).toBe('<g>####\x1b[39m');
+        expect(drawBar(50, { width: 4, style: 'ascii' })).toBe('##--');
+        const gradient = drawBar(50, { ...options, gradient: [{ r: 0, g: 0, b: 255 }, { r: 255, g: 0, b: 0 }], colorLevel: 'truecolor' });
+        expect(gradient).not.toContain('<g>');
+        expect(gradient).not.toContain('<r>');
+    });
+
     it('shows eighths of a cell in the smooth style', () => {
         expect(drawBar(55, { width: 10, style: 'smooth' })).toBe('█████▌░░░░');
         expect(drawBar(12.5, { width: 4, style: 'smooth' })).toBe('▌░░░');

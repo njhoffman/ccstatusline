@@ -100,6 +100,10 @@ export interface BarDrawOptions {
     colorLevel?: ColorLevelName;
     // The shimmer's step, or null for a still bar
     shimmerStep?: number | null;
+    // Foreground codes for the filled and the empty cells, used where no
+    // gradient colors them: a finished test run's passed and failed share
+    filledCode?: string;
+    emptyCode?: string;
 }
 
 export function getShimmerStep(now: number): number {
@@ -179,6 +183,8 @@ export function drawBar(percent: number, options: BarDrawOptions): string {
 
     let output = '';
     let inRun = false;
+    // The code in force, so a run of cells in one color carries it once
+    let lastCode = '';
     let filledIndex = 0;
     for (const [index, cell] of cells.entries()) {
         let code = '';
@@ -190,16 +196,23 @@ export function drawBar(percent: number, options: BarDrawOptions): string {
                 code = rgbCode(shimmering ? towardWhite(color, 0.6) : color, colorLevel);
             } else if (shimmering) {
                 code = '\x1b[97m';
+            } else {
+                code = options.filledCode ?? '';
             }
+        } else if (!gradient) {
+            code = options.emptyCode ?? '';
         }
 
         if (code) {
-            output += code;
+            if (code !== lastCode) {
+                output += code;
+            }
             inRun = true;
         } else if (inRun) {
             output += '\x1b[39m';
             inRun = false;
         }
+        lastCode = code;
         output += cell.glyph;
     }
 

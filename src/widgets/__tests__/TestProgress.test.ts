@@ -1,5 +1,8 @@
+import chalk from 'chalk';
 import {
+    afterAll,
     afterEach,
+    beforeAll,
     describe,
     expect,
     it,
@@ -9,6 +12,8 @@ import {
 import type { RenderContext } from '../../types/RenderContext';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
+import { stripSgrCodes } from '../../utils/ansi';
+import { getColorAnsiCode } from '../../utils/colors';
 import * as git from '../../utils/git';
 import type {
     TestProgressMode,
@@ -18,9 +23,22 @@ import * as testProgress from '../../utils/test-progress';
 import { getWidget } from '../../utils/widgets';
 import {
     TestProgressWidget,
+    formatLayout,
     formatRunAge,
     formatTestRun
 } from '../TestProgress';
+
+// Named colors take their codes from chalk, which tests run at level 0
+const originalChalkLevel = chalk.level;
+beforeAll(() => {
+    chalk.level = 2;
+});
+afterAll(() => {
+    chalk.level = originalChalkLevel;
+});
+
+const code = (color: string) => getColorAnsiCode(color, 'ansi256');
+const END = '\x1b[39m';
 
 const finished = (overrides: Partial<TestRunSummary> = {}): TestRunSummary => ({
     state: 'passed',
@@ -36,13 +54,17 @@ const finished = (overrides: Partial<TestRunSummary> = {}): TestRunSummary => ({
     ...overrides
 });
 
+// The text without colors, unless keepColors is set
 function render(options: {
     mode?: TestProgressMode | null;
     run?: TestRunSummary | null;
     item?: Partial<WidgetItem>;
     isPreview?: boolean;
+    keepColors?: boolean;
 } = {}): string | null {
-    vi.spyOn(testProgress, 'resolveTestProgressMode').mockReturnValue(options.mode ?? null);
+    const resolveMode = vi.spyOn(testProgress, 'resolveTestProgressMode').mockReturnValue(options.mode ?? null);
+    // A spy from an earlier render in the same test keeps its calls
+    resolveMode.mockClear();
     const readRun = vi.spyOn(testProgress, 'readLatestTestRun').mockReturnValue(options.run ?? null);
     vi.spyOn(git, 'runGit').mockReturnValue('/repo');
     const context: RenderContext = { isPreview: options.isPreview, data: { cwd: '/repo/src' } };
@@ -51,8 +73,14 @@ function render(options: {
     if (!options.isPreview) {
         expect(readRun).toHaveBeenCalledWith('/repo');
     }
-    return output;
+    // The layout costs a tmux call, made only while it is shown
+    if (options.item?.metadata?.layout === undefined) {
+        expect(resolveMode).not.toHaveBeenCalled();
+    }
+    return output === null || options.keepColors ? output : stripSgrCodes(output);
 }
+
+const LAYOUT = { metadata: { layout: 'short' } };
 
 describe('formatTestRun', () => {
     it.each<[string, Partial<TestRunSummary>, string]>([
@@ -69,6 +97,53 @@ describe('formatTestRun', () => {
     ])('formats %s', (_label, overrides, expected) => {
         expect(formatTestRun(finished(overrides))).toBe(expected);
     });
+
+    const drawBar = (percent: number, codes?: { filled: string; empty: string }) => `${codes ? 'C' : ''}${Math.round(percent)}%`;
+    const running = finished({ state: 'running', done: 30, failed: 2, total: 40 });
+
+    it('puts the bar before the counts, with or without brackets', () => {
+        expect(formatTestRun(running, { drawBar })).toBe('[75%] 30/40 ✗2');
+        expect(formatTestRun(running, { drawBar, brackets: false })).toBe('75% 30/40 ✗2');
+    });
+
+    it('leaves the done/total out beside the bar in bar-only mode, keeping failures', () => {
+        expect(formatTestRun(running, { drawBar, barOnly: true })).toBe('[75%] ✗2');
+        // Without a total there is no bar, so the count stays
+        expect(formatTestRun({ ...running, total: null }, { drawBar, barOnly: true })).toBe('30 ✗2');
+    });
+
+    it('keeps the bar after the run as the passed share, colored by the finished cells', () => {
+        const codes = { filled: 'g', empty: 'r' };
+        const failed = finished({ state: 'failed', passed: 6, failed: 3, skipped: 1 });
+        expect(formatTestRun(failed, { drawBar, barAfterRun: true, finishedCellCodes: codes })).toBe('[C70%] ✗3');
+        expect(formatTestRun(finished(), { drawBar, barAfterRun: true, barOnly: true })).toBe('[100%] ✓');
+        expect(formatTestRun(finished(), { drawBar, barAfterRun: true })).toBe('[100%] ✓4712');
+        // Not without barAfterRun, nor for uncounted or aborted runs
+        expect(formatTestRun(finished(), { drawBar })).toBe('✓4712');
+        expect(formatTestRun(finished({ counted: false }), { drawBar, barAfterRun: true })).toBe('✓');
+        expect(formatTestRun(finished({ state: 'aborted' }), { drawBar, barAfterRun: true })).toBe('aborted');
+    });
+
+    it('paints the marks and the numbers as separate parts', () => {
+        const paint = (text: string, part: { key: string }) => `<${part.key}:${text}>`;
+        expect(formatTestRun(finished(), { paint })).toBe('<passed:✓><count:4712>');
+        expect(formatTestRun(running, { paint })).toBe('<count:30/40> <failed:✗><count:2>');
+        expect(formatTestRun(finished({ state: 'failed', counted: false, exitStatus: 2 }), { paint })).toBe('<failed:✗> exit 2');
+    });
+});
+
+describe('formatLayout', () => {
+    it.each<[TestProgressMode, string, string]>([
+        ['default', 'side', 'pane side'],
+        ['side', 'side', 'pane side'],
+        ['bottom', 'bottom', 'pane bottom'],
+        ['compact', 'compact', 'pane compact'],
+        ['verbose', 'verbose', 'pane verbose'],
+        ['off', 'off', 'pane off']
+    ])('names %s', (mode, short, long) => {
+        expect(formatLayout(mode, 'short')).toBe(short);
+        expect(formatLayout(mode, 'long')).toBe(long);
+    });
 });
 
 describe('formatRunAge', () => {
@@ -83,6 +158,12 @@ describe('formatRunAge', () => {
     ])('formats %s', (_label, age, expected) => {
         expect(formatRunAge(now - age, now)).toBe(expected);
     });
+
+    it('drops the "ago" in the short style', () => {
+        expect(formatRunAge(now - 3 * 60_000, now, 'short')).toBe('3m');
+        expect(formatRunAge(now - 5 * 3_600_000, now, 'short')).toBe('5h');
+        expect(formatRunAge(now - 1_000, now, 'short')).toBe('now');
+    });
 });
 
 describe('TestProgressWidget', () => {
@@ -90,15 +171,29 @@ describe('TestProgressWidget', () => {
         vi.restoreAllMocks();
     });
 
-    it('shows the mode and the latest run', () => {
-        expect(render({ mode: 'compact', run: finished() })).toBe('Tests: compact · ✓4712');
+    it('shows the latest run, and the layout only when l turns it on', () => {
+        expect(render({ mode: 'compact', run: finished() })).toBe('Tests: ✓4712');
+        expect(render({ mode: 'compact', run: finished(), item: LAYOUT })).toBe('Tests: compact · ✓4712');
+        expect(render({ mode: 'compact', run: finished(), item: { metadata: { layout: 'long' } } })).toBe('Tests: pane compact · ✓4712');
+    });
+
+    it('names the default side pane once the layout is on', () => {
+        expect(render({ mode: 'default', run: finished(), item: LAYOUT })).toBe('Tests: side · ✓4712');
+        expect(render({ mode: 'default', item: { metadata: { layout: 'long' } } })).toBe('Tests: pane side');
     });
 
     it('says how long ago a finished run ended', () => {
         vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
 
-        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 12 * 60_000 }) })).toBe('Tests: compact · ✓4712 · 12m ago');
+        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 12 * 60_000 }), item: LAYOUT })).toBe('Tests: compact · ✓4712 · 12m ago');
         expect(render({ mode: null, run: finished({ state: 'aborted', endedAt: 1_800_000_000_000 - 2 * 3_600_000 }) })).toBe('Tests: aborted · 2h ago');
+    });
+
+    it('shortens or leaves out the time since with t', () => {
+        vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+        const run = finished({ endedAt: 1_800_000_000_000 - 3 * 60_000 });
+        expect(render({ run, item: { metadata: { age: 'short' } } })).toBe('Tests: ✓4712 · 3m');
+        expect(render({ run, item: { metadata: { age: 'off' } } })).toBe('Tests: ✓4712');
     });
 
     it('hides a run that ended over 30 minutes ago when stale-run is hidden', () => {
@@ -106,12 +201,13 @@ describe('TestProgressWidget', () => {
         const item = { metadata: { hide: 'stale-run' } };
 
         expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 31 * 60_000 }), item })).toBeNull();
-        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 29 * 60_000 }), item })).toBe('Tests: compact · ✓4712 · 29m ago');
-        expect(render({ mode: 'compact', run: finished({ state: 'running', endedAt: null }), item })).toBe('Tests: compact · 4716/4716');
+        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 29 * 60_000 }), item })).toBe('Tests: ✓4712 · 29m ago');
+        expect(render({ mode: 'compact', run: finished({ state: 'running', endedAt: null }), item })).toBe('Tests: 4716/4716');
     });
 
-    it('shows the mode alone before any run', () => {
-        expect(render({ mode: 'verbose' })).toBe('Tests: verbose');
+    it('shows the layout alone before any run, when it is on', () => {
+        expect(render({ mode: 'verbose', item: LAYOUT })).toBe('Tests: verbose');
+        expect(render({ mode: 'verbose' })).toBeNull();
     });
 
     it('shows the run alone outside tmux', () => {
@@ -123,13 +219,13 @@ describe('TestProgressWidget', () => {
     });
 
     it('hides without a run when no-run is hidden', () => {
-        expect(render({ mode: 'compact', item: { metadata: { hide: 'no-run' } } })).toBeNull();
-        expect(render({ mode: 'compact', run: finished(), item: { metadata: { hide: 'no-run' } } })).toBe('Tests: compact · ✓4712');
+        expect(render({ mode: 'compact', item: { metadata: { hide: 'no-run', layout: 'short' } } })).toBeNull();
+        expect(render({ mode: 'compact', run: finished(), item: { metadata: { hide: 'no-run', layout: 'short' } } })).toBe('Tests: compact · ✓4712');
     });
 
     it('drops the label in raw value mode and honors an edited one', () => {
-        expect(render({ mode: 'off', run: finished(), item: { rawValue: true } })).toBe('off · ✓4712');
-        expect(render({ mode: 'off', item: { metadata: { label: 'T ' } } })).toBe('T off');
+        expect(render({ mode: 'off', run: finished(), item: { rawValue: true, metadata: { layout: 'short' } } })).toBe('off · ✓4712');
+        expect(render({ mode: 'off', item: { metadata: { label: 'T ', layout: 'short' } } })).toBe('T off');
     });
 
     it('falls back to the session directory outside git', () => {
@@ -141,15 +237,37 @@ describe('TestProgressWidget', () => {
         expect(readRun).toHaveBeenCalledWith('/scratch');
     });
 
-    it('leaves out the default mode, and shows nothing with no run besides', () => {
-        expect(render({ mode: 'default', run: finished() })).toBe('Tests: ✓4712');
+    it('shows nothing with no run and the layout off', () => {
         expect(render({ mode: 'default' })).toBeNull();
-        expect(render({ mode: 'verbose', run: finished() })).toBe('Tests: verbose · ✓4712');
+        expect(render({ mode: 'verbose', run: finished(), item: LAYOUT })).toBe('Tests: verbose · ✓4712');
+    });
+
+    it('colors ✓ green and ✗ red by default, leaving the numbers in the widget color', () => {
+        expect(render({ run: finished(), keepColors: true })).toBe(`Tests: ${code('green')}✓${END}4712`);
+        expect(render({ run: finished({ state: 'failed', failed: 3 }), keepColors: true })).toBe(`Tests: ${code('red')}✗${END}3`);
+    });
+
+    it('colors the numbers, time and layout when given colors, and nothing with part colors off', () => {
+        vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+        const run = finished({ endedAt: 1_800_000_000_000 - 3 * 60_000 });
+        const yellow = code('yellow');
+        const blue = code('blue');
+        const magenta = code('magenta');
+        const metadata = { 'layout': 'short', 'color.count': 'yellow', 'color.age': 'blue', 'color.layout': 'magenta' };
+        expect(render({ mode: 'bottom', run, item: { metadata }, keepColors: true }))
+            .toBe(`Tests: ${magenta}bottom${END} · ${code('green')}✓${END}${yellow}4712${END} · ${blue}3m ago${END}`);
+        expect(render({ run, item: { metadata: { partColors: 'off' } }, keepColors: true })).toBe('Tests: ✓4712 · 3m ago');
+        expect(render({ run, item: { metadata: { 'color.passed': 'widget' } }, keepColors: true })).toBe('Tests: ✓4712 · 3m ago');
+    });
+
+    it('draws nothing in color at No Color', () => {
+        const output = new TestProgressWidget().render({ id: '1', type: 'test-progress' }, { isPreview: true }, { ...DEFAULT_SETTINGS, colorLevel: 0 });
+        expect(output).toBe(stripSgrCodes(output ?? ''));
     });
 
     it('draws a bar for the share done while a run goes, when b turns it on', () => {
         const widget = new TestProgressWidget();
-        const toggled = widget.handleEditorAction('toggle-bar', { id: '1', type: 'test-progress' });
+        const toggled = widget.handleEditorAction('cycle-bar', { id: '1', type: 'test-progress' });
         expect(toggled?.metadata).toEqual({ bar: 'true' });
         expect(widget.getEditorDisplay(toggled ?? { id: '1', type: 'test-progress' }).modifierText).toBe('(bar)');
         expect(widget.hasProgressBar()).toBe(true);
@@ -163,8 +281,56 @@ describe('TestProgressWidget', () => {
         expect(render({ run: running })).toBe('Tests: 2458/4916 ✗2');
     });
 
+    it('sets the bar width, bar-only and brackets', () => {
+        const running = { ...finished(), state: 'running' as const, done: 2458, total: 4916, failed: 2, endedAt: null };
+        expect(render({ run: running, item: { metadata: { bar: 'true', barWidth: '4', barStyle: 'ascii' } } })).toBe('Tests: [##--] 2458/4916 ✗2');
+        expect(render({ run: running, item: { metadata: { bar: 'true', barStyle: 'ascii', barOnly: 'true', brackets: 'off' } } })).toBe('Tests: #####----- ✗2');
+        // Out-of-range widths are held to 1-40
+        expect(render({ run: running, item: { metadata: { bar: 'true', barWidth: '99', barStyle: 'ascii' } } })?.length).toBe('Tests: [] 2458/4916 ✗2'.length + 40);
+    });
+
+    it('keeps the bar after the run with bar always, its passed cells green and failed cells red', () => {
+        const failed = finished({ state: 'failed', passed: 5, failed: 5, skipped: 0 });
+        const item = { metadata: { bar: 'always', barStyle: 'ascii' } };
+        expect(render({ run: failed, item })).toBe('Tests: [#####-----] ✗5');
+        const colored = render({ run: failed, item, keepColors: true }) ?? '';
+        expect(colored).toContain(`${code('green')}#`);
+        expect(colored).toContain(`${code('red')}-`);
+    });
+
+    it('cycles bar, time and layout, and offers the bar keys only while a bar shows', () => {
+        const widget = new TestProgressWidget();
+        const base: WidgetItem = { id: '1', type: 'test-progress' };
+        const cycle = (action: string, steps: number) => {
+            const seen: (Record<string, string> | undefined)[] = [];
+            let item = base;
+            for (let i = 0; i < steps; i++) {
+                item = widget.handleEditorAction(action, item) ?? item;
+                seen.push(item.metadata);
+            }
+            return seen;
+        };
+        expect(cycle('cycle-bar', 3)).toEqual([{ bar: 'true' }, { bar: 'always' }, undefined]);
+        expect(cycle('cycle-age', 3)).toEqual([{ age: 'short' }, { age: 'off' }, undefined]);
+        expect(cycle('cycle-layout', 3)).toEqual([{ layout: 'short' }, { layout: 'long' }, undefined]);
+        expect(widget.handleEditorAction('toggle-brackets', base)?.metadata).toEqual({ brackets: 'off' });
+        expect(widget.handleEditorAction('toggle-bar-only', base)?.metadata).toEqual({ barOnly: 'true' });
+        // The bar width and part colors open editors
+        expect(widget.handleEditorAction('edit-bar-width', base)).toBeNull();
+        expect(widget.handleEditorAction('edit-part-colors', base)).toBeNull();
+
+        const keys = (item: WidgetItem) => widget.getCustomKeybinds(item).map(keybind => keybind.key);
+        expect(keys(base)).toEqual(['b', 't', 'l', 'p']);
+        expect(keys({ ...base, metadata: { bar: 'true' } })).toEqual(['b', 'w', 'n', 's', 't', 'l', 'p']);
+        expect(widget.getEditorDisplay({ ...base, metadata: { bar: 'always', barWidth: '20', barOnly: 'true', brackets: 'off', layout: 'long', age: 'off', partColors: 'off' } }).modifierText)
+            .toBe('(bar always 20 only no [], layout long, no time, no part colors)');
+    });
+
     it('shows a sample in the preview', () => {
-        expect(render({ isPreview: true })).toBe('Tests: compact · 2358/4716 ✗1');
+        expect(render({ isPreview: true })).toBe('Tests: 2358/4716 ✗1');
+        expect(render({ isPreview: true, item: LAYOUT })).toBe('Tests: compact · 2358/4716 ✗1');
+        // With the bar kept after the run, a finished run shows
+        expect(render({ isPreview: true, item: { metadata: { bar: 'always', barStyle: 'ascii' } } })).toBe('Tests: [##########] ✗3 · 12m ago');
     });
 
     it('is registered', () => {

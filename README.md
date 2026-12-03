@@ -151,7 +151,7 @@ This fork adds the following on top of upstream, which is merged through v2.2.34
 - **💬 Longer widget explanations** - The widget list and picker explain what each usage, token, cache and timer widget measures.
 - **⚡ Faster refreshes** - Rendering the status line no longer loads the TUI's ink library.
 - **Session Lines Changed** - The lines Claude added and removed this session, as Claude Code reports them, apart from the working-tree diff Git Changes shows.
-- **Test Progress and `--test-view`** - The project's latest test run (counts, failures, how long ago it finished, an optional bar) and the pane mode a run would use, which `ccstatusline --test-view` sets.
+- **Test Progress and `--test-view`** - The project's latest test run (counts, failures, how long ago it finished, a bar while running or after) with its own colors for ✓, ✗, the numbers, the time and the layout, and optionally the layout a run would open, which `ccstatusline --test-view` sets.
 - **Turns Until Compaction** - The room left under the usable context window divided by the recent growth per turn, `Compact in: ~6 turns`.
 - **Last Turn Cost, Tool Usage Summary, Active Subagents and API Time Share** - What the latest turn cost next to the average per turn, the tools Claude called most, how many subagents are running, and the share of the session's time spent waiting on the model.
 - **Widget widths** - Any widget can be cut to a maximum width, padded to a minimum, or held at the widest it has been lately, so values that change length don't shift the rest of the line.

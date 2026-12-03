@@ -56,6 +56,9 @@ Reviewed: 2026-12-02
 - [x] **Project Version widget.** (p2) [feature] Version from manifests (package.json, Cargo.toml,
   pyproject.toml, composer.json, deno.json, VERSION, version.txt) walking up to the repo root, or the
   nearest version tag; +N commits, unreleased mark, source name (src/utils/project-version.ts).
+- [x] **Test Progress colors, time, bar and layout options.** (p2) [feature] Part colors for ✓, ✗,
+  numbers, time and layout (src/widgets/shared/part-colors.ts); time since ago/short/off; bar while
+  running or always, width, bar-only, brackets; a layout part replacing the automatic mode text.
 - [ ] **Agent Name widget.** (p3) [feature] Show the name other sessions use to message this one, useful with peer sessions. Upstream PR #842 (open): take it at the next merge, or port it if it stalls.
 - [ ] **Hide Block Reset Timer's transcript estimate.** (p3) [feature] Only matters for API-key sessions: the timer counts down a guessed 5-hour window from transcripts. Upstream issue #836 with PR #843 (open, an `estimated` hide state); take it in the next merge.
 - [ ] **Drop the legacy fork version conversion at the next upstream merge.** (p2) [chore] convertLegacyForkVersion (src/utils/fork-migrations.ts) reads a config at version 5 or 6 without forkVersion as the fork's old numbering. Once upstream ships its own version 5, that can't be told apart from an upstream config, so remove the conversion (and its tests) in that merge, after every host has loaded its settings once at 2.12.0 or later.
