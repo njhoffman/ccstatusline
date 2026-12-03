@@ -372,7 +372,7 @@ A widget with a minimum or sticky width keeps its space as blanks while it shows
 
 ## Progress Bars
 
-Every bar (Context Bar, the Context % and usage widgets in their bar modes, the reset timers, Test Progress) is drawn the same way. A widget's `p` mode still picks the bar's length, brackets and the text beside it; the style picks the glyphs:
+Every bar (Context Bar, the Context % and usage widgets in their bar modes, the reset timers, Test Progress) is drawn the same way. A widget's `p` mode still picks the bar's length, brackets and the text beside it (Test Progress sets these with `b`, `w`, `n` and `s` instead, and its `p` is part colors); the style picks the glyphs:
 
 | Style | Look | Style | Look |
 | --- | --- | --- | --- |
