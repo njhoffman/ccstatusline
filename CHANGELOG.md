@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.24.0] - 2026-12-02
+
 ### Added
 
 - Test Progress part colors (`p`): ✓ green and ✗ red by default, and a color of its own for the
