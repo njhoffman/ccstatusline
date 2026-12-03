@@ -9,6 +9,7 @@ import {
 
 import type { RenderContext } from '../../types';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
+import type { WidgetItem } from '../../types/Widget';
 import * as renderer from '../../utils/renderer';
 
 async function loadWidgets() {
@@ -388,5 +389,42 @@ describe('Token widgets', () => {
         expect(renderer.formatTokens).toHaveBeenNthCalledWith(2, 3400, numberFormat);
         expect(renderer.formatTokens).toHaveBeenNthCalledWith(3, 12000, numberFormat);
         expect(renderer.formatTokens).toHaveBeenNthCalledWith(4, 30600, numberFormat);
+    });
+});
+
+describe('Token widgets threshold colors', () => {
+    const item = (type: string): WidgetItem => ({ id: type, type });
+
+    it('report their token counts, the preview samples in preview', async () => {
+        const { TokensCachedWidget, TokensInputWidget, TokensOutputWidget, TokensTotalWidget } = await loadWidgets();
+        const context: RenderContext = {
+            tokenMetrics: {
+                inputTokens: 1200,
+                outputTokens: 340,
+                cachedTokens: 5600,
+                totalTokens: 7140,
+                contextLength: 0
+            }
+        };
+        const widgets: [{ getNumericValue(context: RenderContext, item: WidgetItem): number | null; getThresholdPreset(item: WidgetItem): unknown }, string, number][] = [
+            [new TokensInputWidget(), 'tokens-input', 1200],
+            [new TokensOutputWidget(), 'tokens-output', 340],
+            [new TokensCachedWidget(), 'tokens-cached', 5600],
+            [new TokensTotalWidget(), 'tokens-total', 7140]
+        ];
+
+        for (const [widget, type, tokens] of widgets) {
+            expect(widget.getNumericValue(context, item(type))).toBe(tokens);
+            expect(widget.getNumericValue({ isPreview: true }, item(type))).toEqual(expect.any(Number));
+            expect(widget.getNumericValue({}, item(type))).toBeNull();
+            expect(widget.getThresholdPreset(item(type))).toEqual([]);
+        }
+    });
+
+    it('report zero even when the zero state hides the widget', async () => {
+        const { TokensInputWidget } = await loadWidgets();
+        const context: RenderContext = { tokenMetrics: { inputTokens: 0, outputTokens: 0, cachedTokens: 0, totalTokens: 0, contextLength: 0 } };
+
+        expect(new TokensInputWidget().getNumericValue(context, { id: 'in', type: 'tokens-input', metadata: { hide: 'zero' } })).toBe(0);
     });
 });

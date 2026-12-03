@@ -10,6 +10,10 @@ import {
 import type { RenderContext } from '../../types/RenderContext';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
+import {
+    REMAINING_PERCENT_PRESET,
+    USED_PERCENT_PRESET
+} from '../../utils/threshold-colors';
 import * as usage from '../../utils/usage';
 import { ExtraUsageUtilizationWidget } from '../ExtraUsageUtilization';
 
@@ -257,5 +261,40 @@ describe('ExtraUsageUtilizationWidget', () => {
             }
         })).toBe('75.0%');
         expect(render(widget, item, { isPreview: true })).toBe('Overage: 97.4%');
+    });
+});
+
+describe('ExtraUsageUtilizationWidget threshold colors', () => {
+    const widget = new ExtraUsageUtilizationWidget();
+    const item: WidgetItem = { id: 'extra', type: 'extra-usage-utilization' };
+    const invertedItem: WidgetItem = { ...item, metadata: { invert: 'true' } };
+
+    it('reports the used percentage, or the remaining one when inverted', () => {
+        const context: RenderContext = { usageData: { extraUsageEnabled: true, extraUsageUtilization: 25 } };
+
+        expect(widget.getNumericValue(context, item)).toBe(25);
+        expect(widget.getNumericValue(context, invertedItem)).toBe(75);
+    });
+
+    it('works the percentage out from the amounts before the first charge', () => {
+        const context: RenderContext = { usageData: { extraUsageEnabled: true, extraUsageUsed: 1000, extraUsageLimit: 4000 } };
+
+        expect(widget.getNumericValue(context, item)).toBe(25);
+    });
+
+    it('reports the preview sample in preview', () => {
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBeCloseTo(2.6);
+        expect(widget.getNumericValue({ isPreview: true }, invertedItem)).toBeCloseTo(97.4);
+    });
+
+    it('reports nothing when extra usage is off or unknown', () => {
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: false, extraUsageUtilization: 25 } }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: true } }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { error: 'api-error' } }, item)).toBeNull();
+    });
+
+    it('starts from the used or remaining percent preset', () => {
+        expect(widget.getThresholdPreset(item)).toEqual(USED_PERCENT_PRESET);
+        expect(widget.getThresholdPreset(invertedItem)).toEqual(REMAINING_PERCENT_PRESET);
     });
 });

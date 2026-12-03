@@ -5,6 +5,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetEditorProps,
@@ -64,6 +65,32 @@ const BAR_LABEL = 'Weekly Reset ';
 const WEEKLY_PREVIEW_DURATION_MS = 36.5 * 60 * 60 * 1000;
 const WEEKLY_RESET_PREVIEW_AT = '2026-03-15T08:30:00.000Z';
 const USAGE_TIMER_LOADING_MESSAGE = '[Loading]';
+const MINUTE_MS = 60 * 1000;
+// The preview's bars: 10% of the week elapsed
+const PREVIEW_ELAPSED_PERCENT = 10;
+
+interface WeeklyReading {
+    // The share the bars fill: elapsed, or remaining when inverted
+    barPercent: number;
+    remainingMs: number;
+}
+
+// The preview's sample in preview, null without weekly usage data
+function readWeeklyWindow(item: WidgetItem, context: RenderContext): WeeklyReading | null {
+    const inverted = isUsageInverted(item);
+    if (context.isPreview) {
+        return {
+            barPercent: inverted ? 100 - PREVIEW_ELAPSED_PERCENT : PREVIEW_ELAPSED_PERCENT,
+            remainingMs: WEEKLY_PREVIEW_DURATION_MS
+        };
+    }
+
+    const window = resolveWeeklyUsageWindow(context.usageData ?? {});
+    if (!window) {
+        return null;
+    }
+    return { barPercent: inverted ? window.remainingPercent : window.elapsedPercent, remainingMs: window.remainingMs };
+}
 
 function isWeeklyResetHoursOnly(item: WidgetItem): boolean {
     return isMetadataFlagEnabled(item, 'hours');
@@ -182,17 +209,30 @@ export class WeeklyResetTimerWidget implements Widget {
         return null;
     }
 
+    // The bar modes' percentage (elapsed, or remaining when inverted), else the
+    // minutes left, which the reset date mode's clock time stands for too;
+    // null without weekly usage data
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        const reading = readWeeklyWindow(item, context);
+        if (!reading) {
+            return null;
+        }
+        return usesUsageBar(item) ? reading.barPercent : Math.floor(reading.remainingMs / MINUTE_MS);
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
-        const inverted = isUsageInverted(item);
         const compact = isUsageCompact(item);
         const dateMode = isUsageDateMode(item);
         const useDays = !isWeeklyResetHoursOnly(item);
         const format = resolveNumberFormat('percent', item, settings);
+        const reading = readWeeklyWindow(item, context);
 
-        if (context.isPreview) {
-            const previewPercent = inverted ? 90.0 : 10.0;
-
-            const bar = formatUsageBar(item, previewPercent, format, { item, settings, context });
+        if (context.isPreview && reading) {
+            const bar = formatUsageBar(item, reading.barPercent, format, { item, settings, context });
             if (bar !== null) {
                 return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
             }
@@ -213,13 +253,11 @@ export class WeeklyResetTimerWidget implements Widget {
                 return formatRawOrLabeledValue(item, this.getLabelPrefix(item), resetAt ?? fallback);
             }
 
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(item), formatUsageDuration(WEEKLY_PREVIEW_DURATION_MS, compact, useDays));
+            return formatRawOrLabeledValue(item, this.getLabelPrefix(item), formatUsageDuration(reading.remainingMs, compact, useDays));
         }
 
         const usageData = context.usageData ?? {};
-        const window = resolveWeeklyUsageWindow(usageData);
-
-        if (!window) {
+        if (!reading) {
             if (isHidden(item, USAGE_NO_DATA_HIDEABLE_STATE.key)) {
                 return null;
             }
@@ -231,7 +269,7 @@ export class WeeklyResetTimerWidget implements Widget {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), USAGE_TIMER_LOADING_MESSAGE);
         }
 
-        const bar = formatUsageBar(item, inverted ? window.remainingPercent : window.elapsedPercent, format, { item, settings, context });
+        const bar = formatUsageBar(item, reading.barPercent, format, { item, settings, context });
         if (bar !== null) {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
         }
@@ -245,7 +283,7 @@ export class WeeklyResetTimerWidget implements Widget {
             }
         }
 
-        const remainingTime = formatUsageDuration(window.remainingMs, compact, useDays);
+        const remainingTime = formatUsageDuration(reading.remainingMs, compact, useDays);
         return formatRawOrLabeledValue(item, this.getLabelPrefix(item), remainingTime);
     }
 

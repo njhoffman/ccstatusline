@@ -371,6 +371,18 @@ A widget whose text changes length between renders (a cost gaining a digit, a wi
 
 A widget with a minimum or sticky width keeps its space as blanks while it shows nothing, separators and background included, so what follows stays put. In `settings.json` the options are `minWidth`, `stickyWidth`, `widthAlign` (`left` or `right`), `maxWidth` and `ellipsis` (`end`, `start` or `none`) on the widget.
 
+## Threshold Colors
+
+A numeric widget can take its color from its own number: Context % green under 50, yellow from 50, red from 80. `T` (Shift+T) in the line editor opens the selected widget's thresholds; it offers them for every widget that shows one number (context and usage percentages, cache hit rate and cache counts, costs, speeds, token counts, timers, compaction count, git counts and others), and an item list entry with them says `(thresholds: 0 50 80)`.
+
+- Each **stop** is a value and a color: from that value up to the next stop, the widget shows that color; below the first stop it shows the first stop's. Values are what the widget shows: a percentage as 0-100 (after any used/left flip), dollars, tokens, tokens per second, minutes for timers (the bar's percentage in their bar modes), a count.
+- **Between stops** is `steps` (hard changes at each stop) or `blend`, which shades smoothly from one stop's color to the next at 256 colors and truecolor; 16 colors keep the steps.
+- Keys: `↑/↓` select a stop, `←/→` cycle its color, digits type its value (the first digit replaces it), `a` add a stop, `d` delete one, `b` steps or blend, `p` load the widget's preset, `x` clear them all, `Enter` save, `Esc` cancel. Saving with no stops turns thresholds off.
+- **Presets**, offered when a widget has no stops yet: used percentages (Context %, Context % usable, Context Bar, Block/Weekly/Spend Limit Usage, Block Forecast, Extra Usage %) start at green 0, yellow 50, red 80, and flip to red 0, yellow 20, green 50 when they count what is left. Cache Hit Rate starts at red 0, yellow 20, green 80. Other widgets start empty: their good and bad values depend on your plan and habits.
+- Thresholds are off until set, so a widget keeps its own color otherwise. A threshold color replaces the widget's color, label included, and stands over a Powerline theme's; the global foreground override still wins. A widget with no number to show (no data yet) keeps its own color.
+
+In `settings.json` they are `metadata.thresholds`, comma-separated `value:color` pairs such as `"0:green,50:yellow,80:red"` (any color name, `hex:RRGGBB` or `ansi256:N`), and `metadata.thresholdBlend: "true"`.
+
 ## Progress Bars
 
 Every bar (Context Bar, the Context % and usage widgets in their bar modes, the reset timers, Test Progress) is drawn the same way. A widget's `p` mode still picks the bar's length, brackets and the text beside it (Test Progress sets these with `b`, `w`, `n` and `s` instead, and its `p` is part colors); the style picks the glyphs:
@@ -408,6 +420,7 @@ Common controls in the line editor:
 - `x` exclude the selected widget and the rest of its line from shared Powerline column widths (shown only when Powerline auto-alignment is enabled)
 - `W` (Shift+W) set the widget's width options; see [Widget Width](#widget-width)
 - `B` (Shift+B) on a widget with a bar, set its bar style, gradient and animation; see [Progress Bars](#progress-bars)
+- `T` (Shift+T) on a numeric widget, set threshold colors that follow its number; see [Threshold Colors](#threshold-colors)
 - `Esc` go back
 
 Widget picker:

@@ -38,6 +38,13 @@ export const WidgetItemSchema = z.object({
 export type WidgetItem = z.infer<typeof WidgetItemSchema>;
 export type WidgetItemType = string; // Allow any string for forward compatibility
 
+// A threshold color stop: from this value up (to the next stop), the item
+// shows this color. See src/utils/threshold-colors.ts
+export interface ThresholdStop {
+    value: number;
+    color: string;
+}
+
 export interface WidgetEditorDisplay {
     displayText: string;
     modifierText?: string;
@@ -80,7 +87,15 @@ export interface Widget {
     // the current mode has no editable label.
     getLabelPrefix?(item: WidgetItem): string | undefined;
     handleEditorAction?(action: string, item: WidgetItem): WidgetItem | null;
+    // The number the widget shows, in the units it shows it (a percentage as
+    // 0-100, dollars, tokens, tokens per second, minutes, a count), after any
+    // used/remaining flip; the preview's sample when context.isPreview.
+    // Threshold colors compare it against their stops.
     getNumericValue?(context: RenderContext, item: WidgetItem): number | null;
+    // Declaring it opts the widget into threshold colors (the items editor's
+    // T key); it needs getNumericValue too. The stops the editor starts from
+    // when the item has none yet: [] for no preset.
+    getThresholdPreset?(item: WidgetItem): ThresholdStop[];
     /**
      * When true for the given item, the widget's rendered output already
      * contains its own ANSI foreground codes and the renderer must not apply

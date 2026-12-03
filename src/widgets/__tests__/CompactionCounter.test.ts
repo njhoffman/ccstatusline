@@ -492,3 +492,31 @@ describe('CompactionCounterWidget', () => {
         });
     });
 });
+
+describe('CompactionCounterWidget threshold colors', () => {
+    const widget = new CompactionCounterWidget();
+    const stats: CompactionData = { count: 3, byTrigger: { auto: 2, manual: 1, unknown: 0 }, tokensReclaimed: 250000 };
+    const withMetric = (metric: string): WidgetItem => ({ ...ITEM, metadata: { metric } });
+
+    it('reports the compaction count for the composite display, whatever follows it', () => {
+        expect(widget.getNumericValue({ compactionData: stats }, ITEM)).toBe(3);
+        expect(widget.getNumericValue({ compactionData: stats }, { ...ITEM, metadata: { showTriggers: 'true', showReclaimed: 'true' } })).toBe(3);
+    });
+
+    it('reports the chosen metric', () => {
+        expect(widget.getNumericValue({ compactionData: stats }, withMetric('auto'))).toBe(2);
+        expect(widget.getNumericValue({ compactionData: stats }, withMetric('manual'))).toBe(1);
+        expect(widget.getNumericValue({ compactionData: stats }, withMetric('unknown'))).toBe(0);
+        expect(widget.getNumericValue({ compactionData: stats }, withMetric('reclaimed'))).toBe(250000);
+    });
+
+    it('reports zero before any compaction, and the sample in preview', () => {
+        expect(widget.getNumericValue({}, ITEM)).toBe(0);
+        expect(widget.getNumericValue({ isPreview: true }, ITEM)).toBe(2);
+        expect(widget.getNumericValue({ isPreview: true }, withMetric('reclaimed'))).toBe(120000);
+    });
+
+    it('has no preset', () => {
+        expect(widget.getThresholdPreset(ITEM)).toEqual([]);
+    });
+});

@@ -6,6 +6,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -14,6 +15,7 @@ import {
     formatPercent,
     resolveNumberFormat
 } from '../utils/number-format';
+import { getPercentPreset } from '../utils/threshold-colors';
 import { getUsageErrorMessage } from '../utils/usage';
 
 import { EXTRA_USAGE_DISABLED_HIDEABLE_STATE } from './shared/extra-usage-disabled';
@@ -42,6 +44,26 @@ function getExtraUsageUtilization(data: RenderUsageData): number | undefined {
     return data.extraUsageUsed / data.extraUsageLimit * 100;
 }
 const LABEL = 'Overage: ';
+const PREVIEW_PERCENT = 2.6;
+
+// The percentage shown: used, or left when inverted; the preview's sample in
+// preview, null when extra usage is off or the data lacks it
+function getShownPercent(item: WidgetItem, context: RenderContext): number | null {
+    const inverted = isUsageInverted(item);
+    if (context.isPreview) {
+        return inverted ? 100 - PREVIEW_PERCENT : PREVIEW_PERCENT;
+    }
+
+    const data = context.usageData ?? {};
+    const utilization = getExtraUsageUtilization(data);
+    if (data.extraUsageEnabled !== true || utilization === undefined) {
+        return null;
+    }
+
+    // utilization is a percentage (0-100), not a fraction
+    const percent = Math.max(0, Math.min(100, utilization));
+    return inverted ? 100 - percent : percent;
+}
 
 export class ExtraUsageUtilizationWidget implements Widget {
     getDefaultColor(): string { return 'green'; }
@@ -74,14 +96,19 @@ export class ExtraUsageUtilizationWidget implements Widget {
         return null;
     }
 
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        return getShownPercent(item, context);
+    }
+
+    getThresholdPreset(item: WidgetItem): ThresholdStop[] {
+        return getPercentPreset(isUsageInverted(item));
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
-        const inverted = isUsageInverted(item);
         const format = resolveNumberFormat('percent', item, settings);
+        const renderedPercent = getShownPercent(item, context);
 
-        if (context.isPreview) {
-            const previewPercent = 2.6;
-            const renderedPercent = inverted ? 100 - previewPercent : previewPercent;
-
+        if (context.isPreview && renderedPercent !== null) {
             const bar = formatUsageBar(item, renderedPercent, format, { item, settings, context });
             if (bar !== null) {
                 return formatRawOrLabeledValue(item, this.getLabelPrefix(), bar);
@@ -96,8 +123,7 @@ export class ExtraUsageUtilizationWidget implements Widget {
                 ? null
                 : formatRawOrLabeledValue(item, this.getLabelPrefix(), 'n/a');
         }
-        const utilization = getExtraUsageUtilization(data);
-        if (data.extraUsageEnabled !== true || utilization === undefined) {
+        if (renderedPercent === null) {
             if (data.error) {
                 return isHidden(item, USAGE_NO_DATA_HIDEABLE_STATE.key)
                     ? null
@@ -105,10 +131,6 @@ export class ExtraUsageUtilizationWidget implements Widget {
             }
             return null;
         }
-
-        // utilization is a percentage (0-100), not a fraction
-        const percent = Math.max(0, Math.min(100, utilization));
-        const renderedPercent = inverted ? 100 - percent : percent;
 
         const bar = formatUsageBar(item, renderedPercent, format, { item, settings, context });
         if (bar !== null) {

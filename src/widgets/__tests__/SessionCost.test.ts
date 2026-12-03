@@ -77,3 +77,15 @@ describe('SessionCostWidget', () => {
         }, { data: { cost: { total_cost_usd: 0 } } })).toBeNull();
     });
 });
+
+describe('SessionCostWidget threshold colors', () => {
+    const widget = new SessionCostWidget();
+    const item: WidgetItem = { id: 'session-cost', type: 'session-cost' };
+
+    it('reports the session cost in dollars, the sample in preview', () => {
+        expect(widget.getNumericValue({ data: { cost: { total_cost_usd: 2.456 } } }, item)).toBe(2.456);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(2.45);
+        expect(widget.getNumericValue({}, item)).toBeNull();
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+});

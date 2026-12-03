@@ -2,6 +2,7 @@ import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -16,6 +17,8 @@ import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 import { USAGE_NO_DATA_HIDEABLE_STATE } from './shared/usage-display';
 
 const LABEL = 'Overage Limit: ';
+// Matches the Extra Usage Used ($106) and Remaining ($3,894) samples
+const PREVIEW_DOLLARS = 4000;
 
 export class ExtraUsageLimitWidget implements Widget {
     getDefaultColor(): string { return 'green'; }
@@ -33,11 +36,28 @@ export class ExtraUsageLimitWidget implements Widget {
         return [EXTRA_USAGE_DISABLED_HIDEABLE_STATE, USAGE_NO_DATA_HIDEABLE_STATE];
     }
 
+    // The monthly limit in dollars; null when extra usage is off or no limit is set
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        if (context.isPreview) {
+            return PREVIEW_DOLLARS;
+        }
+
+        const data = context.usageData ?? {};
+        if (data.extraUsageEnabled !== true || data.extraUsageLimit === undefined) {
+            return null;
+        }
+        // extraUsageLimit is in cents
+        return data.extraUsageLimit / 100;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('cost', item, settings);
         if (context.isPreview) {
-            // Matches the Extra Usage Used ($106) and Remaining ($3,894) samples.
-            return formatRawOrLabeledValue(item, LABEL, formatUsageCurrency(4000, undefined, format));
+            return formatRawOrLabeledValue(item, LABEL, formatUsageCurrency(PREVIEW_DOLLARS, undefined, format));
         }
 
         const data = context.usageData ?? {};
@@ -57,12 +77,11 @@ export class ExtraUsageLimitWidget implements Widget {
 
         // Once extra usage is known to be on, a missing monthly limit means
         // none is set, not that the data is still loading (#413).
-        if (data.extraUsageLimit === undefined) {
+        const limitDollars = this.getNumericValue(context, item);
+        if (limitDollars === null) {
             return formatRawOrLabeledValue(item, LABEL, 'none');
         }
 
-        // extraUsageLimit is in cents
-        const limitDollars = data.extraUsageLimit / 100;
         const formatted = formatUsageCurrency(limitDollars, data.extraUsageCurrency, format);
 
         return formatRawOrLabeledValue(item, LABEL, formatted);

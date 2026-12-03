@@ -7,6 +7,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetEditorProps,
@@ -105,6 +106,10 @@ function getMetricValue(data: CompactionData, metric: CompactionMetric): number 
         case 'unknown': return data.byTrigger.unknown;
         case 'reclaimed': return data.tokensReclaimed;
     }
+}
+
+function getStats(context: RenderContext): CompactionData {
+    return context.isPreview ? SAMPLE_STATS : (context.compactionData ?? ZERO_COMPACTION_STATS);
 }
 
 function formatReclaimedSuffix(tokensReclaimed: number, item: WidgetItem, format: NumberFormat): string {
@@ -219,9 +224,19 @@ export class CompactionCounterWidget implements Widget {
         return null;
     }
 
+    // The chosen metric's value: the compaction count for the composite
+    // display, whatever trigger split or reclaimed tokens follow it
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        return getMetricValue(getStats(context), getMetric(item));
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('token', item, settings);
-        const data = context.isPreview ? SAMPLE_STATS : (context.compactionData ?? ZERO_COMPACTION_STATS);
+        const data = getStats(context);
         const metric = getMetric(item);
 
         if (metric !== DEFAULT_METRIC) {

@@ -126,6 +126,20 @@ export function getSpeedWidgetEditorDisplay(kind: SpeedWidgetKind, item: WidgetI
     };
 }
 
+/**
+ * The tokens per second shown: the preview's sample in preview, null without
+ * speed metrics or while the speed has no data (shown as a dash).
+ */
+export function getSpeedWidgetNumericValue(kind: SpeedWidgetKind, item: WidgetItem, context: RenderContext): number | null {
+    if (context.isPreview) {
+        const config = SPEED_WIDGET_CONFIG[kind];
+        return isWidgetSpeedWindowEnabled(item) ? config.windowedPreview : config.sessionPreview;
+    }
+
+    const metrics = getSpeedMetricsForWidget(item, context);
+    return metrics ? calculateSpeed(kind, metrics) : null;
+}
+
 export function renderSpeedWidgetValue(
     kind: SpeedWidgetKind,
     item: WidgetItem,
@@ -136,16 +150,14 @@ export function renderSpeedWidgetValue(
     const format = resolveNumberFormat('speed', item, settings);
 
     if (context.isPreview) {
-        const previewValue = isWidgetSpeedWindowEnabled(item) ? config.windowedPreview : config.sessionPreview;
-        return formatRawOrLabeledValue(item, config.label, formatSpeed(previewValue, format));
+        return formatRawOrLabeledValue(item, config.label, formatSpeed(getSpeedWidgetNumericValue(kind, item, context), format));
     }
 
-    const metrics = getSpeedMetricsForWidget(item, context);
-    if (!metrics) {
+    if (!getSpeedMetricsForWidget(item, context)) {
         return null;
     }
 
-    const speed = calculateSpeed(kind, metrics);
+    const speed = getSpeedWidgetNumericValue(kind, item, context);
     if (speed === null && isHidden(item, NO_DATA_HIDEABLE_STATE.key)) {
         return null;
     }

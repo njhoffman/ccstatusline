@@ -280,3 +280,48 @@ describe('BlockTimerWidget', () => {
         }
     });
 });
+
+describe('BlockTimerWidget threshold colors', () => {
+    const widget = new BlockTimerWidget();
+    const item: WidgetItem = { id: 'timer', type: 'block-timer' };
+    const barItem: WidgetItem = { ...item, metadata: { display: 'progress-short' } };
+    const invertedBarItem: WidgetItem = { ...item, metadata: { display: 'slider', invert: 'true' } };
+    // 3hr 45m (and 30s) into the 5-hour block
+    const window: UsageWindowMetrics = {
+        sessionDurationMs: 18000000,
+        elapsedMs: 13530000,
+        remainingMs: 4470000,
+        elapsedPercent: 75.2,
+        remainingPercent: 24.8
+    };
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('reports the elapsed minutes in time mode, and the bar percentage in bar modes', () => {
+        vi.spyOn(usage, 'resolveUsageWindowWithFallback').mockReturnValue(window);
+
+        expect(widget.getNumericValue({ usageData: {} }, item)).toBe(225);
+        expect(widget.getNumericValue({ usageData: {} }, { ...item, metadata: { invert: 'true' } })).toBe(225);
+        expect(widget.getNumericValue({ usageData: {} }, barItem)).toBe(75.2);
+        expect(widget.getNumericValue({ usageData: {} }, invertedBarItem)).toBe(24.8);
+    });
+
+    it('reports the preview sample in preview', () => {
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(225);
+        expect(widget.getNumericValue({ isPreview: true }, barItem)).toBe(73.9);
+        expect(widget.getNumericValue({ isPreview: true }, invertedBarItem)).toBe(26.1);
+    });
+
+    it('reports 0 without an active block, as it shows 0hr 0m or an empty bar', () => {
+        vi.spyOn(usage, 'resolveUsageWindowWithFallback').mockReturnValue(null);
+
+        expect(widget.getNumericValue({ usageData: {} }, item)).toBe(0);
+        expect(widget.getNumericValue({ usageData: {} }, barItem)).toBe(0);
+    });
+
+    it('has no preset', () => {
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+});

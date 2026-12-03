@@ -204,3 +204,30 @@ describe('GitConflictsWidget', () => {
         expect(keys).not.toContain('h');
     });
 });
+
+describe('GitConflictsWidget threshold colors', () => {
+    const widget = new GitConflictsWidget();
+    const item: WidgetItem = { id: 'git-conflicts', type: 'git-conflicts' };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        clearGitCache();
+    });
+
+    it('reports the conflict count, the preview sample in preview', () => {
+        mockConflictCount(3);
+
+        expect(widget.getNumericValue({}, item)).toBe(3);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(2);
+    });
+
+    it('reports nothing outside a work tree', () => {
+        mockExecFileSync.mockReturnValue('false\n');
+
+        expect(widget.getNumericValue({}, item)).toBeNull();
+    });
+
+    it('has no preset', () => {
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+});

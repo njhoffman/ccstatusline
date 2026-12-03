@@ -129,3 +129,28 @@ describe('ExtraUsageDailyBudgetWidget', () => {
         expect(widget.getCategory()).toBe('Usage');
     });
 });
+
+describe('ExtraUsageDailyBudgetWidget threshold colors', () => {
+    const widget = new ExtraUsageDailyBudgetWidget();
+
+    beforeEach(() => {
+        // Monday 5 October 2026: 27 days left in the month, 20 of them weekdays.
+        vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-10-05T15:00:00Z').getTime());
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('reports the dollars per day left, counting weekdays only when set', () => {
+        expect(widget.getNumericValue({ usageData }, item)).toBeCloseTo(376.55 / 27);
+        expect(widget.getNumericValue({ usageData }, weekdaysItem)).toBeCloseTo(376.55 / 20);
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+
+    it('reports the sample in preview, and nothing without the amounts', () => {
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBeCloseTo(194.7);
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: true, extraUsageUsed: 12345 } }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { ...usageData, extraUsageEnabled: false } }, item)).toBeNull();
+    });
+});

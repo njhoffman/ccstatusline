@@ -51,3 +51,14 @@ describe('ApiTimeShareWidget', () => {
         expect(render(item, { isPreview: true })).toBe('API: 42%');
     });
 });
+
+describe('ApiTimeShareWidget threshold colors', () => {
+    const widget = new ApiTimeShareWidget();
+
+    it('reports the share as a percentage, the sample in preview', () => {
+        expect(widget.getNumericValue(contextFor(200_000, 50_000), item)).toBe(25);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(42);
+        expect(widget.getNumericValue(contextFor(30_000, 10_000), item)).toBeNull();
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+});

@@ -2,6 +2,7 @@ import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -15,6 +16,7 @@ import { isHidden } from './shared/hideable';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 
 const LABEL = 'Cost: ';
+const PREVIEW_COST = 2.45;
 
 const ZERO_HIDEABLE_STATE: HideableState = { key: 'zero', label: 'when cost is $0.00' };
 
@@ -33,15 +35,27 @@ export class SessionCostWidget implements Widget {
         return [ZERO_HIDEABLE_STATE];
     }
 
+    // The session's cost in dollars
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        if (context.isPreview) {
+            return PREVIEW_COST;
+        }
+        return context.data?.cost?.total_cost_usd ?? null;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('cost', item, settings);
         if (context.isPreview) {
-            const value = formatCost(2.45, format);
+            const value = formatCost(PREVIEW_COST, format);
             return formatRawOrLabeledValue(item, this.getLabelPrefix(), value);
         }
 
-        const totalCost = context.data?.cost?.total_cost_usd;
-        if (totalCost === undefined) {
+        const totalCost = this.getNumericValue(context, item);
+        if (totalCost === null) {
             return null;
         }
 

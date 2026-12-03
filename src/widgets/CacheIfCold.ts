@@ -1,6 +1,7 @@
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -26,9 +27,19 @@ export class CacheIfColdWidget implements Widget {
         return { displayText: this.getDisplayName() };
     }
 
-    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
+    // The tokens shown; the preview's sample comes from getPromptCache
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
         const tokens = getPromptCache(context)?.recache_tokens_if_cold;
-        if (typeof tokens !== 'number') {
+        return typeof tokens === 'number' ? tokens : null;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
+    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
+        const tokens = this.getNumericValue(context, item);
+        if (tokens === null) {
             return null;
         }
 

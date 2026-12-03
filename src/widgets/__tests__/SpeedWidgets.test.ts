@@ -197,3 +197,31 @@ describe('TotalSpeedWidget', () => {
         expect(widget.render(item, context, DEFAULT_SETTINGS)).toBeNull();
     });
 });
+
+describe('Speed widgets threshold colors', () => {
+    const widgets: [InputSpeedWidget | OutputSpeedWidget | TotalSpeedWidget, string, number, number, number][] = [
+        // widget, type, speed over the session metrics, session preview, windowed preview
+        [new InputSpeedWidget(), 'input-speed', 100, 85.2, 31.5],
+        [new OutputSpeedWidget(), 'output-speed', 50, 42.5, 26.8],
+        [new TotalSpeedWidget(), 'total-speed', 150, 127.7, 58.3]
+    ];
+
+    it.each(widgets)('%#: reports tokens per second for the session or its window', (widget, type, speed) => {
+        const item = createItem(type);
+        const windowed = createItem(type, { metadata: { windowSeconds: '60' } });
+
+        expect(widget.getNumericValue({ speedMetrics: createSpeedMetrics() }, item)).toBe(speed);
+        expect(widget.getNumericValue({ windowedSpeedMetrics: { 60: createSpeedMetrics({ totalDurationMs: 5000 }) } }, windowed)).toBe(speed * 2);
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+
+    it.each(widgets)('%#: reports the preview samples in preview', (widget, type, _speed, sessionPreview, windowedPreview) => {
+        expect(widget.getNumericValue({ isPreview: true }, createItem(type))).toBe(sessionPreview);
+        expect(widget.getNumericValue({ isPreview: true }, createItem(type, { metadata: { windowSeconds: '60' } }))).toBe(windowedPreview);
+    });
+
+    it.each(widgets)('%#: reports nothing without speed data', (widget, type) => {
+        expect(widget.getNumericValue({}, createItem(type))).toBeNull();
+        expect(widget.getNumericValue({ speedMetrics: createSpeedMetrics({ totalDurationMs: 0 }) }, createItem(type))).toBeNull();
+    });
+});

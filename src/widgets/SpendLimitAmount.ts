@@ -1,6 +1,7 @@
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -11,6 +12,7 @@ import { formatUsageCurrency } from './shared/currency';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 
 const LABEL = 'Spend: ';
+const PREVIEW_SPEND = { spendLimitUsedUsd: 314.12, spendLimitLimitUsd: 500 };
 
 export class SpendLimitAmountWidget implements Widget {
     getDefaultColor(): string { return 'brightMagenta'; }
@@ -24,11 +26,23 @@ export class SpendLimitAmountWidget implements Widget {
         return { displayText: this.getDisplayName() };
     }
 
+    // The dollars spent, not the limit after them; null unless both are known,
+    // as the widget then shows nothing
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        const data = context.isPreview ? PREVIEW_SPEND : context.usageData;
+        if (data?.spendLimitUsedUsd === undefined || data.spendLimitLimitUsd === undefined) {
+            return null;
+        }
+        return data.spendLimitUsedUsd;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('cost', item, settings);
-        const data = context.isPreview
-            ? { spendLimitUsedUsd: 314.12, spendLimitLimitUsd: 500 }
-            : context.usageData;
+        const data = context.isPreview ? PREVIEW_SPEND : context.usageData;
 
         // Both dollar fields can be absent even when the limit itself is reported
         if (data?.spendLimitUsedUsd === undefined || data.spendLimitLimitUsd === undefined) {

@@ -3,6 +3,7 @@ import type { Settings } from '../../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetEditorProps,
@@ -110,9 +111,15 @@ export abstract class GitFileCountWidget extends GitCountWidgetBase<number> {
     }
 
     getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        if (context.isPreview)
+            return this.previewCounts;
         if (!isInsideGitWorkTree(context))
             return null;
         return this.getCounts(context);
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
     }
 
     supportsRawValue(): boolean { return true; }
@@ -126,6 +133,21 @@ export abstract class GitLineCountWidget extends GitCountWidgetBase<GitChangeCou
 
     protected getCounts(context: RenderContext): GitChangeCounts {
         return getGitChangeCounts(context);
+    }
+
+    // The number thresholds compare: the lines this widget counts
+    protected abstract countLines(changes: GitChangeCounts): number;
+
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        if (context.isPreview)
+            return this.countLines(this.previewCounts);
+        if (!isInsideGitWorkTree(context))
+            return null;
+        return this.countLines(this.getCounts(context));
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
     }
 
     getCustomKeybinds(): CustomKeybind[] {

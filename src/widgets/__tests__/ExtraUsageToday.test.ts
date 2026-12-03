@@ -87,3 +87,18 @@ describe('ExtraUsageTodayWidget', () => {
         expect(widget.getCategory()).toBe('Usage');
     });
 });
+
+describe('ExtraUsageTodayWidget threshold colors', () => {
+    const widget = new ExtraUsageTodayWidget();
+
+    it('reports the dollars spent today, the sample in preview', () => {
+        expect(widget.getNumericValue({ usageData }, item)).toBe(46.1);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(46.1);
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+
+    it('reports nothing before today is known or when extra usage is off', () => {
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: true, extraUsageUsed: 12345 } }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { ...usageData, extraUsageEnabled: false } }, item)).toBeNull();
+    });
+});

@@ -23,6 +23,7 @@ import {
 } from '../../utils/renderer';
 import { advanceGlobalSeparatorIndex } from '../../utils/separator-index';
 import { sanitizeTerminalText } from '../../utils/terminal-sanitize';
+import { applyThresholdColors } from '../../utils/threshold-colors';
 import { applyWidgetWidths } from '../../utils/widget-width';
 
 export interface StatusLinePreviewProps {
@@ -75,14 +76,18 @@ export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, ter
         if (!settings)
             return [];
 
-        // Always pre-render all widgets once (for efficiency)
-        const preRenderedLines = preRenderAllWidgets(lines, settings, {
+        const previewContext = {
             terminalWidth,
             isPreview: true,
             minimalist: settings.minimalistMode,
             gitCacheTtlSeconds: settings.gitCacheTtlSeconds,
             customCommandCacheTtlSeconds: settings.customCommandCacheTtlSeconds
-        });
+        };
+        // Items with threshold colors take the color their preview number calls for
+        const renderLines = applyThresholdColors(lines, settings, previewContext);
+
+        // Always pre-render all widgets once (for efficiency)
+        const preRenderedLines = preRenderAllWidgets(renderLines, settings, previewContext);
         // No session in the editor, so sticky widths stay off here
         applyWidgetWidths(preRenderedLines, { holdMs: 0 });
         const preCalculatedMaxWidths = calculateMaxWidthsFromPreRendered(preRenderedLines, settings);
@@ -92,8 +97,8 @@ export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, ter
         let globalPowerlineStartCapIndex = 0;
         const result: string[] = [];
 
-        for (let i = 0; i < lines.length; i++) {
-            const lineItems = lines[i];
+        for (let i = 0; i < renderLines.length; i++) {
+            const lineItems = renderLines[i];
             if (lineItems && lineItems.length > 0) {
                 const preRenderedWidgets = preRenderedLines[i] ?? [];
                 const renderResult = renderSingleLine(

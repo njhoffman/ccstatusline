@@ -135,3 +135,19 @@ describe('ExtraUsageLimitWidget', () => {
         expect(widget.getCategory()).toBe('Usage');
     });
 });
+
+describe('ExtraUsageLimitWidget threshold colors', () => {
+    const widget = new ExtraUsageLimitWidget();
+    const item: WidgetItem = { id: 'limit', type: 'extra-usage-limit' };
+
+    it('reports the monthly limit in dollars, the sample in preview', () => {
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: true, extraUsageLimit: 50000 } }, item)).toBe(500);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(4000);
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+
+    it('reports nothing when no limit is set or extra usage is off', () => {
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: true } }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: false, extraUsageLimit: 50000 } }, item)).toBeNull();
+    });
+});

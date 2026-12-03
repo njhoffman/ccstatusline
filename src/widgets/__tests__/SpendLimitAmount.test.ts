@@ -56,3 +56,18 @@ describe('SpendLimitAmountWidget', () => {
         expect(render(baseItem, { isPreview: true })).toBe('Spend: $314.12 / $500.00');
     });
 });
+
+describe('SpendLimitAmountWidget threshold colors', () => {
+    const widget = new SpendLimitAmountWidget();
+
+    it('reports the dollars spent, not the limit after them', () => {
+        expect(widget.getNumericValue(amountContext, baseItem)).toBe(314.12);
+        expect(widget.getNumericValue({ isPreview: true }, baseItem)).toBe(314.12);
+        expect(widget.getThresholdPreset(baseItem)).toEqual([]);
+    });
+
+    it('reports nothing unless both amounts are known', () => {
+        expect(widget.getNumericValue({ usageData: { spendLimitUsage: 62.8 } }, baseItem)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { spendLimitUsedUsd: 314.12 } }, baseItem)).toBeNull();
+    });
+});

@@ -226,4 +226,34 @@ Pages wired down:                        100000.
             expect(widget.render(item, context, DEFAULT_SETTINGS)).toBe('1023M/2.0G');
         });
     });
+
+    describe('threshold colors', () => {
+        const item: WidgetItem = { id: 'mem', type: 'free-memory' };
+
+        it('reports the used memory in GiB, the sample in preview', () => {
+            mockPlatform.mockReturnValue('linux');
+            mockFreemem.mockReturnValue(4 * 1024 ** 3);
+            mockTotalmem.mockReturnValue(16 * 1024 ** 3);
+
+            expect(widget.getNumericValue({}, item)).toBe(12);
+            expect(widget.getNumericValue({ isPreview: true }, item)).toBeCloseTo(12.4);
+        });
+
+        it('counts used memory on macOS from vm_stat, as the widget shows it', () => {
+            mockPlatform.mockReturnValue('darwin');
+            mockTotalmem.mockReturnValue(16 * 1024 ** 3);
+            // 2 GiB active and 1 GiB wired in 16 KiB pages
+            mockExecSync.mockReturnValue([
+                'Mach Virtual Memory Statistics: (page size of 16384 bytes)',
+                'Pages active:                          131072.',
+                'Pages wired down:                       65536.'
+            ].join('\n'));
+
+            expect(widget.getNumericValue({}, item)).toBe(3);
+        });
+
+        it('has no preset', () => {
+            expect(widget.getThresholdPreset(item)).toEqual([]);
+        });
+    });
 });

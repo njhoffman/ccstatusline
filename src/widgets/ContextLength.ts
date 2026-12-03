@@ -1,6 +1,7 @@
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -12,6 +13,7 @@ import { formatTokens } from '../utils/renderer';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 
 const LABEL = 'Ctx: ';
+const PREVIEW_TOKENS = 18600;
 
 export class ContextLengthWidget implements Widget {
     getDefaultColor(): string { return 'brightBlack'; }
@@ -24,22 +26,24 @@ export class ContextLengthWidget implements Widget {
         return { displayText: this.getDisplayName() };
     }
 
-    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
-        const format = resolveNumberFormat('token', item, settings);
+    // The context length in tokens: Claude Code's figure, else the transcript's
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
         if (context.isPreview) {
-            const value = formatTokens(18600, format);
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), value);
+            return PREVIEW_TOKENS;
         }
+        return getContextWindowContextLengthTokens(context.data) ?? context.tokenMetrics?.contextLength ?? null;
+    }
 
-        const contextLengthTokens = getContextWindowContextLengthTokens(context.data);
-        if (contextLengthTokens !== null) {
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), formatTokens(contextLengthTokens, format));
-        }
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
 
-        if (context.tokenMetrics) {
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), formatTokens(context.tokenMetrics.contextLength, format));
+    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
+        const tokens = this.getNumericValue(context, item);
+        if (tokens === null) {
+            return null;
         }
-        return null;
+        return formatRawOrLabeledValue(item, this.getLabelPrefix(), formatTokens(tokens, resolveNumberFormat('token', item, settings)));
     }
 
     supportsRawValue(): boolean { return true; }

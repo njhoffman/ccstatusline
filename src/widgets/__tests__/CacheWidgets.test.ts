@@ -11,6 +11,7 @@ import type { RenderContext } from '../../types';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
 import * as renderer from '../../utils/renderer';
+import { HIT_RATE_PRESET } from '../../utils/threshold-colors';
 
 async function loadWidgets() {
     const [
@@ -234,5 +235,71 @@ describe('Cache widgets', () => {
 
         expect(renderer.formatTokens).toHaveBeenNthCalledWith(1, 12000, numberFormat);
         expect(renderer.formatTokens).toHaveBeenNthCalledWith(2, 3000, numberFormat);
+    });
+});
+
+describe('Cache widgets threshold colors', () => {
+    const context: RenderContext = {
+        data: {
+            context_window: {
+                current_usage: {
+                    input_tokens: 500,
+                    output_tokens: 100,
+                    cache_creation_input_tokens: 2000,
+                    cache_read_input_tokens: 8000
+                }
+            }
+        },
+        tokenMetrics: {
+            inputTokens: 1000,
+            outputTokens: 200,
+            cachedTokens: 10000,
+            cacheReadTokens: 6000,
+            cacheCreationTokens: 4000,
+            totalTokens: 11200,
+            contextLength: 0
+        }
+    };
+    const noCacheTraffic: RenderContext = {
+        data: {
+            context_window: {
+                current_usage: {
+                    input_tokens: 500,
+                    output_tokens: 100,
+                    cache_creation_input_tokens: 0,
+                    cache_read_input_tokens: 0
+                }
+            }
+        }
+    };
+
+    it('Cache Hit Rate reports the hit rate for its scope, 0 with no cache traffic', async () => {
+        const w = await loadWidgets();
+        const widget = new w.CacheHitRateWidget();
+
+        expect(widget.getNumericValue(context, turnItem('cache-hit-rate'))).toBe(80);
+        expect(widget.getNumericValue(context, sessionItem('cache-hit-rate'))).toBe(60);
+        expect(widget.getNumericValue(noCacheTraffic, turnItem('cache-hit-rate'))).toBe(0);
+        expect(widget.getNumericValue({ isPreview: true }, turnItem('cache-hit-rate'))).toBe(87);
+        expect(widget.getNumericValue({}, sessionItem('cache-hit-rate'))).toBeNull();
+        expect(widget.getThresholdPreset(turnItem('cache-hit-rate'))).toEqual(HIT_RATE_PRESET);
+    });
+
+    it('Cache Read and Cache Write report their token counts, not the shares beside them', async () => {
+        const w = await loadWidgets();
+        const read = new w.CacheReadWidget();
+        const write = new w.CacheWriteWidget();
+
+        expect(read.getNumericValue(context, turnItem('cache-read'))).toBe(8000);
+        expect(read.getNumericValue(context, sessionItem('cache-read'))).toBe(6000);
+        expect(read.getNumericValue({ isPreview: true }, turnItem('cache-read'))).toBe(12000);
+        expect(read.getNumericValue({}, sessionItem('cache-read'))).toBeNull();
+        expect(read.getThresholdPreset(turnItem('cache-read'))).toEqual([]);
+
+        expect(write.getNumericValue(context, turnItem('cache-write'))).toBe(2000);
+        expect(write.getNumericValue(context, sessionItem('cache-write'))).toBe(4000);
+        expect(write.getNumericValue({ isPreview: true }, turnItem('cache-write'))).toBe(3000);
+        expect(write.getNumericValue({}, sessionItem('cache-write'))).toBeNull();
+        expect(write.getThresholdPreset(turnItem('cache-write'))).toEqual([]);
     });
 });

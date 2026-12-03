@@ -2,6 +2,7 @@ import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -16,6 +17,7 @@ import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 import { USAGE_NO_DATA_HIDEABLE_STATE } from './shared/usage-display';
 
 const LABEL = 'Overage Today: ';
+const PREVIEW_DOLLARS = 46.1;
 
 export class ExtraUsageTodayWidget implements Widget {
     getDefaultColor(): string { return 'green'; }
@@ -33,10 +35,29 @@ export class ExtraUsageTodayWidget implements Widget {
         return [EXTRA_USAGE_DISABLED_HIDEABLE_STATE, USAGE_NO_DATA_HIDEABLE_STATE];
     }
 
+    // Dollars spent today; null when extra usage is off or today's figure is
+    // not known yet
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        if (context.isPreview) {
+            return PREVIEW_DOLLARS;
+        }
+
+        const data = context.usageData ?? {};
+        if (data.extraUsageEnabled !== true || data.extraUsageUsed === undefined || data.extraUsageUsedToday === undefined) {
+            return null;
+        }
+        // extraUsageUsedToday is in cents
+        return data.extraUsageUsedToday / 100;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('cost', item, settings);
         if (context.isPreview) {
-            return formatRawOrLabeledValue(item, LABEL, formatUsageCurrency(46.1, undefined, format));
+            return formatRawOrLabeledValue(item, LABEL, formatUsageCurrency(PREVIEW_DOLLARS, undefined, format));
         }
 
         const data = context.usageData ?? {};
@@ -55,12 +76,12 @@ export class ExtraUsageTodayWidget implements Widget {
         }
 
         // Missing until a usage fetch has run since the UTC day began.
-        if (data.extraUsageUsedToday === undefined) {
+        const todayDollars = this.getNumericValue(context, item);
+        if (todayDollars === null) {
             return null;
         }
 
-        // extraUsageUsedToday is in cents
-        const formatted = formatUsageCurrency(data.extraUsageUsedToday / 100, data.extraUsageCurrency, format);
+        const formatted = formatUsageCurrency(todayDollars, data.extraUsageCurrency, format);
         return formatRawOrLabeledValue(item, LABEL, formatted);
     }
 

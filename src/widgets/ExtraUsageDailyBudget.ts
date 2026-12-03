@@ -3,6 +3,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -24,6 +25,9 @@ import { USAGE_NO_DATA_HIDEABLE_STATE } from './shared/usage-display';
 const LABEL = 'Daily Budget: ';
 const WEEKDAYS_ONLY_KEY = 'weekdaysOnly';
 const TOGGLE_WEEKDAYS_ACTION = 'toggle-weekdays';
+// The Extra Usage Remaining sample ($3,894) over 20 days, so the preview
+// doesn't change with the date
+const PREVIEW_DAILY_DOLLARS = 3894 / 20;
 
 function isWeekdaysOnly(item: WidgetItem): boolean {
     return isMetadataFlagEnabled(item, WEEKDAYS_ONLY_KEY);
@@ -57,12 +61,30 @@ export class ExtraUsageDailyBudgetWidget implements Widget {
         return [EXTRA_USAGE_DISABLED_HIDEABLE_STATE, USAGE_NO_DATA_HIDEABLE_STATE];
     }
 
+    // Dollars per day left; null when extra usage is off or the data lacks it
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        if (context.isPreview) {
+            return PREVIEW_DAILY_DOLLARS;
+        }
+
+        const data = context.usageData ?? {};
+        if (data.extraUsageEnabled !== true || data.extraUsageLimit === undefined || data.extraUsageUsed === undefined) {
+            return null;
+        }
+
+        // Both extraUsageLimit and extraUsageUsed are in cents
+        const remainingDollars = Math.max(0, data.extraUsageLimit - data.extraUsageUsed) / 100;
+        return remainingDollars / countBudgetDaysLeft(Date.now(), isWeekdaysOnly(item));
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('cost', item, settings);
         if (context.isPreview) {
-            // The Extra Usage Remaining sample ($3,894) over 20 days, so the
-            // preview doesn't change with the date.
-            return formatRawOrLabeledValue(item, LABEL, formatUsageCurrency(3894 / 20, undefined, format));
+            return formatRawOrLabeledValue(item, LABEL, formatUsageCurrency(PREVIEW_DAILY_DOLLARS, undefined, format));
         }
 
         const data = context.usageData ?? {};
@@ -71,7 +93,8 @@ export class ExtraUsageDailyBudgetWidget implements Widget {
                 ? null
                 : formatRawOrLabeledValue(item, LABEL, 'n/a');
         }
-        if (data.extraUsageEnabled !== true || data.extraUsageLimit === undefined || data.extraUsageUsed === undefined) {
+        const dailyDollars = this.getNumericValue(context, item);
+        if (dailyDollars === null) {
             if (data.error) {
                 return isHidden(item, USAGE_NO_DATA_HIDEABLE_STATE.key)
                     ? null
@@ -80,10 +103,7 @@ export class ExtraUsageDailyBudgetWidget implements Widget {
             return null;
         }
 
-        // Both extraUsageLimit and extraUsageUsed are in cents
-        const remainingDollars = Math.max(0, data.extraUsageLimit - data.extraUsageUsed) / 100;
-        const daysLeft = countBudgetDaysLeft(Date.now(), isWeekdaysOnly(item));
-        const formatted = formatUsageCurrency(remainingDollars / daysLeft, data.extraUsageCurrency, format);
+        const formatted = formatUsageCurrency(dailyDollars, data.extraUsageCurrency, format);
 
         return formatRawOrLabeledValue(item, LABEL, formatted);
     }

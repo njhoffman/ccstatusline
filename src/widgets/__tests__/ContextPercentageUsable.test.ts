@@ -13,6 +13,10 @@ import type {
 } from '../../types';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import * as claudeSettings from '../../utils/claude-settings';
+import {
+    REMAINING_PERCENT_PRESET,
+    USED_PERCENT_PRESET
+} from '../../utils/threshold-colors';
 import { ContextPercentageUsableWidget } from '../ContextPercentageUsable';
 
 function render(modelId: string | undefined, contextLength: number, rawValue = false, inverse = false) {
@@ -93,6 +97,32 @@ describe('ContextPercentageUsableWidget', () => {
         expect(new ContextPercentageUsableWidget().render({ id: 'usable', type: 'context-percentage-usable' }, context, DEFAULT_SETTINGS))
             .toBe('Ctx(u) Used: 11.6%');
         expect(claudeSettings.getAutoCompactConfig).not.toHaveBeenCalled();
+    });
+
+    it('reports the percentage it shows for threshold colors, used or remaining', () => {
+        const widget = new ContextPercentageUsableWidget();
+        const item: WidgetItem = { id: 'usable', type: 'context-percentage-usable' };
+        const inverseItem: WidgetItem = { ...item, metadata: { inverse: 'true' } };
+        process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = '60';
+        const context: RenderContext = {
+            tokenMetrics: {
+                inputTokens: 0,
+                outputTokens: 0,
+                cachedTokens: 0,
+                cacheReadTokens: 0,
+                cacheCreationTokens: 0,
+                totalTokens: 0,
+                contextLength: 96000
+            }
+        };
+
+        expect(widget.getNumericValue(context, item)).toBeCloseTo(80);
+        expect(widget.getNumericValue(context, inverseItem)).toBeCloseTo(20);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBeCloseTo(11.6);
+        expect(widget.getNumericValue({ isPreview: true }, inverseItem)).toBeCloseTo(88.4);
+        expect(widget.getNumericValue({}, item)).toBeNull();
+        expect(widget.getThresholdPreset(item)).toEqual(USED_PERCENT_PRESET);
+        expect(widget.getThresholdPreset(inverseItem)).toEqual(REMAINING_PERCENT_PRESET);
     });
 
     it('toggles inverse metadata and editor modifier', () => {

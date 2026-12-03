@@ -189,6 +189,12 @@ describe('Git Staged, Unstaged and Untracked Files', () => {
         expect(widget.getNumericValue?.(live('none'), item)).toBeNull();
     });
 
+    it.each(FILES)('$type reports its preview sample in preview, and has no threshold preset', ({ type, widget }) => {
+        const item: WidgetItem = { id: 'w', type };
+        expect(widget.getNumericValue?.(preview, item)).toBe(Number(render(widget, type, preview, { rawValue: true })));
+        expect(widget.getThresholdPreset?.(item)).toEqual([]);
+    });
+
     it.each(FILES)('$type counts nothing when git status fails', ({ type, widget }) => {
         expect(widget.getNumericValue?.(live('broken'), { id: 'w', type })).toBeNull();
     });
@@ -237,7 +243,18 @@ describe('Git Insertions, Deletions and Changes glyphs', () => {
         expect(editorSlots(widget, type).map(slot => [slot.id, slot.defaultSymbol])).toEqual(slots);
     });
 
-    it.each(GLYPHS)('$type reports no numeric value', ({ widget }) => {
-        expect('getNumericValue' in widget).toBe(false);
+    const COUNTS: Record<string, { dirty: number; preview: number }> = {
+        'git-insertions': { dirty: 11, preview: 42 },
+        'git-deletions': { dirty: 9, preview: 10 },
+        'git-changes': { dirty: 20, preview: 52 }
+    };
+
+    it.each(GLYPHS)('$type reports the lines it counts, in preview too, and nothing outside a work tree', ({ type, widget }) => {
+        const item: WidgetItem = { id: 'w', type };
+        expect(widget.getNumericValue?.(live('dirty'), item)).toBe(COUNTS[type]?.dirty);
+        expect(widget.getNumericValue?.(live('clean'), item)).toBe(0);
+        expect(widget.getNumericValue?.(live('none'), item)).toBeNull();
+        expect(widget.getNumericValue?.(preview, item)).toBe(COUNTS[type]?.preview);
+        expect(widget.getThresholdPreset?.(item)).toEqual([]);
     });
 });

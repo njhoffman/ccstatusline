@@ -3,6 +3,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetEditorProps,
@@ -24,6 +25,9 @@ import {
     renderSymbolSlotsEditor,
     type SymbolSlot
 } from './shared/symbol-override';
+
+// The preview's sample conflict count
+const PREVIEW_CONFLICTS = 2;
 
 const ZERO_HIDEABLE_STATE: HideableState = { key: 'zero', label: 'when there are no conflicts' };
 const CONFLICT_SLOT: SymbolSlot = { id: 'character', label: 'Conflicts', defaultSymbol: '⚠' };
@@ -92,8 +96,8 @@ export class GitConflictsWidget implements Widget {
 
         if (context.isPreview) {
             if (item.rawValue)
-                return '2';
-            return `${symbol}2`;
+                return `${PREVIEW_CONFLICTS}`;
+            return `${symbol}${PREVIEW_CONFLICTS}`;
         }
 
         if (!isInsideGitWorkTree(context)) {
@@ -128,9 +132,15 @@ export class GitConflictsWidget implements Widget {
     }
 
     getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        if (context.isPreview)
+            return PREVIEW_CONFLICTS;
         if (!isInsideGitWorkTree(context))
             return null;
         return getGitConflictCount(context);
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
     }
 
     supportsRawValue(): boolean { return true; }

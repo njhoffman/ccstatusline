@@ -148,3 +148,20 @@ describe('ExtraUsageUsedWidget', () => {
         expect(render(widget, hiddenItem, { usageData: { extraUsageEnabled: false } })).toBeNull();
     });
 });
+
+describe('ExtraUsageUsedWidget threshold colors', () => {
+    const widget = new ExtraUsageUsedWidget();
+    const item: WidgetItem = { id: 'used', type: 'extra-usage-used' };
+
+    it('reports the dollars spent, the sample in preview', () => {
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: true, extraUsageUsed: 10600 } }, item)).toBe(106);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(106);
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+
+    it('reports nothing when extra usage is off or unknown', () => {
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: false, extraUsageUsed: 10600 } }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { extraUsageEnabled: true } }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { error: 'api-error' } }, item)).toBeNull();
+    });
+});

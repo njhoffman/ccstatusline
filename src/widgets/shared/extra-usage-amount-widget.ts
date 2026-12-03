@@ -5,6 +5,7 @@ import type {
 import type { Settings } from '../../types/Settings';
 import type {
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -43,6 +44,19 @@ export abstract class ExtraUsageAmountWidget implements Widget {
         return [EXTRA_USAGE_DISABLED_HIDEABLE_STATE, USAGE_NO_DATA_HIDEABLE_STATE];
     }
 
+    // The amount shown in dollars; null when extra usage is off or the data lacks it
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        if (context.isPreview) {
+            return this.previewDollars;
+        }
+        const data = context.usageData ?? {};
+        return data.extraUsageEnabled === true ? this.getDollars(data) : null;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('cost', item, settings);
         if (context.isPreview) {
@@ -56,7 +70,7 @@ export abstract class ExtraUsageAmountWidget implements Widget {
                 : formatRawOrLabeledValue(item, this.getLabelPrefix(), 'n/a');
         }
 
-        const dollars = data.extraUsageEnabled === true ? this.getDollars(data) : null;
+        const dollars = this.getNumericValue(context, item);
         if (dollars === null) {
             if (data.error) {
                 return isHidden(item, USAGE_NO_DATA_HIDEABLE_STATE.key)

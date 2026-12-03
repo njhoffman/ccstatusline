@@ -2,6 +2,7 @@ import type { RenderContext } from '../../types/RenderContext';
 import type { Settings } from '../../types/Settings';
 import type {
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -38,18 +39,22 @@ export abstract class TokenCountWidget implements Widget {
         return [ZERO_HIDEABLE_STATE];
     }
 
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        return context.isPreview ? this.previewTokens : this.getTokenCount(context);
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('token', item, settings);
-        if (context.isPreview) {
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), formatTokens(this.previewTokens, format));
-        }
-
-        const tokens = this.getTokenCount(context);
+        const tokens = this.getNumericValue(context, item);
         if (tokens === null) {
             return null;
         }
 
-        if (tokens === 0 && isHidden(item, ZERO_HIDEABLE_STATE.key)) {
+        if (!context.isPreview && tokens === 0 && isHidden(item, ZERO_HIDEABLE_STATE.key)) {
             return null;
         }
 

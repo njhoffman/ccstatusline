@@ -10,6 +10,10 @@ import {
 import type { RenderContext } from '../../types/RenderContext';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
+import {
+    REMAINING_PERCENT_PRESET,
+    USED_PERCENT_PRESET
+} from '../../utils/threshold-colors';
 import * as usage from '../../utils/usage';
 import type { UsageWindowMetrics } from '../../utils/usage-types';
 import { WeeklyUsageWidget } from '../WeeklyUsage';
@@ -100,5 +104,35 @@ describe('WeeklyUsageWidget', () => {
         render,
         usageField: 'weeklyUsage',
         usageValue: 42.06
+    });
+});
+
+describe('WeeklyUsageWidget threshold colors', () => {
+    const widget = new WeeklyUsageWidget();
+    const item: WidgetItem = { id: 'weekly', type: 'weekly-usage' };
+    const invertedItem: WidgetItem = { ...item, metadata: { invert: 'true' } };
+
+    it('reports the used percentage, or the remaining one when inverted', () => {
+        const context: RenderContext = { usageData: { weeklyUsage: 30 } };
+
+        expect(widget.getNumericValue(context, item)).toBe(30);
+        expect(widget.getNumericValue(context, invertedItem)).toBe(70);
+        // Clamped to 0-100 as the widget shows it
+        expect(widget.getNumericValue({ usageData: { weeklyUsage: 140 } }, item)).toBe(100);
+    });
+
+    it('reports the preview sample in preview', () => {
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(12);
+        expect(widget.getNumericValue({ isPreview: true }, invertedItem)).toBe(88);
+    });
+
+    it('reports nothing without usage data, or when the API failed', () => {
+        expect(widget.getNumericValue({ usageData: {} }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { error: 'api-error' } }, item)).toBeNull();
+    });
+
+    it('starts from the used or remaining percent preset', () => {
+        expect(widget.getThresholdPreset(item)).toEqual(USED_PERCENT_PRESET);
+        expect(widget.getThresholdPreset(invertedItem)).toEqual(REMAINING_PERCENT_PRESET);
     });
 });

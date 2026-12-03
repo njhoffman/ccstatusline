@@ -2,6 +2,7 @@ import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -16,6 +17,7 @@ import {
     formatPercent,
     resolveNumberFormat
 } from '../utils/number-format';
+import { getPercentPreset } from '../utils/threshold-colors';
 
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 import {
@@ -24,9 +26,18 @@ import {
 } from './shared/styled-bar';
 
 const LABEL = 'Context: ';
+// The preview's sample: 50k of a 200k window
+const PREVIEW_USAGE: ContextUsage = { used: 50000, total: 200000, percent: 25 };
 
 type DisplayMode = 'progress' | 'progress-short' | 'slider' | 'line';
 type LabelMode = 'full' | 'percent' | 'tokens' | 'none';
+
+// Tokens in context, the window's size, and the used share of it (0-100)
+interface ContextUsage {
+    used: number;
+    total: number;
+    percent: number;
+}
 
 const LABEL_MODE_TEXT: Record<Exclude<LabelMode, 'full'>, string> = {
     percent: 'percent label',
@@ -91,6 +102,31 @@ function makeBar(mode: DisplayMode, percent: number, env: BarEnvironment): strin
         default:
             return `[${renderStyledBar(percent, env, { width: mode === 'progress' ? 32 : 16, modeStyle: 'block' })}]`;
     }
+}
+
+// The bar's reading: the preview's sample in preview, null without a context
+// length or window size
+function getContextUsage(context: RenderContext): ContextUsage | null {
+    if (context.isPreview) {
+        return PREVIEW_USAGE;
+    }
+
+    const contextWindowMetrics = getContextWindowMetrics(context.data);
+
+    const modelIdentifier = getModelContextIdentifier(context.data?.model);
+    const total = getContextConfig(modelIdentifier, contextWindowMetrics.windowSize).maxTokens;
+    let used = contextWindowMetrics.contextLengthTokens;
+
+    if (used === null && context.tokenMetrics) {
+        used = context.tokenMetrics.contextLength;
+    }
+
+    if (used === null || total <= 0) {
+        return null;
+    }
+
+    const percent = (used / total) * 100;
+    return { used, total, percent: Math.max(0, Math.min(100, percent)) };
 }
 
 export class ContextBarWidget implements Widget {
@@ -170,41 +206,30 @@ export class ContextBarWidget implements Widget {
         return null;
     }
 
+    // The used percentage the bar fills to, whichever labels it shows; the
+    // bar only counts used, so there is no remaining flip
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        return getContextUsage(context)?.percent ?? null;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return getPercentPreset(false);
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
-        const displayMode = getDisplayMode(item);
-        const labelMode = getLabelMode(item);
-        const tokenFormat = resolveNumberFormat('token', item, settings);
-        const percentFormat = resolveNumberFormat('percent', item, settings);
-
-        if (context.isPreview) {
-            const usedDisplay = formatTokens(50000, tokenFormat, 0);
-            const totalDisplay = formatTokens(200000, tokenFormat, 0);
-            const percentDisplay = formatPercent(25, percentFormat, 0);
-            const previewDisplay = formatBarLabel(makeBar(displayMode, 25, { item, settings, context }), labelMode, usedDisplay, totalDisplay, percentDisplay);
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), previewDisplay);
-        }
-
-        const contextWindowMetrics = getContextWindowMetrics(context.data);
-
-        const modelIdentifier = getModelContextIdentifier(context.data?.model);
-        const total = getContextConfig(modelIdentifier, contextWindowMetrics.windowSize).maxTokens;
-        let used = contextWindowMetrics.contextLengthTokens;
-
-        if (used === null && context.tokenMetrics) {
-            used = context.tokenMetrics.contextLength;
-        }
-
-        if (used === null || total <= 0) {
+        const usage = getContextUsage(context);
+        if (usage === null) {
             return null;
         }
 
-        const percent = (used / total) * 100;
-        const clampedPercent = Math.max(0, Math.min(100, percent));
-        const usedDisplay = formatTokens(used, tokenFormat, 0);
-        const totalDisplay = formatTokens(total, tokenFormat, 0);
-        const percentDisplay = formatPercent(clampedPercent, percentFormat, 0);
+        const tokenFormat = resolveNumberFormat('token', item, settings);
+        const percentFormat = resolveNumberFormat('percent', item, settings);
+        const usedDisplay = formatTokens(usage.used, tokenFormat, 0);
+        const totalDisplay = formatTokens(usage.total, tokenFormat, 0);
+        const percentDisplay = formatPercent(usage.percent, percentFormat, 0);
 
-        const display = formatBarLabel(makeBar(displayMode, clampedPercent, { item, settings, context }), labelMode, usedDisplay, totalDisplay, percentDisplay);
+        const bar = makeBar(getDisplayMode(item), usage.percent, { item, settings, context });
+        const display = formatBarLabel(bar, getLabelMode(item), usedDisplay, totalDisplay, percentDisplay);
 
         return formatRawOrLabeledValue(item, this.getLabelPrefix(), display);
     }

@@ -85,3 +85,19 @@ describe('SessionCostRateWidget', () => {
         expect(new SessionCostRateWidget().getCategory()).toBe('Session');
     });
 });
+
+describe('SessionCostRateWidget threshold colors', () => {
+    const widget = new SessionCostRateWidget();
+
+    it('reports dollars per hour over active or clock time', () => {
+        expect(widget.getNumericValue(context, item)).toBe(5);
+        expect(widget.getNumericValue(context, clockItem)).toBe(1.25);
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+
+    it('reports the sample in preview, and nothing in the first minute', () => {
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(4.9);
+        expect(widget.getNumericValue({ data: { cost: { total_cost_usd: 0.1, total_duration_ms: 59_000, total_api_duration_ms: 59_000 } } }, item)).toBeNull();
+        expect(widget.getNumericValue({}, item)).toBeNull();
+    });
+});

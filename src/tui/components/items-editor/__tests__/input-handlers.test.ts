@@ -17,6 +17,10 @@ import {
     getHideKeybind
 } from '../../../../widgets/shared/hideable';
 import {
+    EDIT_THRESHOLDS_ACTION,
+    getThresholdKeybind
+} from '../../ThresholdEditor';
+import {
     EDIT_WIDTH_ACTION,
     getWidthKeybind
 } from '../../WidthEditor';
@@ -953,6 +957,33 @@ describe('items-editor input handlers', () => {
             | { action?: string; widget?: WidgetItem }
             | undefined;
         expect(customEditorState?.action).toBe(EDIT_WIDTH_ACTION);
+    });
+
+    it('opens the shared threshold editor for the injected thresholds keybind', () => {
+        const onUpdate = vi.fn();
+        const setCustomEditorWidget = vi.fn();
+
+        handleNormalInputMode({
+            input: 'T',
+            key: { shift: true },
+            widgets: [{ id: '1', type: 'session-cost' }],
+            selectedIndex: 0,
+            separatorChars: ['|', '-'],
+            onBack: vi.fn(),
+            onUpdate,
+            setSelectedIndex: vi.fn(),
+            setMoveMode: vi.fn(),
+            setShowClearConfirm: vi.fn(),
+            openWidgetPicker: vi.fn(),
+            getCustomKeybindsForWidget: () => [getThresholdKeybind()],
+            setCustomEditorWidget
+        });
+
+        expect(onUpdate).not.toHaveBeenCalled();
+        const customEditorState = setCustomEditorWidget.mock.calls[0]?.[0] as
+            | { action?: string; widget?: WidgetItem }
+            | undefined;
+        expect(customEditorState?.action).toBe(EDIT_THRESHOLDS_ACTION);
     });
 
     it('opens custom editor for skills list limit action', () => {

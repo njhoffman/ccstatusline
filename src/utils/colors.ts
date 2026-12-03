@@ -219,6 +219,63 @@ export function restoreForegroundAfterRuns(text: string, foregroundCode: string)
     return text.split('\x1b[39m').join(foregroundCode);
 }
 
+// The truecolor value of each named foreground color, as COLOR_MAP draws it
+// (a test keeps the two in step); what blends between named colors start from
+const NAMED_COLOR_HEX: Record<string, string> = {
+    black: '000000',
+    red: 'cc0000',
+    green: '4e9a06',
+    yellow: 'c4a000',
+    blue: '3465a4',
+    magenta: '75507b',
+    cyan: '06989a',
+    white: 'd3d7cf',
+    brightBlack: '555753',
+    brightRed: 'ef2929',
+    brightGreen: '8ae234',
+    brightYellow: 'fce94f',
+    brightBlue: '729fcf',
+    brightMagenta: 'ad7fa8',
+    brightCyan: '34e2e2',
+    brightWhite: 'eeeeec'
+};
+
+export function getNamedColorNames(): string[] {
+    return Object.keys(NAMED_COLOR_HEX);
+}
+
+function hexToRgb(hex: string): Rgb | null {
+    if (!/^[0-9A-Fa-f]{6}$/.test(hex)) {
+        return null;
+    }
+    return {
+        r: Number.parseInt(hex.substring(0, 2), 16),
+        g: Number.parseInt(hex.substring(2, 4), 16),
+        b: Number.parseInt(hex.substring(4, 6), 16)
+    };
+}
+
+/**
+ * The RGB value of a foreground color: a named color (its truecolor value),
+ * hex:RRGGBB or ansi256:N. Null for anything else, such as a gradient.
+ */
+export function getColorRgb(colorName: string): Rgb | null {
+    if (colorName.startsWith('hex:')) {
+        return hexToRgb(colorName.substring(4));
+    }
+    if (colorName.startsWith('ansi256:')) {
+        const code = Number.parseInt(colorName.substring(8), 10);
+        if (Number.isNaN(code) || code < 0 || code > 255) {
+            return null;
+        }
+        // The 16 basic codes are themed by the terminal; take their named values
+        const basic = code < 16 ? Object.values(NAMED_COLOR_HEX)[code] : undefined;
+        return basic ? hexToRgb(basic) : getAnsi256Rgb(code);
+    }
+    const hex = NAMED_COLOR_HEX[colorName];
+    return hex ? hexToRgb(hex) : null;
+}
+
 // The 256-color palette past the 16 basic colors: a 6x6x6 color cube (16-231)
 // and 24 grays (232-255), at xterm's values
 const CUBE_LEVELS = [0, 95, 135, 175, 215, 255];

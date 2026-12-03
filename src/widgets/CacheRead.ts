@@ -3,6 +3,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -23,6 +24,10 @@ import {
 } from './shared/cache-scope';
 import { isHidden } from './shared/hideable';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
+
+// The preview's sample: tokens, and their share of the prompt
+const PREVIEW_TOKENS = 12000;
+const PREVIEW_PERCENT = 64;
 
 const LABEL = 'Cache Read: ';
 
@@ -45,11 +50,23 @@ export class CacheReadWidget implements Widget {
         return handleCacheOptionsAction(action, item);
     }
 
+    // The token count shown (not its share of the prompt); null without cache data
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        if (context.isPreview) {
+            return PREVIEW_TOKENS;
+        }
+        return getCacheTokens(context, isCacheSessionScope(item))?.read ?? null;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const tokenFormat = resolveNumberFormat('token', item, settings);
         const percentFormat = resolveNumberFormat('percent', item, settings);
         if (context.isPreview) {
-            const value = formatTokensWithPercentage(12000, 64, tokenFormat, percentFormat);
+            const value = formatTokensWithPercentage(PREVIEW_TOKENS, PREVIEW_PERCENT, tokenFormat, percentFormat);
             return formatRawOrLabeledValue(item, this.getLabelPrefix(), value);
         }
 

@@ -40,6 +40,7 @@ import {
 } from './gradient';
 import { getTerminalWidth } from './terminal';
 import { sanitizeTerminalText } from './terminal-sanitize';
+import { isThresholdColored } from './threshold-colors';
 import {
     applyWidgetStyle,
     getWidgetStyleFallbackTheme
@@ -319,7 +320,8 @@ function renderPowerlineStatusLine(
 
             // Apply theme colors if a theme is set (and not 'custom')
             // For widgets that preserve their own colors, only skip foreground theme colors
-            const skipFgTheme = preservesIntrinsicForeground(widget, settings);
+            // A threshold color is a signal, so it stands over the theme's too
+            const skipFgTheme = preservesIntrinsicForeground(widget, settings) || isThresholdColored(widget);
 
             if (themeColors) {
                 if (!skipFgTheme) {

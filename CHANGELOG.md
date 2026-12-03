@@ -8,6 +8,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ### Added
 
+- Threshold colors: `T` in the line editor gives a numeric widget color stops, so its color follows
+  its number (Context % green below 50, yellow to 80, red from 80), in hard steps or blended between
+  stops at 256 colors and truecolor. Every widget that shows one number offers them; used
+  percentages and Cache Hit Rate start from presets, flipped for a percentage counted as left. A
+  threshold color stands over a Powerline theme's; the global foreground override still wins.
+  Stored as `metadata.thresholds` (`"0:green,50:yellow,80:red"`) and `metadata.thresholdBlend`.
 - `ccstatusline --help` (or `-h`), a man page (`man ccstatusline`) and bash and zsh completions,
   covering the options, the test views and the environment variables; `just install` installs the
   man page and completions under `~/.local/share` (`just install-docs` on its own).

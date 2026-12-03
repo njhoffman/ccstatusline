@@ -194,3 +194,24 @@ describe('Prompt cache widgets', () => {
         });
     });
 });
+
+describe('Prompt cache widgets threshold colors', () => {
+    it('Cache Miss Tokens reports the tokens misses wrote back', () => {
+        const widget = new CacheMissTokensWidget();
+
+        expect(widget.getNumericValue(withCache(DOCS_EXAMPLE), item('cache-miss-tokens'))).toBe(310200);
+        expect(widget.getNumericValue(withCache(NO_MISSES), item('cache-miss-tokens'))).toBe(0);
+        expect(widget.getNumericValue(PREVIEW, item('cache-miss-tokens'))).toBe(310200);
+        expect(widget.getNumericValue(NO_CACHE, item('cache-miss-tokens'))).toBeNull();
+        expect(widget.getThresholdPreset(item('cache-miss-tokens'))).toEqual([]);
+    });
+
+    it('Cache If Cold reports the tokens a cold cache would re-cache', () => {
+        const widget = new CacheIfColdWidget();
+
+        expect(widget.getNumericValue(withCache(DOCS_EXAMPLE), item('cache-if-cold'))).toBe(45000);
+        expect(widget.getNumericValue(PREVIEW, item('cache-if-cold'))).toBe(45000);
+        expect(widget.getNumericValue(NO_CACHE, item('cache-if-cold'))).toBeNull();
+        expect(widget.getThresholdPreset(item('cache-if-cold'))).toEqual([]);
+    });
+});

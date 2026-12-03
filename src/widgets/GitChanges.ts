@@ -22,6 +22,11 @@ export class GitChangesWidget extends GitLineCountWidget {
         return changes.insertions === 0 && changes.deletions === 0;
     }
 
+    // The lines added and removed together, for threshold colors
+    protected countLines(changes: GitChangeCounts): number {
+        return changes.insertions + changes.deletions;
+    }
+
     protected formatCounts(item: WidgetItem, changes: GitChangeCounts): string {
         return `(${getSlotSymbol(item, INSERTIONS_SLOT)}${changes.insertions},${getSlotSymbol(item, DELETIONS_SLOT)}${changes.deletions})`;
     }

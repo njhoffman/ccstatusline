@@ -5,6 +5,7 @@ import {
 } from 'vitest';
 
 import { getBarStyleKeybind } from '../../tui/components/BarStyleEditor';
+import { getThresholdKeybind } from '../../tui/components/ThresholdEditor';
 import { getWidthKeybind } from '../../tui/components/WidthEditor';
 import {
     DEFAULT_SETTINGS,
@@ -281,6 +282,27 @@ describe('shared keybind reservation', () => {
         }
     });
 
+    it('every widget leaves the shared thresholds key free in every mode', () => {
+        const reservedKey = getThresholdKeybind().key;
+        const settings: Settings = {
+            ...DEFAULT_SETTINGS,
+            powerline: { ...DEFAULT_SETTINGS.powerline }
+        };
+        const runtimeTypes = getAllWidgetTypes(settings).filter(
+            type => type !== 'separator' && type !== 'flex-separator'
+        );
+
+        for (const type of runtimeTypes) {
+            const widget = getWidget(type);
+            for (const metadata of KEYBIND_MODE_PROBES) {
+                const item = metadata === undefined ? undefined : { id: '1', type, metadata };
+                const keys = (widget?.getCustomKeybinds?.(item) ?? []).map(keybind => keybind.key);
+                expect(`${type}/${JSON.stringify(metadata)} binds ${keys.includes(reservedKey) ? reservedKey : 'nothing reserved'}`)
+                    .toBe(`${type}/${JSON.stringify(metadata)} binds nothing reserved`);
+            }
+        }
+    });
+
     it('every widget leaves the shared bar style key free in every mode', () => {
         const reservedKey = getBarStyleKeybind().key;
         const settings: Settings = {
@@ -484,6 +506,34 @@ describe('label prefix', () => {
                 expect(`${type}/${JSON.stringify(metadata)}: ${rendered.includes(label) ? 'has' : 'lacks'} "${label}"`)
                     .toBe(`${type}/${JSON.stringify(metadata)}: has "${label}"`);
             }
+        }
+    });
+});
+
+describe('threshold color opt-in', () => {
+    const optedIn = getAllWidgetTypes(DEFAULT_SETTINGS)
+        .map(type => ({ type, widget: getWidget(type) }))
+        .filter(({ widget }) => widget?.getThresholdPreset !== undefined);
+
+    it('covers the widgets that show one number', () => {
+        expect(optedIn.map(({ type }) => type)).toEqual(expect.arrayContaining([
+            'context-percentage',
+            'context-percentage-usable',
+            'context-bar',
+            'session-usage',
+            'cache-hit-rate',
+            'session-cost',
+            'git-staged-files'
+        ]));
+    });
+
+    it('every widget with a threshold preset reports a finite number in preview', () => {
+        for (const { type, widget } of optedIn) {
+            const item = { id: '1', type };
+            expect(typeof widget?.getNumericValue, type).toBe('function');
+            const value = widget?.getNumericValue?.({ isPreview: true }, item) ?? null;
+            expect(`${type}: ${Number.isFinite(value) ? 'finite' : String(value)}`).toBe(`${type}: finite`);
+            expect(Array.isArray(widget?.getThresholdPreset?.(item)), type).toBe(true);
         }
     });
 });

@@ -9,6 +9,10 @@ import type {
     WidgetItem
 } from '../../types';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
+import {
+    REMAINING_PERCENT_PRESET,
+    USED_PERCENT_PRESET
+} from '../../utils/threshold-colors';
 import { ContextPercentageWidget } from '../ContextPercentage';
 
 function render(modelId: string | undefined, contextLength: number, rawValue = false, inverse = false) {
@@ -207,5 +211,43 @@ describe('ContextPercentageWidget', () => {
             const result = render('claude-unknown-model', 42000);
             expect(result).toBe('Ctx Used: 21.0%');
         });
+    });
+});
+
+describe('ContextPercentageWidget threshold colors', () => {
+    const widget = new ContextPercentageWidget();
+    const item: WidgetItem = { id: 'context-percentage', type: 'context-percentage' };
+    const inverseItem: WidgetItem = { ...item, metadata: { inverse: 'true' } };
+    // 50k of a 200k window: 25% used
+    const context: RenderContext = {
+        data: { model: { id: 'claude-sonnet-4-5-20250929' } },
+        tokenMetrics: {
+            inputTokens: 0,
+            outputTokens: 0,
+            cachedTokens: 0,
+            cacheReadTokens: 0,
+            cacheCreationTokens: 0,
+            totalTokens: 0,
+            contextLength: 50000
+        }
+    };
+
+    it('reports the used percentage, or the remaining one when inverse', () => {
+        expect(widget.getNumericValue(context, item)).toBeCloseTo(25);
+        expect(widget.getNumericValue(context, inverseItem)).toBeCloseTo(75);
+    });
+
+    it('reports the preview sample in preview', () => {
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBeCloseTo(9.3);
+        expect(widget.getNumericValue({ isPreview: true }, inverseItem)).toBeCloseTo(90.7);
+    });
+
+    it('reports nothing without context data', () => {
+        expect(widget.getNumericValue({}, item)).toBeNull();
+    });
+
+    it('starts from the used or remaining percent preset', () => {
+        expect(widget.getThresholdPreset(item)).toEqual(USED_PERCENT_PRESET);
+        expect(widget.getThresholdPreset(inverseItem)).toEqual(REMAINING_PERCENT_PRESET);
     });
 });

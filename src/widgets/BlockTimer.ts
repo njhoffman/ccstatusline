@@ -3,6 +3,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -34,6 +35,36 @@ const LABEL = 'Block: ';
 const BAR_LABEL = 'Block ';
 
 const NO_DATA_HIDEABLE_STATE: HideableState = { key: 'no-data', label: 'when there is no active block' };
+
+const MINUTE_MS = 60 * 1000;
+// The preview's sample: 3hr 45m into the block, the bars at 73.9% elapsed
+// (26.1% remaining)
+const PREVIEW_ELAPSED_MS = 225 * MINUTE_MS;
+const PREVIEW_ELAPSED_PERCENT = 73.9;
+const PREVIEW_REMAINING_PERCENT = 26.1;
+
+interface BlockReading {
+    // The share the bars fill: elapsed, or remaining when inverted
+    barPercent: number;
+    elapsedMs: number;
+}
+
+// The preview's sample in preview, null without an active block
+function readBlock(item: WidgetItem, context: RenderContext): BlockReading | null {
+    const inverted = isUsageInverted(item);
+    if (context.isPreview) {
+        return {
+            barPercent: inverted ? PREVIEW_REMAINING_PERCENT : PREVIEW_ELAPSED_PERCENT,
+            elapsedMs: PREVIEW_ELAPSED_MS
+        };
+    }
+
+    const window = resolveUsageWindowWithFallback(context.usageData ?? {}, context.blockMetrics);
+    if (!window) {
+        return null;
+    }
+    return { barPercent: inverted ? window.remainingPercent : window.elapsedPercent, elapsedMs: window.elapsedMs };
+}
 
 export class BlockTimerWidget implements Widget {
     getDefaultColor(): string { return 'yellow'; }
@@ -69,26 +100,26 @@ export class BlockTimerWidget implements Widget {
         return null;
     }
 
+    // The bar modes' percentage (elapsed, or remaining when inverted), else the
+    // elapsed minutes; 0 without an active block, as the widget then shows
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        const reading = readBlock(item, context);
+        if (usesUsageBar(item)) {
+            return reading?.barPercent ?? 0;
+        }
+        return reading ? Math.floor(reading.elapsedMs / MINUTE_MS) : 0;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
-        const inverted = isUsageInverted(item);
         const compact = isUsageCompact(item);
         const format = resolveNumberFormat('percent', item, settings);
+        const reading = readBlock(item, context);
 
-        if (context.isPreview) {
-            const previewPercent = inverted ? 26.1 : 73.9;
-
-            const bar = formatUsageBar(item, previewPercent, format, { item, settings, context });
-            if (bar !== null) {
-                return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
-            }
-
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(item), compact ? '3h45m' : '3hr 45m');
-        }
-
-        const usageData = context.usageData ?? {};
-        const window = resolveUsageWindowWithFallback(usageData, context.blockMetrics);
-
-        if (!window) {
+        if (!reading) {
             if (isHidden(item, NO_DATA_HIDEABLE_STATE.key)) {
                 return null;
             }
@@ -100,12 +131,12 @@ export class BlockTimerWidget implements Widget {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), compact ? '0h' : '0hr 0m');
         }
 
-        const bar = formatUsageBar(item, inverted ? window.remainingPercent : window.elapsedPercent, format, { item, settings, context });
+        const bar = formatUsageBar(item, reading.barPercent, format, { item, settings, context });
         if (bar !== null) {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
         }
 
-        const elapsedTime = formatUsageDuration(window.elapsedMs, compact);
+        const elapsedTime = formatUsageDuration(reading.elapsedMs, compact);
         return formatRawOrLabeledValue(item, this.getLabelPrefix(item), elapsedTime);
     }
 

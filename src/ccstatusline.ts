@@ -54,6 +54,7 @@ import {
     TEST_VIEW_FLAG,
     runTestViewCommand
 } from './utils/test-progress';
+import { applyThresholdColors } from './utils/threshold-colors';
 import { updateTurnCost } from './utils/turn-cost';
 import { fetchAccountEmail } from './utils/usage';
 import { prefetchUsageDataIfNeeded } from './utils/usage-prefetch';
@@ -202,8 +203,11 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
         gitReviewNeedsChecks: lines.some(line => line.some(item => item.type === 'git-ci-status'))
     };
 
+    // Items with threshold colors take the color their number calls for
+    const renderLines = applyThresholdColors(lines, settings, context);
+
     // Always pre-render all widgets once (for efficiency)
-    const preRenderedLines = preRenderAllWidgets(lines, settings, context);
+    const preRenderedLines = preRenderAllWidgets(renderLines, settings, context);
     applyWidgetWidths(preRenderedLines, { sessionId: data.session_id, holdMs: settings.stickyWidthSeconds * 1000 });
     const preCalculatedMaxWidths = calculateMaxWidthsFromPreRendered(preRenderedLines, settings);
 
@@ -212,8 +216,8 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
     let globalPowerlineThemeIndex = 0;
     let globalPowerlineStartCapIndex = 0;
     let configBadgePrepended = false;
-    for (let i = 0; i < lines.length; i++) {
-        const lineItems = lines[i];
+    for (let i = 0; i < renderLines.length; i++) {
+        const lineItems = renderLines[i];
         if (lineItems && lineItems.length > 0) {
             const preRenderedWidgets = preRenderedLines[i] ?? [];
             const lineContext = {

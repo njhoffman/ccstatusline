@@ -489,3 +489,48 @@ describe('WeeklyResetTimerWidget', () => {
         }
     });
 });
+
+describe('WeeklyResetTimerWidget threshold colors', () => {
+    const widget = new WeeklyResetTimerWidget();
+    const item: WidgetItem = { id: 'timer', type: 'weekly-reset-timer' };
+    const barItem: WidgetItem = { ...item, metadata: { display: 'progress-short' } };
+    const invertedBarItem: WidgetItem = { ...item, metadata: { display: 'slider', invert: 'true' } };
+    // 2d 2hr 40m left in the week
+    const window: UsageWindowMetrics = {
+        sessionDurationMs: 604800000,
+        elapsedMs: 422400000,
+        remainingMs: 182400000,
+        elapsedPercent: 69.8,
+        remainingPercent: 30.2
+    };
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('reports the minutes left (also for the reset date) in time mode, and the bar percentage in bar modes', () => {
+        vi.spyOn(usage, 'resolveWeeklyUsageWindow').mockReturnValue(window);
+
+        expect(widget.getNumericValue({ usageData: {} }, item)).toBe(3040);
+        expect(widget.getNumericValue({ usageData: {} }, { ...item, metadata: { absolute: 'true' } })).toBe(3040);
+        expect(widget.getNumericValue({ usageData: {} }, barItem)).toBe(69.8);
+        expect(widget.getNumericValue({ usageData: {} }, invertedBarItem)).toBe(30.2);
+    });
+
+    it('reports the preview sample in preview', () => {
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(2190);
+        expect(widget.getNumericValue({ isPreview: true }, barItem)).toBe(10);
+        expect(widget.getNumericValue({ isPreview: true }, invertedBarItem)).toBe(90);
+    });
+
+    it('reports nothing without weekly usage data', () => {
+        vi.spyOn(usage, 'resolveWeeklyUsageWindow').mockReturnValue(null);
+
+        expect(widget.getNumericValue({ usageData: {} }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: { error: 'api-error' } }, barItem)).toBeNull();
+    });
+
+    it('has no preset', () => {
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+});

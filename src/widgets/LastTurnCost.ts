@@ -2,6 +2,7 @@ import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -51,9 +52,19 @@ export class LastTurnCostWidget implements Widget {
         return action === TOGGLE_AVERAGE_ACTION ? toggleMetadataFlag(item, HIDE_AVERAGE_KEY) : null;
     }
 
+    // The turn's cost in dollars, not the average beside it
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        const result = context.isPreview ? PREVIEW_COST : context.turnCost;
+        return result?.turnCost ?? null;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const result = context.isPreview ? PREVIEW_COST : context.turnCost;
-        const turnCost = result?.turnCost ?? null;
+        const turnCost = this.getNumericValue(context, item);
         if (turnCost === null) {
             return null;
         }

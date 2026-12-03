@@ -54,3 +54,15 @@ describe('LastTurnCostWidget', () => {
         expect(getWidget('last-turn-cost')).toBeInstanceOf(LastTurnCostWidget);
     });
 });
+
+describe('LastTurnCostWidget threshold colors', () => {
+    const widget = new LastTurnCostWidget();
+    const item: WidgetItem = { id: 'turn', type: 'last-turn-cost' };
+
+    it('reports the turn cost in dollars, not the average', () => {
+        expect(widget.getNumericValue({ turnCost: { turnCost: 1.234, averageCost: 0.18 } }, item)).toBe(1.234);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(0.42);
+        expect(widget.getNumericValue({}, item)).toBeNull();
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+});

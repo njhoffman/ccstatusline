@@ -7,6 +7,7 @@ import type { Settings } from '../../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -15,6 +16,7 @@ import {
     formatPercent,
     resolveNumberFormat
 } from '../../utils/number-format';
+import { getPercentPreset } from '../../utils/threshold-colors';
 import {
     getUsageErrorMessage,
     resolveFableUsageWindow,
@@ -188,6 +190,29 @@ export function handleUsagePercentWidgetEditorAction(action: string, item: Widge
     return null;
 }
 
+/**
+ * The percentage the widget shows: used, or left when inverted; the preview's
+ * sample in preview. Null without usage data for its kind.
+ */
+export function getUsagePercentWidgetNumericValue(
+    kind: UsagePercentWidgetKind,
+    item: WidgetItem,
+    context: RenderContext
+): number | null {
+    const config = USAGE_PERCENT_WIDGET_CONFIG[kind];
+    const inverted = isUsageInverted(item);
+    if (context.isPreview) {
+        return inverted ? 100 - config.previewPercent : config.previewPercent;
+    }
+
+    const usagePercent = context.usageData?.[config.usageField];
+    if (usagePercent === undefined) {
+        return null;
+    }
+    const percent = Math.max(0, Math.min(100, usagePercent));
+    return inverted ? 100 - percent : percent;
+}
+
 export function renderUsagePercentWidgetValue(
     kind: UsagePercentWidgetKind,
     item: WidgetItem,
@@ -198,15 +223,14 @@ export function renderUsagePercentWidgetValue(
     const inverted = isUsageInverted(item);
     const showCursor = isUsageCursorEnabled(item);
     const format = resolveNumberFormat('percent', item, settings);
+    const renderedPercent = getUsagePercentWidgetNumericValue(kind, item, context);
 
-    if (context.isPreview) {
-        const renderedPercent = inverted ? 100 - config.previewPercent : config.previewPercent;
+    if (context.isPreview && renderedPercent !== null) {
         return renderUsageDisplay(item, config.label, renderedPercent, format, { item, settings, context }, () => showCursor ? { cursorPercent: 50 } : undefined);
     }
 
     const data: RenderUsageData = context.usageData ?? {};
-    const usagePercent = data[config.usageField];
-    if (usagePercent === undefined) {
+    if (renderedPercent === null) {
         if (data.error && !config.ignoreApiError) {
             return isHidden(item, USAGE_NO_DATA_HIDEABLE_STATE.key)
                 ? null
@@ -214,9 +238,6 @@ export function renderUsagePercentWidgetValue(
         }
         return null;
     }
-
-    const percent = Math.max(0, Math.min(100, usagePercent));
-    const renderedPercent = inverted ? 100 - percent : percent;
 
     return renderUsageDisplay(item, config.label, renderedPercent, format, { item, settings, context }, () => {
         if (!showCursor) {
@@ -264,6 +285,14 @@ export class UsagePercentWidget implements Widget {
 
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         return renderUsagePercentWidgetValue(this.kind, item, context, settings);
+    }
+
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        return getUsagePercentWidgetNumericValue(this.kind, item, context);
+    }
+
+    getThresholdPreset(item: WidgetItem): ThresholdStop[] {
+        return getPercentPreset(isUsageInverted(item));
     }
 
     getCustomKeybinds(item?: WidgetItem): CustomKeybind[] {

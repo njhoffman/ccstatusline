@@ -2,6 +2,7 @@ import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -34,9 +35,20 @@ export class CacheMissTokensWidget implements Widget {
         return [NO_MISSES_HIDEABLE_STATE];
     }
 
+    // The tokens shown; the preview's sample comes from getPromptCache
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        const tokens = getPromptCache(context)?.miss_recache_tokens;
+        return typeof tokens === 'number' ? tokens : null;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const cache = getPromptCache(context);
-        if (typeof cache?.miss_recache_tokens !== 'number') {
+        const tokens = this.getNumericValue(context, item);
+        if (!cache || tokens === null) {
             return null;
         }
 
@@ -44,7 +56,7 @@ export class CacheMissTokensWidget implements Widget {
             return null;
         }
 
-        const value = formatTokens(cache.miss_recache_tokens, resolveNumberFormat('token', item, settings));
+        const value = formatTokens(tokens, resolveNumberFormat('token', item, settings));
         return formatRawOrLabeledValue(item, LABEL, value);
     }
 

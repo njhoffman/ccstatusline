@@ -2,6 +2,7 @@ import type { RenderContext } from '../../types/RenderContext';
 import type { Settings } from '../../types/Settings';
 import type {
     CustomKeybind,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -10,6 +11,7 @@ import {
     formatPercent,
     resolveNumberFormat
 } from '../../utils/number-format';
+import { getPercentPreset } from '../../utils/threshold-colors';
 
 import {
     getContextInverseModifierText,
@@ -65,14 +67,29 @@ export abstract class ContextPercentageWidgetBase implements Widget {
         return handleContextInverseAction(action, item);
     }
 
-    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
-        const isInverse = isContextInverse(item);
+    // The percentage shown: used, or left when inverse; the preview's sample in preview
+    private getDisplayPercentage(item: WidgetItem, context: RenderContext): number | null {
         const usedPercentage = context.isPreview ? this.previewUsedPercent : this.getUsedPercentage(context);
         if (usedPercentage === null) {
             return null;
         }
+        return isContextInverse(item) ? 100 - usedPercentage : usedPercentage;
+    }
 
-        const displayPercentage = isInverse ? 100 - usedPercentage : usedPercentage;
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        return this.getDisplayPercentage(item, context);
+    }
+
+    getThresholdPreset(item: WidgetItem): ThresholdStop[] {
+        return getPercentPreset(isContextInverse(item));
+    }
+
+    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
+        const displayPercentage = this.getDisplayPercentage(item, context);
+        if (displayPercentage === null) {
+            return null;
+        }
+
         const format = resolveNumberFormat('percent', item, settings);
         const sliderResult = renderContextSlider(getContextSliderMode(item), displayPercentage, { item, settings, context }, format);
         return formatRawOrLabeledValue(item, this.getLabelPrefix(item), sliderResult ?? formatPercent(displayPercentage, format));

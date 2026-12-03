@@ -21,6 +21,11 @@ export class GitDeletionsWidget extends GitLineCountWidget {
         return changes.deletions === 0;
     }
 
+    // The lines removed, for threshold colors
+    protected countLines(changes: GitChangeCounts): number {
+        return changes.deletions;
+    }
+
     protected formatCounts(item: WidgetItem, changes: GitChangeCounts): string {
         return `${getSlotSymbol(item, DELETIONS_SLOT)}${changes.deletions}`;
     }

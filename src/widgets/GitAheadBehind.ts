@@ -3,6 +3,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetEditorProps,
@@ -28,6 +29,10 @@ import {
 const AHEAD_SLOT: SymbolSlot = { id: 'symbolAhead', label: 'Ahead', defaultSymbol: '↑' };
 const BEHIND_SLOT: SymbolSlot = { id: 'symbolBehind', label: 'Behind', defaultSymbol: '↓' };
 
+// The preview's sample: 2 commits ahead, 3 behind
+const PREVIEW_AHEAD = 2;
+const PREVIEW_BEHIND = 3;
+
 const ZERO_HIDEABLE_STATE: HideableState = { key: 'zero', label: 'when not diverged (↑0↓0)', defaultEnabled: true };
 
 export class GitAheadBehindWidget implements Widget {
@@ -50,8 +55,8 @@ export class GitAheadBehindWidget implements Widget {
 
         if (context.isPreview) {
             if (item.rawValue)
-                return '2,3';
-            return `${aheadSymbol}2${behindSymbol}3`;
+                return `${PREVIEW_AHEAD},${PREVIEW_BEHIND}`;
+            return `${aheadSymbol}${PREVIEW_AHEAD}${behindSymbol}${PREVIEW_BEHIND}`;
         }
 
         if (!isInsideGitWorkTree(context)) {
@@ -93,6 +98,8 @@ export class GitAheadBehindWidget implements Widget {
     }
 
     getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        if (context.isPreview)
+            return PREVIEW_AHEAD + PREVIEW_BEHIND;
         if (!isInsideGitWorkTree(context))
             return null;
         const result = getGitAheadBehind(context);
@@ -100,6 +107,10 @@ export class GitAheadBehindWidget implements Widget {
             return null;
         // Return total divergence (ahead + behind)
         return result.ahead + result.behind;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
     }
 
     supportsRawValue(): boolean { return true; }

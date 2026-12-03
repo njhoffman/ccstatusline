@@ -1,6 +1,7 @@
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -16,6 +17,7 @@ const LABEL = 'API: ';
 // The share over the first seconds is mostly the first request, so the widget
 // waits for a full minute of session time, as Session Cost Rate does
 const MIN_DURATION_MS = 60 * 1000;
+const PREVIEW_SHARE = 42;
 
 /**
  * The share of the session's clock time spent in API requests, in percent, or
@@ -44,9 +46,17 @@ export class ApiTimeShareWidget implements Widget {
         return { displayText: this.getDisplayName() };
     }
 
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        return context.isPreview ? PREVIEW_SHARE : getApiTimeShare(context);
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('percent', item, settings);
-        const share = context.isPreview ? 42 : getApiTimeShare(context);
+        const share = this.getNumericValue(context, item);
         if (share === null) {
             return null;
         }

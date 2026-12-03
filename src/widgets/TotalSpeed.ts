@@ -3,6 +3,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetEditorProps,
@@ -17,6 +18,7 @@ import {
     getSpeedWidgetEditorDisplay,
     getSpeedWidgetHideableStates,
     getSpeedWidgetLabel,
+    getSpeedWidgetNumericValue,
     renderSpeedWidgetEditor,
     renderSpeedWidgetValue
 } from './shared/speed-widget';
@@ -34,6 +36,14 @@ export class TotalSpeedWidget implements Widget {
 
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         return renderSpeedWidgetValue('total', item, context, settings);
+    }
+
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        return getSpeedWidgetNumericValue('total', item, context);
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
     }
 
     getCustomKeybinds(): CustomKeybind[] {

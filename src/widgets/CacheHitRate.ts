@@ -3,6 +3,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -11,6 +12,7 @@ import {
     formatPercent,
     resolveNumberFormat
 } from '../utils/number-format';
+import { HIT_RATE_PRESET } from '../utils/threshold-colors';
 
 import {
     getCacheHitRate,
@@ -27,6 +29,20 @@ import { isHidden } from './shared/hideable';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 
 const LABEL = 'Cache Hit: ';
+const PREVIEW_HIT_RATE = 87;
+
+// The hit rate shown, as 0-100 (0 when nothing went through the cache), or
+// null without cache data; the preview's sample in preview
+function getHitRatePercent(item: WidgetItem, context: RenderContext): number | null {
+    if (context.isPreview) {
+        return PREVIEW_HIT_RATE;
+    }
+    const tokens = getCacheTokens(context, isCacheSessionScope(item));
+    if (!tokens) {
+        return null;
+    }
+    return getCacheHitRate(tokens) ?? 0;
+}
 
 export class CacheHitRateWidget implements Widget {
     getDefaultColor(): string { return 'green'; }
@@ -47,21 +63,20 @@ export class CacheHitRateWidget implements Widget {
         return handleCacheOptionsAction(action, item);
     }
 
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        return getHitRatePercent(item, context);
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return HIT_RATE_PRESET;
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('percent', item, settings);
-        if (context.isPreview) {
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), formatPercent(87, format));
-        }
-
-        const hideWhenEmpty = isHidden(item, CACHE_EMPTY_HIDEABLE_STATE.key);
-        const tokens = getCacheTokens(context, isCacheSessionScope(item));
-        if (!tokens) {
-            return hideWhenEmpty ? null : formatRawOrLabeledValue(item, this.getLabelPrefix(), 'n/a');
-        }
-
-        const hitRate = getCacheHitRate(tokens);
+        const hitRate = getHitRatePercent(item, context);
+        const hideWhenEmpty = !context.isPreview && isHidden(item, CACHE_EMPTY_HIDEABLE_STATE.key);
         if (hitRate === null) {
-            return hideWhenEmpty ? null : formatRawOrLabeledValue(item, this.getLabelPrefix(), formatPercent(0, format));
+            return hideWhenEmpty ? null : formatRawOrLabeledValue(item, this.getLabelPrefix(), 'n/a');
         }
 
         if (hitRate === 0 && hideWhenEmpty) {

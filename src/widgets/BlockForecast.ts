@@ -2,6 +2,7 @@ import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -10,6 +11,7 @@ import {
     formatPercent,
     resolveNumberFormat
 } from '../utils/number-format';
+import { getPercentPreset } from '../utils/threshold-colors';
 
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 import {
@@ -42,24 +44,35 @@ export class BlockForecastWidget implements Widget {
         return action === 'toggle-invert' ? toggleUsageInverted(item) : null;
     }
 
+    // The projected percentage, used or left by the item's direction; null
+    // without a forecast
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        const projectedPercent = context.isPreview ? PREVIEW_PROJECTED_PERCENT : context.sessionForecast?.projectedPercent;
+        if (projectedPercent === undefined) {
+            return null;
+        }
+        return isUsageInverted(item) ? 100 - projectedPercent : projectedPercent;
+    }
+
+    getThresholdPreset(item: WidgetItem): ThresholdStop[] {
+        return getPercentPreset(isUsageInverted(item));
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('percent', item, settings);
-        const inverted = isUsageInverted(item);
-        const shown = (usedPercent: number): string => formatPercent(inverted ? 100 - usedPercent : usedPercent, format);
-
-        if (context.isPreview) {
-            return formatRawOrLabeledValue(item, LABEL, shown(PREVIEW_PROJECTED_PERCENT));
+        const projectedPercent = this.getNumericValue(context, item);
+        if (projectedPercent === null) {
+            return null;
         }
 
+        const projected = formatPercent(projectedPercent, format);
         const forecast = context.sessionForecast;
-        if (!forecast) {
-            return null;
-        }
-
-        // Nothing to add when the projection would only repeat the current value.
-        const projected = shown(forecast.projectedPercent);
-        if (projected === shown(forecast.currentPercent)) {
-            return null;
+        if (!context.isPreview && forecast) {
+            // Nothing to add when the projection would only repeat the current value.
+            const currentPercent = isUsageInverted(item) ? 100 - forecast.currentPercent : forecast.currentPercent;
+            if (projected === formatPercent(currentPercent, format)) {
+                return null;
+            }
         }
 
         return formatRawOrLabeledValue(item, LABEL, projected);

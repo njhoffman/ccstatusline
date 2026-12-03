@@ -10,6 +10,7 @@ import {
 import type { RenderContext } from '../../types';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
+import { USED_PERCENT_PRESET } from '../../utils/threshold-colors';
 import { getWidget } from '../../utils/widgets';
 import { ContextBarWidget } from '../ContextBar';
 import { ContextLengthWidget } from '../ContextLength';
@@ -317,5 +318,68 @@ describe('ContextBarWidget', () => {
 
     it('is registered', () => {
         expect(getWidget('context-bar')).toBeInstanceOf(ContextBarWidget);
+    });
+});
+
+describe('Context Bar, Length and Window threshold colors', () => {
+    // 40k of a 200k window: 20% used
+    const context: RenderContext = {
+        data: {
+            context_window: {
+                context_window_size: 200000,
+                current_usage: {
+                    input_tokens: 20000,
+                    output_tokens: 10000,
+                    cache_creation_input_tokens: 10000,
+                    cache_read_input_tokens: 10000
+                }
+            }
+        }
+    };
+    const metricsOnly: RenderContext = {
+        data: { model: { id: 'claude-sonnet-4-5-20250929' } },
+        tokenMetrics: {
+            inputTokens: 0,
+            outputTokens: 0,
+            cachedTokens: 0,
+            cacheReadTokens: 0,
+            cacheCreationTokens: 0,
+            totalTokens: 0,
+            contextLength: 50000
+        }
+    };
+
+    it('Context Bar reports the used percentage its bar fills to, in every label mode', () => {
+        const widget = new ContextBarWidget();
+        const item: WidgetItem = { id: 'ctx', type: 'context-bar' };
+
+        expect(widget.getNumericValue(context, item)).toBeCloseTo(20);
+        expect(widget.getNumericValue(context, { ...item, metadata: { labels: 'tokens' } })).toBeCloseTo(20);
+        expect(widget.getNumericValue(metricsOnly, item)).toBeCloseTo(25);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(25);
+        expect(widget.getNumericValue({}, item)).toBeNull();
+        // The bar only counts used, so the used preset always applies
+        expect(widget.getThresholdPreset(item)).toEqual(USED_PERCENT_PRESET);
+    });
+
+    it('Context Length reports the tokens in context', () => {
+        const widget = new ContextLengthWidget();
+        const item: WidgetItem = { id: 'len', type: 'context-length' };
+
+        expect(widget.getNumericValue(context, item)).toBe(40000);
+        expect(widget.getNumericValue(metricsOnly, item)).toBe(50000);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(18600);
+        expect(widget.getNumericValue({}, item)).toBeNull();
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+
+    it('Context Window reports the window size in tokens', () => {
+        const widget = new ContextWindowWidget();
+        const item: WidgetItem = { id: 'win', type: 'context-window' };
+
+        expect(widget.getNumericValue(context, item)).toBe(200000);
+        expect(widget.getNumericValue({ data: { model: { id: 'claude-sonnet-4-5-20250929[1m]' } } }, item)).toBe(1000000);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(200000);
+        expect(widget.getThresholdPreset(item)).toEqual([]);
     });
 });

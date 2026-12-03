@@ -1,6 +1,7 @@
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -16,6 +17,7 @@ import { formatTokens } from '../utils/renderer';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 
 const LABEL = 'Win: ';
+const PREVIEW_TOKENS = 200000;
 
 export class ContextWindowWidget implements Widget {
     getDefaultColor(): string { return 'brightBlack'; }
@@ -28,21 +30,28 @@ export class ContextWindowWidget implements Widget {
         return { displayText: this.getDisplayName() };
     }
 
-    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
-        const format = resolveNumberFormat('token', item, settings);
+    // The window size in tokens
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
         if (context.isPreview) {
-            const value = formatTokens(200000, format);
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), value);
+            return PREVIEW_TOKENS;
         }
 
         const modelIdentifier = getModelContextIdentifier(context.data?.model);
         const total = getContextConfig(modelIdentifier, getContextWindowSize(context.data)).maxTokens;
+        return total > 0 ? total : null;
+    }
 
-        if (total <= 0) {
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
+    render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
+        const total = this.getNumericValue(context, item);
+        if (total === null) {
             return null;
         }
 
-        return formatRawOrLabeledValue(item, this.getLabelPrefix(), formatTokens(total, format));
+        return formatRawOrLabeledValue(item, this.getLabelPrefix(), formatTokens(total, resolveNumberFormat('token', item, settings)));
     }
 
     supportsRawValue(): boolean { return true; }

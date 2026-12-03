@@ -7,6 +7,7 @@ import {
 import type { RenderContext } from '../../types/RenderContext';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
+import { getPercentPreset } from '../../utils/threshold-colors';
 import { BlockForecastWidget } from '../BlockForecast';
 
 const ITEM: WidgetItem = { id: 'forecast', type: 'block-forecast' };
@@ -96,5 +97,25 @@ describe('BlockForecastWidget', () => {
         expect(widget.getCustomKeybinds(REMAINING)).toEqual([{ key: 'u', label: '(u) show used', action: 'toggle-invert' }]);
         expect(widget.handleEditorAction('toggle-invert', ITEM)?.metadata?.invert).toBe('true');
         expect(widget.handleEditorAction('toggle-progress', ITEM)).toBeNull();
+    });
+});
+
+describe('BlockForecastWidget threshold colors', () => {
+    const widget = new BlockForecastWidget();
+
+    it('reports the projected percentage, used or left by its direction', () => {
+        expect(widget.getNumericValue(live(42, 83.2), ITEM)).toBe(83.2);
+        expect(widget.getNumericValue(live(42, 83.2), REMAINING)).toBeCloseTo(16.8);
+    });
+
+    it('reports the preview sample in preview, and nothing without a forecast', () => {
+        expect(widget.getNumericValue({ isPreview: true }, ITEM)).toBe(100);
+        expect(widget.getNumericValue({ isPreview: true }, REMAINING)).toBe(0);
+        expect(widget.getNumericValue({ usageData: { sessionUsage: 30 } }, ITEM)).toBeNull();
+    });
+
+    it('starts from the percent preset, flipped when counting what is left', () => {
+        expect(widget.getThresholdPreset(ITEM)).toEqual(getPercentPreset(false));
+        expect(widget.getThresholdPreset(REMAINING)).toEqual(getPercentPreset(true));
     });
 });

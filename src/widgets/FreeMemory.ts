@@ -5,6 +5,7 @@ import type { NumberFormat } from '../types/NumberFormat';
 import type { RenderContext } from '../types/RenderContext';
 import type { Settings } from '../types/Settings';
 import type {
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -18,6 +19,10 @@ import {
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 
 const LABEL = 'Mem: ';
+const GIB = 1024 ** 3;
+// The preview's sample: 12.4G used of 16G
+const PREVIEW_USED_BYTES = 12.4 * GIB;
+const PREVIEW_TOTAL_BYTES = 16 * GIB;
 
 function formatBytes(bytes: number, format: NumberFormat): string {
     const GB = 1024 ** 3;
@@ -74,6 +79,18 @@ function getUsedMemoryMacOS(): number | null {
     }
 }
 
+// Used and total memory in bytes; the preview's sample in preview
+function getMemory(context: RenderContext): { used: number; total: number } {
+    if (context.isPreview) {
+        return { used: PREVIEW_USED_BYTES, total: PREVIEW_TOTAL_BYTES };
+    }
+
+    const total = os.totalmem();
+    // macOS counts used memory like htop does (Active + Wired)
+    const used = (os.platform() === 'darwin' ? getUsedMemoryMacOS() : null) ?? (total - os.freemem());
+    return { used, total };
+}
+
 export class FreeMemoryWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows system memory usage (used/total)'; }
@@ -84,24 +101,18 @@ export class FreeMemoryWidget implements Widget {
         return { displayText: this.getDisplayName() };
     }
 
+    // The used memory in GiB (the G the widget shows), not the total after it
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        return getMemory(context).used / GIB;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return [];
+    }
+
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const format = resolveNumberFormat('memory', item, settings);
-        if (context.isPreview) {
-            const value = `${formatBytes(12.4 * 1024 ** 3, format)}/${formatBytes(16 * 1024 ** 3, format)}`;
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), value);
-        }
-
-        const total = os.totalmem();
-        let used: number;
-
-        if (os.platform() === 'darwin') {
-            // Use htop-style calculation on macOS
-            used = getUsedMemoryMacOS() ?? (total - os.freemem());
-        } else {
-            // Fallback for other platforms
-            used = total - os.freemem();
-        }
-
+        const { used, total } = getMemory(context);
         const value = `${formatBytes(used, format)}/${formatBytes(total, format)}`;
 
         return formatRawOrLabeledValue(item, this.getLabelPrefix(), value);

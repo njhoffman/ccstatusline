@@ -107,3 +107,31 @@ describe('GitAheadBehindWidget', () => {
         expect(render({ metadata: { hide: 'no-git' }, rawValue: true })).toBe('0,0');
     });
 });
+
+describe('GitAheadBehindWidget threshold colors', () => {
+    const widget = new GitAheadBehindWidget();
+    const item: WidgetItem = { id: 'git-ahead-behind', type: 'git-ahead-behind' };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        clearGitCache();
+    });
+
+    it('reports the total divergence, the preview sample in preview', () => {
+        mockExecFileSync.mockReturnValueOnce('true\n');
+        mockExecFileSync.mockReturnValueOnce('2\t3\n');
+
+        expect(widget.getNumericValue({}, item)).toBe(5);
+        expect(widget.getNumericValue({ isPreview: true }, item)).toBe(5);
+    });
+
+    it('reports nothing outside a work tree', () => {
+        mockExecFileSync.mockReturnValue('false\n');
+
+        expect(widget.getNumericValue({}, item)).toBeNull();
+    });
+
+    it('has no preset', () => {
+        expect(widget.getThresholdPreset(item)).toEqual([]);
+    });
+});

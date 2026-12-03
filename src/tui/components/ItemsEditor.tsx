@@ -10,6 +10,7 @@ import React, {
     useState
 } from 'react';
 
+import { getColorLevelString } from '../../types/ColorLevel';
 import type { Settings } from '../../types/Settings';
 import type {
     CustomKeybind,
@@ -24,6 +25,10 @@ import {
     getNumberFormatModifierText
 } from '../../utils/number-format';
 import { canDetectTerminalWidth } from '../../utils/terminal';
+import {
+    getThresholdModifierText,
+    supportsThresholds
+} from '../../utils/threshold-colors';
 import {
     filterWidgetCatalog,
     getMatchSegments,
@@ -52,6 +57,11 @@ import {
 import { ConfirmDialog } from './ConfirmDialog';
 import { HideStatesEditor } from './HideStatesEditor';
 import { LabelEditor } from './LabelEditor';
+import {
+    EDIT_THRESHOLDS_ACTION,
+    ThresholdEditor,
+    getThresholdKeybind
+} from './ThresholdEditor';
 import {
     EDIT_WIDTH_ACTION,
     WidthEditor,
@@ -239,6 +249,12 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
 
         // Every widget can be given a width; like 'h', widgets leave 'W' unbound
         keybinds.push(getWidthKeybind());
+
+        // Numeric widgets that opt in get the threshold color editor; like 'W',
+        // 'T' stays unbound
+        if (supportsThresholds(widgetImpl)) {
+            keybinds.push(getThresholdKeybind());
+        }
 
         // Widgets with a bar get the bar style editor; like 'W', 'B' stays unbound
         if (widgetImpl.hasProgressBar?.()) {
@@ -505,6 +521,18 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
         );
     }
 
+    if (customEditorWidget?.action === EDIT_THRESHOLDS_ACTION) {
+        return (
+            <ThresholdEditor
+                widget={customEditorWidget.widget}
+                preset={customEditorWidget.impl.getThresholdPreset?.(customEditorWidget.widget) ?? []}
+                colorLevel={getColorLevelString(settings.colorLevel)}
+                onComplete={handleEditorComplete}
+                onCancel={handleEditorCancel}
+            />
+        );
+    }
+
     if (customEditorWidget?.action === EDIT_WIDTH_ACTION) {
         return (
             <WidthEditor
@@ -765,6 +793,9 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                                 const labelModifierText = !widget.rawValue && widgetImpl?.getLabelPrefix?.(widget) !== undefined
                                     ? getLabelModifierText(widget)
                                     : undefined;
+                                const thresholdModifierText = supportsThresholds(widgetImpl)
+                                    ? getThresholdModifierText(widget)
+                                    : undefined;
 
                                 return (
                                     <Box key={widget.id} flexDirection='row' flexWrap='nowrap'>
@@ -801,6 +832,12 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                                                 <Text dimColor>
                                                     {' '}
                                                     {labelModifierText}
+                                                </Text>
+                                            )}
+                                            {thresholdModifierText && (
+                                                <Text dimColor>
+                                                    {' '}
+                                                    {thresholdModifierText}
                                                 </Text>
                                             )}
                                             {supportsRawValue && widget.rawValue && <Text dimColor> (raw value)</Text>}
