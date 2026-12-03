@@ -121,6 +121,10 @@ import {
     List,
     type ListEntry
 } from './components/List';
+import {
+    PreviewRefreshContext,
+    getPreviewRefreshSeconds
+} from './preview-refresh';
 
 const GITHUB_REPO_URL = 'https://github.com/sirmalloc/ccstatusline';
 
@@ -1354,407 +1358,409 @@ export const App: React.FC = () => {
         : settings.lines;
 
     return (
-        <Box flexDirection='column'>
-            <Box marginBottom={1}>
-                <Text bold>
-                    <Gradient name='retro'>
-                        CCStatusline Configuration
-                    </Gradient>
-                </Text>
-                <Text bold>
-                    {` | ${runningVersion && `v${runningVersion}`}`}
-                </Text>
-                {devReloadStateFile && <Text dimColor>  dev reload: ctrl+r</Text>}
-                {flashMessage && (
-                    <Text color={flashMessage.color} bold>
-                        {`  ${flashMessage.text}`}
+        <PreviewRefreshContext.Provider value={getPreviewRefreshSeconds(currentRefreshInterval)}>
+            <Box flexDirection='column'>
+                <Box marginBottom={1}>
+                    <Text bold>
+                        <Gradient name='retro'>
+                            CCStatusline Configuration
+                        </Gradient>
                     </Text>
+                    <Text bold>
+                        {` | ${runningVersion && `v${runningVersion}`}`}
+                    </Text>
+                    {devReloadStateFile && <Text dimColor>  dev reload: ctrl+r</Text>}
+                    {flashMessage && (
+                        <Text color={flashMessage.color} bold>
+                            {`  ${flashMessage.text}`}
+                        </Text>
+                    )}
+                </Box>
+                {configWarning && (
+                    <Text color='red' wrap='wrap'>{configWarning}</Text>
                 )}
-            </Box>
-            {configWarning && (
-                <Text color='red' wrap='wrap'>{configWarning}</Text>
-            )}
-            {configNotice && (
-                <Text color='yellow' wrap='wrap'>{configNotice}</Text>
-            )}
-            {isCustomConfigPath() && (
-                <Text dimColor>{`Config: ${getConfigPath()}`}</Text>
-            )}
+                {configNotice && (
+                    <Text color='yellow' wrap='wrap'>{configNotice}</Text>
+                )}
+                {isCustomConfigPath() && (
+                    <Text dimColor>{`Config: ${getConfigPath()}`}</Text>
+                )}
 
-            <StatusLinePreview
-                lines={previewLines}
-                terminalWidth={terminalWidth}
-                settings={settings}
-            />
+                <StatusLinePreview
+                    lines={previewLines}
+                    terminalWidth={terminalWidth}
+                    settings={settings}
+                />
 
-            <Box marginTop={1}>
-                {screen === 'main' && (
-                    <MainMenu
-                        onSelect={(value, index) => {
+                <Box marginTop={1}>
+                    {screen === 'main' && (
+                        <MainMenu
+                            onSelect={(value, index) => {
                             // Only persist menu selection if not exiting
-                            if (value !== 'save' && value !== 'exit') {
-                                setMenuSelections(prev => ({ ...prev, main: index }));
-                            }
+                                if (value !== 'save' && value !== 'exit') {
+                                    setMenuSelections(prev => ({ ...prev, main: index }));
+                                }
 
-                            void handleMainMenuSelect(value);
-                        }}
-                        isClaudeInstalled={isClaudeInstalled}
-                        hasChanges={hasChanges}
-                        initialSelection={menuSelections.main}
-                        onSelectionChange={(index) => { setMenuSelections(prev => ({ ...prev, main: index })); }}
-                        powerlineFontStatus={powerlineFontStatus}
-                        installation={effectiveInstallation}
-                    />
-                )}
-                {screen === 'quitPrompt' && (
-                    <QuitPrompt
-                        onSelect={(action) => {
-                            setScreen('main');
-                            if (action !== 'cancel') {
-                                void handleMainMenuSelect(action);
-                            }
-                        }}
-                    />
-                )}
-                {screen === 'lines' && (
-                    <LineSelector
-                        lines={settings.lines}
-                        onSelect={(line) => {
-                            setMenuSelections(prev => ({ ...prev, lines: line }));
-                            handleLineSelect(line);
-                        }}
-                        onLinesUpdate={updateLines}
-                        onBack={() => {
+                                void handleMainMenuSelect(value);
+                            }}
+                            isClaudeInstalled={isClaudeInstalled}
+                            hasChanges={hasChanges}
+                            initialSelection={menuSelections.main}
+                            onSelectionChange={(index) => { setMenuSelections(prev => ({ ...prev, main: index })); }}
+                            powerlineFontStatus={powerlineFontStatus}
+                            installation={effectiveInstallation}
+                        />
+                    )}
+                    {screen === 'quitPrompt' && (
+                        <QuitPrompt
+                            onSelect={(action) => {
+                                setScreen('main');
+                                if (action !== 'cancel') {
+                                    void handleMainMenuSelect(action);
+                                }
+                            }}
+                        />
+                    )}
+                    {screen === 'lines' && (
+                        <LineSelector
+                            lines={settings.lines}
+                            onSelect={(line) => {
+                                setMenuSelections(prev => ({ ...prev, lines: line }));
+                                handleLineSelect(line);
+                            }}
+                            onLinesUpdate={updateLines}
+                            onBack={() => {
                             // Save that we came from 'lines' menu (index 0)
                             // Clear the line selection so it resets next time we enter
-                            setMenuSelections(prev => ({ ...prev, main: 0 }));
-                            setScreen('main');
-                        }}
-                        initialSelection={menuSelections.lines}
-                        onSelectionChange={handleLineSelectionChange}
-                        title='Select Line to Edit Items'
-                        allowEditing={true}
-                    />
-                )}
-                {screen === 'items' && (
-                    <ItemsEditor
-                        widgets={settings.lines[selectedLine] ?? []}
-                        onUpdate={(widgets) => { updateLine(selectedLine, widgets); }}
-                        onPreviewChange={setPreviewWidgets}
-                        initialSelectedIndex={itemsCursor}
-                        onSelectedIndexChange={setItemsCursor}
-                        onBack={() => {
+                                setMenuSelections(prev => ({ ...prev, main: 0 }));
+                                setScreen('main');
+                            }}
+                            initialSelection={menuSelections.lines}
+                            onSelectionChange={handleLineSelectionChange}
+                            title='Select Line to Edit Items'
+                            allowEditing={true}
+                        />
+                    )}
+                    {screen === 'items' && (
+                        <ItemsEditor
+                            widgets={settings.lines[selectedLine] ?? []}
+                            onUpdate={(widgets) => { updateLine(selectedLine, widgets); }}
+                            onPreviewChange={setPreviewWidgets}
+                            initialSelectedIndex={itemsCursor}
+                            onSelectedIndexChange={setItemsCursor}
+                            onBack={() => {
                             // When going back to lines menu, preserve which line was selected
-                            setMenuSelections(prev => ({ ...prev, lines: selectedLine }));
-                            setScreen('lines');
-                        }}
-                        onSwitchToColors={(index) => {
-                            setColorsWidgetId(settings.lines[selectedLine]?.[index]?.id);
-                            // A Powerline theme owns the colors: the line list says so
-                            setScreen(isColorEditingBlocked(settings) ? 'colorLines' : 'colors');
-                        }}
-                        lineNumber={selectedLine + 1}
-                        settings={settings}
-                    />
-                )}
-                {screen === 'colorLines' && (
-                    <LineSelector
-                        lines={settings.lines}
-                        onLinesUpdate={updateLines}
-                        onSelect={(line) => {
-                            setMenuSelections(prev => ({ ...prev, lines: line }));
-                            setSelectedLine(line);
-                            setColorsWidgetId(undefined);
-                            setScreen('colors');
-                        }}
-                        onBack={() => {
+                                setMenuSelections(prev => ({ ...prev, lines: selectedLine }));
+                                setScreen('lines');
+                            }}
+                            onSwitchToColors={(index) => {
+                                setColorsWidgetId(settings.lines[selectedLine]?.[index]?.id);
+                                // A Powerline theme owns the colors: the line list says so
+                                setScreen(isColorEditingBlocked(settings) ? 'colorLines' : 'colors');
+                            }}
+                            lineNumber={selectedLine + 1}
+                            settings={settings}
+                        />
+                    )}
+                    {screen === 'colorLines' && (
+                        <LineSelector
+                            lines={settings.lines}
+                            onLinesUpdate={updateLines}
+                            onSelect={(line) => {
+                                setMenuSelections(prev => ({ ...prev, lines: line }));
+                                setSelectedLine(line);
+                                setColorsWidgetId(undefined);
+                                setScreen('colors');
+                            }}
+                            onBack={() => {
                             // Save that we came from 'colors' menu (index 1)
-                            setMenuSelections(prev => ({ ...prev, main: 1 }));
-                            setScreen('main');
-                        }}
-                        initialSelection={menuSelections.lines}
-                        onSelectionChange={handleLineSelectionChange}
-                        title='Select Line to Edit Colors'
-                        blockIfPowerlineActive={true}
-                        settings={settings}
-                        allowEditing={false}
-                    />
-                )}
-                {screen === 'colors' && (
-                    <ColorMenu
-                        widgets={settings.lines[selectedLine] ?? []}
-                        lineIndex={selectedLine}
-                        settings={settings}
-                        onUpdate={(updatedWidgets) => {
+                                setMenuSelections(prev => ({ ...prev, main: 1 }));
+                                setScreen('main');
+                            }}
+                            initialSelection={menuSelections.lines}
+                            onSelectionChange={handleLineSelectionChange}
+                            title='Select Line to Edit Colors'
+                            blockIfPowerlineActive={true}
+                            settings={settings}
+                            allowEditing={false}
+                        />
+                    )}
+                    {screen === 'colors' && (
+                        <ColorMenu
+                            widgets={settings.lines[selectedLine] ?? []}
+                            lineIndex={selectedLine}
+                            settings={settings}
+                            onUpdate={(updatedWidgets) => {
                             // Update only the selected line
-                            const newLines = [...settings.lines];
-                            newLines[selectedLine] = updatedWidgets;
-                            setSettings({ ...settings, lines: newLines });
-                        }}
-                        onBack={() => {
+                                const newLines = [...settings.lines];
+                                newLines[selectedLine] = updatedWidgets;
+                                setSettings({ ...settings, lines: newLines });
+                            }}
+                            onBack={() => {
                             // Go back to line selection for colors
-                            setScreen('colorLines');
-                        }}
-                        initialWidgetId={colorsWidgetId}
-                        onSwitchToItems={(widgetId) => {
-                            const index = (settings.lines[selectedLine] ?? []).findIndex(widget => widget.id === widgetId);
-                            setItemsCursor(Math.max(0, index));
-                            setScreen('items');
-                        }}
-                    />
-                )}
-                {screen === 'terminalConfig' && (
-                    <TerminalOptionsMenu
-                        settings={settings}
-                        onUpdate={(updatedSettings) => {
-                            setSettings(updatedSettings);
-                        }}
-                        onBack={() => {
+                                setScreen('colorLines');
+                            }}
+                            initialWidgetId={colorsWidgetId}
+                            onSwitchToItems={(widgetId) => {
+                                const index = (settings.lines[selectedLine] ?? []).findIndex(widget => widget.id === widgetId);
+                                setItemsCursor(Math.max(0, index));
+                                setScreen('items');
+                            }}
+                        />
+                    )}
+                    {screen === 'terminalConfig' && (
+                        <TerminalOptionsMenu
+                            settings={settings}
+                            onUpdate={(updatedSettings) => {
+                                setSettings(updatedSettings);
+                            }}
+                            onBack={() => {
                             // Save that we came from 'terminalConfig' menu (index 4)
-                            setMenuSelections(prev => ({ ...prev, main: 4 }));
-                            setScreen('main');
-                        }}
-                    />
-                )}
-                {screen === 'globalOverrides' && (
-                    <GlobalOverridesMenu
-                        settings={settings}
-                        onUpdate={(updatedSettings) => {
-                            setSettings(updatedSettings);
-                        }}
-                        onBack={() => {
+                                setMenuSelections(prev => ({ ...prev, main: 4 }));
+                                setScreen('main');
+                            }}
+                        />
+                    )}
+                    {screen === 'globalOverrides' && (
+                        <GlobalOverridesMenu
+                            settings={settings}
+                            onUpdate={(updatedSettings) => {
+                                setSettings(updatedSettings);
+                            }}
+                            onBack={() => {
                             // Save that we came from 'globalOverrides' menu (index 4)
-                            setMenuSelections(prev => ({ ...prev, main: 5 }));
-                            setScreen('main');
-                        }}
-                    />
-                )}
-                {screen === 'confirm' && confirmDialog && (
-                    <ConfirmDialog
-                        message={confirmDialog.message}
-                        busy={actionInFlight}
-                        onConfirm={() => {
-                            runActionOnce(confirmDialog.action);
-                        }}
-                        onCancel={() => {
-                            setScreen(getConfirmCancelScreen(confirmDialog));
-                            setConfirmDialog(null);
-                        }}
-                    />
-                )}
-                {screen === 'flowNotice' && flowNotice && (
-                    <FlowNotice
-                        {...flowNotice}
-                        onContinue={() => {
-                            if (flowNotice.continueScreen === 'exit') {
-                                exit();
-                                return;
-                            }
-                            setScreen(flowNotice.continueScreen);
-                            setFlowNotice(null);
-                        }}
-                    />
-                )}
-                {screen === 'install' && (
-                    <InstallMenu
-                        commandAvailability={commandAvailability}
-                        localCommandAvailable={localCommandAvailable}
-                        currentVersion={getPackageVersion()}
-                        existingStatusLine={existingStatusLine}
-                        onSelect={(selection) => {
-                            if (selection.packageManager) {
+                                setMenuSelections(prev => ({ ...prev, main: 5 }));
+                                setScreen('main');
+                            }}
+                        />
+                    )}
+                    {screen === 'confirm' && confirmDialog && (
+                        <ConfirmDialog
+                            message={confirmDialog.message}
+                            busy={actionInFlight}
+                            onConfirm={() => {
+                                runActionOnce(confirmDialog.action);
+                            }}
+                            onCancel={() => {
+                                setScreen(getConfirmCancelScreen(confirmDialog));
+                                setConfirmDialog(null);
+                            }}
+                        />
+                    )}
+                    {screen === 'flowNotice' && flowNotice && (
+                        <FlowNotice
+                            {...flowNotice}
+                            onContinue={() => {
+                                if (flowNotice.continueScreen === 'exit') {
+                                    exit();
+                                    return;
+                                }
+                                setScreen(flowNotice.continueScreen);
+                                setFlowNotice(null);
+                            }}
+                        />
+                    )}
+                    {screen === 'install' && (
+                        <InstallMenu
+                            commandAvailability={commandAvailability}
+                            localCommandAvailable={localCommandAvailable}
+                            currentVersion={getPackageVersion()}
+                            existingStatusLine={existingStatusLine}
+                            onSelect={(selection) => {
+                                if (selection.packageManager) {
+                                    setMenuSelections(prev => ({
+                                        ...prev,
+                                        installPackage: selection.packageManager === 'bun' ? 1 : 0
+                                    }));
+                                }
+                                handleInstallSelection(selection);
+                            }}
+                            onCancel={handleInstallMenuCancel}
+                            initialPackageSelection={menuSelections.installPackage}
+                        />
+                    )}
+                    {screen === 'manageInstallation' && (
+                        <ManageInstallationMenu
+                            installation={effectiveInstallation}
+                            activeCommand={activeGlobalCommand}
+                            onSelect={handleManageInstallationSelect}
+                            onBack={() => {
                                 setMenuSelections(prev => ({
                                     ...prev,
-                                    installPackage: selection.packageManager === 'bun' ? 1 : 0
+                                    main: getMainMenuInstallSelectionIndex(true, effectiveInstallation)
                                 }));
-                            }
-                            handleInstallSelection(selection);
-                        }}
-                        onCancel={handleInstallMenuCancel}
-                        initialPackageSelection={menuSelections.installPackage}
-                    />
-                )}
-                {screen === 'manageInstallation' && (
-                    <ManageInstallationMenu
-                        installation={effectiveInstallation}
-                        activeCommand={activeGlobalCommand}
-                        onSelect={handleManageInstallationSelect}
-                        onBack={() => {
-                            setMenuSelections(prev => ({
-                                ...prev,
-                                main: getMainMenuInstallSelectionIndex(true, effectiveInstallation)
-                            }));
-                            setScreen('main');
-                        }}
-                    />
-                )}
-                {screen === 'uninstallOptions' && (
-                    <UninstallMenu
-                        installations={globalPackageInstallations}
-                        onSelect={(selection) => {
-                            handleUninstallSelection(selection, 'uninstallOptions');
-                        }}
-                        onBack={() => {
-                            setScreen('manageInstallation');
-                        }}
-                    />
-                )}
-                {screen === 'updates' && (
-                    <UpdateCheckerMenu
-                        state={updateCheckerState}
-                        onBack={() => {
-                            setScreen(updatesReturnScreen);
-                        }}
-                        onRefresh={handleUpdateCheck}
-                        onRunAction={handleRunUpdateAction}
-                    />
-                )}
-                {screen === 'refreshInterval' && (
-                    <RefreshIntervalMenu
-                        currentInterval={currentRefreshInterval}
-                        supportsRefreshInterval={supportsRefreshInterval}
-                        isClaudeInstalled={isClaudeInstalled}
-                        gitCacheTtlSeconds={settings.gitCacheTtlSeconds}
-                        terminalWidthCacheTtlSeconds={settings.terminalWidthCacheTtlSeconds}
-                        stickyWidthSeconds={settings.stickyWidthSeconds}
-                        customCommandCacheTtlSeconds={settings.customCommandCacheTtlSeconds}
-                        onUpdate={(interval) => {
-                            const previous = currentRefreshInterval;
-                            setCurrentRefreshInterval(interval);
-                            void setRefreshInterval(interval)
-                                .then(() => {
-                                    setFlashMessage({
-                                        text: '✓ Refresh interval updated',
-                                        color: 'green'
+                                setScreen('main');
+                            }}
+                        />
+                    )}
+                    {screen === 'uninstallOptions' && (
+                        <UninstallMenu
+                            installations={globalPackageInstallations}
+                            onSelect={(selection) => {
+                                handleUninstallSelection(selection, 'uninstallOptions');
+                            }}
+                            onBack={() => {
+                                setScreen('manageInstallation');
+                            }}
+                        />
+                    )}
+                    {screen === 'updates' && (
+                        <UpdateCheckerMenu
+                            state={updateCheckerState}
+                            onBack={() => {
+                                setScreen(updatesReturnScreen);
+                            }}
+                            onRefresh={handleUpdateCheck}
+                            onRunAction={handleRunUpdateAction}
+                        />
+                    )}
+                    {screen === 'refreshInterval' && (
+                        <RefreshIntervalMenu
+                            currentInterval={currentRefreshInterval}
+                            supportsRefreshInterval={supportsRefreshInterval}
+                            isClaudeInstalled={isClaudeInstalled}
+                            gitCacheTtlSeconds={settings.gitCacheTtlSeconds}
+                            terminalWidthCacheTtlSeconds={settings.terminalWidthCacheTtlSeconds}
+                            stickyWidthSeconds={settings.stickyWidthSeconds}
+                            customCommandCacheTtlSeconds={settings.customCommandCacheTtlSeconds}
+                            onUpdate={(interval) => {
+                                const previous = currentRefreshInterval;
+                                setCurrentRefreshInterval(interval);
+                                void setRefreshInterval(interval)
+                                    .then(() => {
+                                        setFlashMessage({
+                                            text: '✓ Refresh interval updated',
+                                            color: 'green'
+                                        });
+                                    })
+                                    .catch(() => {
+                                        setCurrentRefreshInterval(previous);
+                                        setFlashMessage({
+                                            text: '✗ Failed to save refresh interval',
+                                            color: 'red'
+                                        });
                                     });
-                                })
-                                .catch(() => {
-                                    setCurrentRefreshInterval(previous);
-                                    setFlashMessage({
-                                        text: '✗ Failed to save refresh interval',
-                                        color: 'red'
-                                    });
+                                setScreen('main');
+                            }}
+                            onGitCacheTtlUpdate={(ttlSeconds) => {
+                                setSettings({
+                                    ...settings,
+                                    gitCacheTtlSeconds: ttlSeconds
                                 });
-                            setScreen('main');
-                        }}
-                        onGitCacheTtlUpdate={(ttlSeconds) => {
-                            setSettings({
-                                ...settings,
-                                gitCacheTtlSeconds: ttlSeconds
-                            });
-                            setFlashMessage({
-                                text: '✓ Git cache TTL updated',
-                                color: 'green'
-                            });
-                            setScreen('main');
-                        }}
-                        onStickyWidthHoldUpdate={(seconds) => {
-                            setSettings({
-                                ...settings,
-                                stickyWidthSeconds: seconds
-                            });
-                            setFlashMessage({
-                                text: '✓ Sticky width hold updated',
-                                color: 'green'
-                            });
-                            setScreen('main');
-                        }}
-                        onTerminalWidthCacheTtlUpdate={(ttlSeconds) => {
-                            setSettings({
-                                ...settings,
-                                terminalWidthCacheTtlSeconds: ttlSeconds
-                            });
-                            setFlashMessage({
-                                text: '✓ Terminal Width cache TTL updated',
-                                color: 'green'
-                            });
-                            setScreen('main');
-                        }}
-                        onCustomCommandCacheTtlUpdate={(ttlSeconds) => {
-                            setSettings({
-                                ...settings,
-                                customCommandCacheTtlSeconds: ttlSeconds
-                            });
-                            setFlashMessage({
-                                text: '✓ Custom command cache TTL updated',
-                                color: 'green'
-                            });
-                            setScreen('main');
-                        }}
-                        onBack={() => {
-                            setScreen('main');
-                        }}
-                    />
-                )}
-                {screen === 'widgetStyle' && (
-                    <WidgetStyleSelector
-                        settings={settings}
-                        onUpdate={(updatedSettings) => {
-                            setSettings(updatedSettings);
-                        }}
-                        onBack={() => {
-                            setScreen('main');
-                        }}
-                    />
-                )}
-                {screen === 'powerline' && (
-                    <PowerlineSetup
-                        settings={settings}
-                        powerlineFontStatus={powerlineFontStatus}
-                        onUpdate={(updatedSettings) => {
-                            setSettings(updatedSettings);
-                        }}
-                        onBack={() => {
-                            setScreen('main');
-                        }}
-                        onInstallFonts={() => {
-                            setInstallingFonts(true);
-                            // Add a small delay to allow React to render the "Installing..." message
-                            // before the blocking execSync calls in installPowerlineFonts
-                            setTimeout(() => {
-                                void installPowerlineFonts().then((result) => {
-                                    setInstallingFonts(false);
-                                    setFontInstallMessage(result.message);
-                                    // Refresh font status
-                                    void checkPowerlineFontsAsync().then((asyncStatus) => {
-                                        setPowerlineFontStatus(asyncStatus);
-                                    });
+                                setFlashMessage({
+                                    text: '✓ Git cache TTL updated',
+                                    color: 'green'
                                 });
-                            }, 50);
-                        }}
-                        installingFonts={installingFonts}
-                        fontInstallMessage={fontInstallMessage}
-                        onClearMessage={() => { setFontInstallMessage(null); }}
-                    />
-                )}
+                                setScreen('main');
+                            }}
+                            onStickyWidthHoldUpdate={(seconds) => {
+                                setSettings({
+                                    ...settings,
+                                    stickyWidthSeconds: seconds
+                                });
+                                setFlashMessage({
+                                    text: '✓ Sticky width hold updated',
+                                    color: 'green'
+                                });
+                                setScreen('main');
+                            }}
+                            onTerminalWidthCacheTtlUpdate={(ttlSeconds) => {
+                                setSettings({
+                                    ...settings,
+                                    terminalWidthCacheTtlSeconds: ttlSeconds
+                                });
+                                setFlashMessage({
+                                    text: '✓ Terminal Width cache TTL updated',
+                                    color: 'green'
+                                });
+                                setScreen('main');
+                            }}
+                            onCustomCommandCacheTtlUpdate={(ttlSeconds) => {
+                                setSettings({
+                                    ...settings,
+                                    customCommandCacheTtlSeconds: ttlSeconds
+                                });
+                                setFlashMessage({
+                                    text: '✓ Custom command cache TTL updated',
+                                    color: 'green'
+                                });
+                                setScreen('main');
+                            }}
+                            onBack={() => {
+                                setScreen('main');
+                            }}
+                        />
+                    )}
+                    {screen === 'widgetStyle' && (
+                        <WidgetStyleSelector
+                            settings={settings}
+                            onUpdate={(updatedSettings) => {
+                                setSettings(updatedSettings);
+                            }}
+                            onBack={() => {
+                                setScreen('main');
+                            }}
+                        />
+                    )}
+                    {screen === 'powerline' && (
+                        <PowerlineSetup
+                            settings={settings}
+                            powerlineFontStatus={powerlineFontStatus}
+                            onUpdate={(updatedSettings) => {
+                                setSettings(updatedSettings);
+                            }}
+                            onBack={() => {
+                                setScreen('main');
+                            }}
+                            onInstallFonts={() => {
+                                setInstallingFonts(true);
+                                // Add a small delay to allow React to render the "Installing..." message
+                                // before the blocking execSync calls in installPowerlineFonts
+                                setTimeout(() => {
+                                    void installPowerlineFonts().then((result) => {
+                                        setInstallingFonts(false);
+                                        setFontInstallMessage(result.message);
+                                        // Refresh font status
+                                        void checkPowerlineFontsAsync().then((asyncStatus) => {
+                                            setPowerlineFontStatus(asyncStatus);
+                                        });
+                                    });
+                                }, 50);
+                            }}
+                            installingFonts={installingFonts}
+                            fontInstallMessage={fontInstallMessage}
+                            onClearMessage={() => { setFontInstallMessage(null); }}
+                        />
+                    )}
 
-                {screen === 'exportConfig' && (
-                    <ExportConfigDialog
-                        onExport={(filePath) => { void handleExportConfig(filePath); }}
-                        onCancel={() => { setScreen('main'); }}
-                    />
-                )}
+                    {screen === 'exportConfig' && (
+                        <ExportConfigDialog
+                            onExport={(filePath) => { void handleExportConfig(filePath); }}
+                            onCancel={() => { setScreen('main'); }}
+                        />
+                    )}
 
-                {screen === 'importConfig' && (
-                    <ImportConfigDialog
-                        onFileChosen={(filePath) => { void handleImportFileChosen(filePath); }}
-                        onCancel={() => { setScreen('main'); }}
-                    />
-                )}
+                    {screen === 'importConfig' && (
+                        <ImportConfigDialog
+                            onFileChosen={(filePath) => { void handleImportFileChosen(filePath); }}
+                            onCancel={() => { setScreen('main'); }}
+                        />
+                    )}
 
-                {screen === 'importPreview' && importValidation?.status === 'valid' && (
-                    <ImportPreviewDialog
-                        validation={importValidation}
-                        currentSettings={settings}
-                        onApply={(mode) => { handleImportApply(mode); }}
-                        onCancel={() => {
-                            setImportValidation(null);
-                            setScreen('main');
-                        }}
-                    />
-                )}
+                    {screen === 'importPreview' && importValidation?.status === 'valid' && (
+                        <ImportPreviewDialog
+                            validation={importValidation}
+                            currentSettings={settings}
+                            onApply={(mode) => { handleImportApply(mode); }}
+                            onCancel={() => {
+                                setImportValidation(null);
+                                setScreen('main');
+                            }}
+                        />
+                    )}
+                </Box>
             </Box>
-        </Box>
+        </PreviewRefreshContext.Provider>
     );
 };
 

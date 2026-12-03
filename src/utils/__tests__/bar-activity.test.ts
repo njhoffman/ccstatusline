@@ -9,7 +9,10 @@ import {
     it
 } from 'vitest';
 
-import { isBarActive } from '../bar-activity';
+import {
+    advanceBarTicks,
+    isBarActive
+} from '../bar-activity';
 
 describe('isBarActive', () => {
     let dir: string;
@@ -48,5 +51,32 @@ describe('isBarActive', () => {
         fs.utimesSync(file, 1, 1);
         check(40, 150_000);
         expect(fs.statSync(file).mtimeMs).toBe(1000);
+    });
+});
+
+describe('advanceBarTicks', () => {
+    let dir: string;
+    const tick = (barId = 'b', sessionId = 's') => advanceBarTicks({ sessionId, barId, now: 100_000, cacheDir: dir });
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-bar-ticks-'));
+    });
+
+    afterEach(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('counts each draw of a bar, per bar and per session', () => {
+        expect([tick(), tick(), tick()]).toEqual([1, 2, 3]);
+        expect(tick('other')).toBe(1);
+        expect(tick('b', 't')).toBe(1);
+        expect(tick()).toBe(4);
+    });
+
+    it('keeps the values isBarActive records', () => {
+        isBarActive({ sessionId: 's', barId: 'b', value: 40, now: 100_000, cacheDir: dir });
+        isBarActive({ sessionId: 's', barId: 'b', value: 50, now: 110_000, cacheDir: dir });
+        tick();
+        expect(isBarActive({ sessionId: 's', barId: 'b', value: 50, now: 120_000, cacheDir: dir })).toBe(true);
     });
 });

@@ -3,13 +3,12 @@ import {
     Text,
     useInput
 } from 'ink';
-import React, {
-    useEffect,
-    useState
-} from 'react';
+import React, { useState } from 'react';
 
+import type { Settings } from '../../types/Settings';
 import type {
     CustomKeybind,
+    Widget,
     WidgetItem
 } from '../../types/Widget';
 import {
@@ -19,16 +18,22 @@ import {
     BAR_GRADIENT_OFF,
     BAR_HIGHLIGHT_KEY,
     BAR_REVERSE_KEY,
+    BAR_SPEEDS,
+    BAR_SPEED_FRAMES,
+    BAR_SPEED_KEY,
     BAR_STYLES,
     BAR_STYLE_KEY,
-    SHIMMER_STEP_MS,
+    DEFAULT_BAR_SPEED,
     TRAFFIC_GRADIENT,
     drawBar,
+    getBarFrame,
+    isBarSpeed,
     isBarStyle,
     parseBarAnimation,
     parseBarGradient,
     parseBarHighlight,
     type BarAnimation,
+    type BarSpeed,
     type BarStyle
 } from '../../utils/bar-style';
 import { GRADIENT_PRESET_NAMES } from '../../utils/gradient';
@@ -37,6 +42,10 @@ import {
     shouldInsertInput,
     withVimArrows
 } from '../../utils/input-guards';
+import {
+    PreviewRefreshContext,
+    usePreviewTicks
+} from '../preview-refresh';
 
 export const EDIT_BAR_STYLE_ACTION = 'edit-bar-style';
 
@@ -55,19 +64,27 @@ export interface BarChoice {
     reverse?: boolean;
     animate?: BarAnimation | false;
     highlight?: string;
+    speed?: BarSpeed;
 }
 
 export type BarScope = 'widget' | 'global';
 
-type Row = 'style' | 'gradient' | 'reverse' | 'animate' | 'highlight';
-const ROWS: Row[] = ['style', 'gradient', 'reverse', 'animate', 'highlight'];
+// width is the sample's width, tried in the editor and not saved
+type Row = 'style' | 'gradient' | 'reverse' | 'animate' | 'highlight' | 'speed' | 'width';
+const ROWS: Row[] = ['style', 'gradient', 'reverse', 'animate', 'highlight', 'speed', 'width'];
 const ROW_LABELS: Record<Row, string> = {
     style: 'Style',
     gradient: 'Gradient',
     reverse: 'Reverse',
     animate: 'Animate',
-    highlight: 'Highlight'
+    highlight: 'Highlight',
+    speed: 'Speed',
+    width: 'Sample width'
 };
+// The sample's width when no widget gives one, and the range to try
+export const SAMPLE_BAR_WIDTH = 16;
+export const MIN_SAMPLE_WIDTH = 4;
+export const MAX_SAMPLE_WIDTH = 60;
 // The rows that take a typed value with x
 const TYPED_ROWS: Row[] = ['gradient', 'highlight'];
 
@@ -99,6 +116,19 @@ export function getGradientChoices(scope: BarScope, current: string | undefined)
 
 export function getReverseChoices(scope: BarScope): (boolean | undefined)[] {
     return scope === 'widget' ? [undefined, true, false] : [undefined, true];
+}
+
+export function getSpeedChoices(): (BarSpeed | undefined)[] {
+    return [undefined, ...BAR_SPEEDS];
+}
+
+/** The sample width after a step: unset (the bar's own) below the minimum, then a cell at a time. */
+export function stepSampleWidth(width: number | undefined, direction: number): number | undefined {
+    if (width === undefined) {
+        return direction > 0 ? MIN_SAMPLE_WIDTH : MAX_SAMPLE_WIDTH;
+    }
+    const next = width + direction;
+    return next < MIN_SAMPLE_WIDTH || next > MAX_SAMPLE_WIDTH ? undefined : next;
 }
 
 export function getAnimateChoices(scope: BarScope): (BarAnimation | false | undefined)[] {
@@ -134,7 +164,9 @@ export function readWidgetBarChoice(widget: WidgetItem): BarChoice {
     const style = metadata[BAR_STYLE_KEY];
     const reverse = metadata[BAR_REVERSE_KEY];
     const highlight = metadata[BAR_HIGHLIGHT_KEY];
+    const speed = metadata[BAR_SPEED_KEY];
     return {
+        speed: isBarSpeed(speed) ? speed : undefined,
         style: isBarStyle(style) ? style : undefined,
         gradient: metadata[BAR_GRADIENT_KEY],
         reverse: reverse === 'true' ? true : reverse === 'false' ? false : undefined,
@@ -151,6 +183,7 @@ export function applyWidgetBarChoice(widget: WidgetItem, choice: BarChoice): Wid
         [BAR_REVERSE_KEY]: _reverse,
         [BAR_ANIMATE_KEY]: _animate,
         [BAR_HIGHLIGHT_KEY]: _highlight,
+        [BAR_SPEED_KEY]: _speed,
         ...rest
     } = widget.metadata ?? {};
     const metadata: Record<string, string> = { ...rest };
@@ -169,10 +202,18 @@ export function applyWidgetBarChoice(widget: WidgetItem, choice: BarChoice): Wid
     if (choice.highlight) {
         metadata[BAR_HIGHLIGHT_KEY] = choice.highlight;
     }
+    if (choice.speed) {
+        metadata[BAR_SPEED_KEY] = choice.speed;
+    }
     return { ...widget, metadata: Object.keys(metadata).length > 0 ? metadata : undefined };
 }
 
-function describe(row: Row, choice: BarChoice, scope: BarScope): string {
+function describeSpeed(speed: BarSpeed): string {
+    const frames = BAR_SPEED_FRAMES[speed];
+    return frames < 1 ? `${speed} (a step every ${1 / frames} draws)` : `${speed} (${frames} step${frames === 1 ? '' : 's'} a draw)`;
+}
+
+function describe(row: Row, choice: BarChoice, scope: BarScope, sampleWidth: number | undefined): string {
     const inherit = scope === 'widget' ? 'inherit' : null;
     switch (row) {
         case 'style':
@@ -185,6 +226,10 @@ function describe(row: Row, choice: BarChoice, scope: BarScope): string {
             return choice.animate === undefined ? (inherit ?? 'off') : (choice.animate === false ? 'off' : choice.animate);
         case 'highlight':
             return choice.highlight ? `#${choice.highlight}` : (inherit ?? 'white');
+        case 'speed':
+            return choice.speed ? describeSpeed(choice.speed) : (inherit ?? describeSpeed(DEFAULT_BAR_SPEED));
+        case 'width':
+            return sampleWidth === undefined ? (scope === 'widget' ? 'the widget\'s own' : `${SAMPLE_BAR_WIDTH} cells`) : `${sampleWidth} cells`;
     }
 }
 
@@ -193,7 +238,9 @@ const HINTS: Record<Row, string> = {
     gradient: 'colors the filled cells by position (needs 256 colors); (x) type stops',
     reverse: 'runs the gradient from its last color to its first',
     animate: 'how the bar moves while its value is changing',
-    highlight: 'the color animations brighten toward; (x) type a hex color'
+    highlight: 'the color animations brighten toward; (x) type a hex color',
+    speed: 'how far an animation moves each time the status line is drawn',
+    width: 'only for trying the look here; not saved'
 };
 
 const TYPED_PROMPTS: Partial<Record<Row, string>> = {
@@ -206,40 +253,52 @@ export interface BarStyleEditorProps {
     initial: BarChoice;
     onComplete: (choice: BarChoice) => void;
     onCancel: () => void;
+    // The widget drawn with a choice, after this many status line draws (null:
+    // still) and at a tried width (undefined: its own); null when it shows nothing
+    sample?: (choice: BarChoice, ticks: number | null, width: number | undefined) => string | null;
 }
 
-/** The editor's sample bar for a choice, at an animation step or still. */
-export function drawSampleBar(choice: BarChoice, step: number | null): string {
+/**
+ * A widget's preview with its bar after this many status line draws (null:
+ * still) at a tried width (undefined: its own); null when its mode draws no
+ * bar, which a change of width shows.
+ */
+export function renderBarSample(widget: Widget, item: WidgetItem, settings: Settings, ticks: number | null, width: number | undefined): string | null {
+    const render = (barWidth: number | undefined) => widget.render(item, { isPreview: true, previewTicks: ticks ?? undefined, previewBarWidth: barWidth }, settings);
+    if (render(MIN_SAMPLE_WIDTH) === render(MIN_SAMPLE_WIDTH + 1)) {
+        return null;
+    }
+    return render(width);
+}
+
+/** The editor's sample bar for a choice, after this many status line draws (null: still). */
+export function drawSampleBar(choice: BarChoice, ticks: number | null, width: number = SAMPLE_BAR_WIDTH): string {
     const stops = choice.gradient === BAR_GRADIENT_OFF ? null : parseBarGradient(choice.gradient);
     const animation = choice.animate === false ? undefined : choice.animate;
     return drawBar(60, {
-        width: 16,
+        width,
         style: choice.style ?? 'block',
         gradient: stops && choice.reverse ? [...stops].reverse() : stops,
         colorLevel: 'truecolor',
-        shimmerStep: animation ? step : null,
+        shimmerStep: animation && ticks !== null ? getBarFrame(ticks, choice.speed ?? DEFAULT_BAR_SPEED) : null,
         animation,
         highlight: parseBarHighlight(choice.highlight)
     });
 }
 
-export const BarStyleEditor: React.FC<BarStyleEditorProps> = ({ scope, initial, onComplete, onCancel }) => {
+export const BarStyleEditor: React.FC<BarStyleEditorProps> = ({ scope, initial, onComplete, onCancel, sample }) => {
     const [choice, setChoice] = useState<BarChoice>(initial);
     const [rowIndex, setRowIndex] = useState(0);
     const [typed, setTyped] = useState<string | null>(null);
     const [typedError, setTypedError] = useState(false);
-    const [step, setStep] = useState(0);
+    const [sampleWidth, setSampleWidth] = useState<number | undefined>(undefined);
     const row = ROWS[rowIndex] ?? 'style';
-    const animating = Boolean(choice.animate);
-
-    // The sample moves while an animation is chosen
-    useEffect(() => {
-        if (!animating) {
-            return;
-        }
-        const timer = setInterval(() => { setStep(value => value + 1); }, SHIMMER_STEP_MS);
-        return () => { clearInterval(timer); };
-    }, [animating]);
+    // A widget inheriting its animation shows it through its own sample
+    const animating = Boolean(choice.animate) || (scope === 'widget' && choice.animate === undefined && sample !== undefined);
+    // The sample moves as the status line would: a draw every refresh interval
+    const ticks = usePreviewTicks(animating) ?? null;
+    const refreshSeconds = React.useContext(PreviewRefreshContext);
+    const widgetSample = sample?.(choice, ticks, sampleWidth) ?? null;
 
     const closeTyped = () => {
         setTyped(null);
@@ -306,6 +365,12 @@ export const BarStyleEditor: React.FC<BarStyleEditorProps> = ({ scope, initial, 
             case 'highlight':
                 setChoice({ ...choice, highlight: cycle(getHighlightChoices(initial.highlight), choice.highlight, direction) });
                 break;
+            case 'speed':
+                setChoice({ ...choice, speed: cycle(getSpeedChoices(), choice.speed, direction) });
+                break;
+            case 'width':
+                setSampleWidth(stepSampleWidth(sampleWidth, direction));
+                break;
         }
     });
 
@@ -318,7 +383,7 @@ export const BarStyleEditor: React.FC<BarStyleEditorProps> = ({ scope, initial, 
                     <Text key={name}>
                         {name === row ? '▶ ' : '  '}
                         {`${ROW_LABELS[name]}: `}
-                        <Text bold={name === row}>{describe(name, choice, scope)}</Text>
+                        <Text bold={name === row}>{describe(name, choice, scope, sampleWidth)}</Text>
                         {name === row ? <Text dimColor>{`  ${HINTS[name]}`}</Text> : null}
                     </Text>
                 ))}
@@ -337,11 +402,17 @@ export const BarStyleEditor: React.FC<BarStyleEditorProps> = ({ scope, initial, 
                     </Box>
                 )
                 : null}
-            <Box marginTop={1}>
+            <Box marginTop={1} flexDirection='column'>
                 <Text>
                     {'Sample: '}
-                    {drawSampleBar(choice, animating ? step : null)}
+                    {widgetSample ?? drawSampleBar(choice, ticks, sampleWidth)}
                 </Text>
+                {sample && widgetSample === null
+                    ? <Text dimColor>The widget's current mode draws no bar, so this is a plain bar; its (p) mode or bar setting turns one on.</Text>
+                    : null}
+                {animating
+                    ? <Text dimColor>{`Moves as on the status line: a draw every ${refreshSeconds}s (Claude Code's refresh interval, set under Configure Status Line).`}</Text>
+                    : null}
             </Box>
             {scope === 'widget'
                 ? <Text dimColor>Inherit uses the Progress Bars setting under Global Overrides.</Text>

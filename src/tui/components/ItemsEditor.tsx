@@ -52,7 +52,8 @@ import {
     EDIT_BAR_STYLE_ACTION,
     applyWidgetBarChoice,
     getBarStyleKeybind,
-    readWidgetBarChoice
+    readWidgetBarChoice,
+    renderBarSample
 } from './BarStyleEditor';
 import { ConfirmDialog } from './ConfirmDialog';
 import { HideStatesEditor } from './HideStatesEditor';
@@ -518,10 +519,12 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
 
     if (customEditorWidget?.action === EDIT_BAR_STYLE_ACTION) {
         const barWidget = customEditorWidget.widget;
+        const barImpl = customEditorWidget.impl;
         return (
             <BarStyleEditor
                 scope='widget'
                 initial={readWidgetBarChoice(barWidget)}
+                sample={(choice, ticks, width) => renderBarSample(barImpl, applyWidgetBarChoice(barWidget, choice), settings, ticks, width)}
                 onComplete={(choice) => { handleEditorComplete(applyWidgetBarChoice(barWidget, choice)); }}
                 onCancel={handleEditorCancel}
             />

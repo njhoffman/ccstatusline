@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS } from '../../types/Settings';
 import {
     BAR_STYLES,
     drawBar,
+    getBarFrame,
     hasAnimatedBars,
     parseBarAnimation,
     parseBarGradient,
@@ -168,7 +169,7 @@ describe('resolveBarConfig', () => {
     const item = (metadata?: Record<string, string>) => ({ id: 'b', type: 'context-bar', metadata });
 
     it('takes the widget\'s choices, then the global ones, then the mode\'s style', () => {
-        expect(resolveBarConfig(item(), DEFAULT_SETTINGS, 'line')).toEqual({ style: 'line', gradient: null, animation: null, highlight: null });
+        expect(resolveBarConfig(item(), DEFAULT_SETTINGS, 'line')).toEqual({ style: 'line', gradient: null, animation: null, highlight: null, speed: 'normal' });
 
         const global = { ...DEFAULT_SETTINGS, barStyle: 'dots' as const, barGradient: 'traffic', barAnimate: true, barHighlight: 'ffd700' };
         const fromGlobal = resolveBarConfig(item(), global, 'line');
@@ -178,7 +179,7 @@ describe('resolveBarConfig', () => {
         expect(fromGlobal.highlight).toEqual({ r: 255, g: 215, b: 0 });
 
         const own = resolveBarConfig(item({ barStyle: 'ascii', barGradient: 'off', barAnimate: 'false' }), global, 'line');
-        expect(own).toEqual({ style: 'ascii', gradient: null, animation: null, highlight: { r: 255, g: 215, b: 0 } });
+        expect(own).toEqual({ style: 'ascii', gradient: null, animation: null, highlight: { r: 255, g: 215, b: 0 }, speed: 'normal' });
         expect(resolveBarConfig(item({ barAnimate: 'bounce', barHighlight: '#00e5ff' }), global, 'line')).toMatchObject({ animation: 'bounce', highlight: { r: 0, g: 229, b: 255 } });
     });
 
@@ -191,7 +192,21 @@ describe('resolveBarConfig', () => {
         expect(resolveBarConfig(item({ barReverse: 'false' }), global, 'line').gradient).toEqual(traffic);
     });
 
+    it('takes the widget\'s speed, then the global one, then normal; an unknown speed is unset', () => {
+        expect(resolveBarConfig(item({ barSpeed: 'fast' }), { ...DEFAULT_SETTINGS, barSpeed: 'slow' }, 'line').speed).toBe('fast');
+        expect(resolveBarConfig(item(), { ...DEFAULT_SETTINGS, barSpeed: 'slow' }, 'line').speed).toBe('slow');
+        expect(resolveBarConfig(item({ barSpeed: 'warp' }), DEFAULT_SETTINGS, 'line').speed).toBe('normal');
+    });
+
     it('ignores an unknown style', () => {
         expect(resolveBarConfig(item({ barStyle: 'wavy' }), DEFAULT_SETTINGS, 'shaded').style).toBe('shaded');
+    });
+});
+
+describe('getBarFrame', () => {
+    it('moves a frame per draw at normal, two at fast, one every other draw at slow', () => {
+        expect([1, 2, 3, 4].map(ticks => getBarFrame(ticks, 'normal'))).toEqual([1, 2, 3, 4]);
+        expect([1, 2, 3, 4].map(ticks => getBarFrame(ticks, 'fast'))).toEqual([2, 4, 6, 8]);
+        expect([1, 2, 3, 4].map(ticks => getBarFrame(ticks, 'slow'))).toEqual([0, 1, 1, 2]);
     });
 });

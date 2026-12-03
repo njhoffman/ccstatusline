@@ -79,6 +79,9 @@ function describeGlobalBars(settings: Settings): string {
     if (animation) {
         parts.push(animation);
     }
+    if (settings.barSpeed) {
+        parts.push(`${settings.barSpeed} speed`);
+    }
     if (settings.barHighlight) {
         parts.push(`highlight #${settings.barHighlight}`);
     }
@@ -378,7 +381,8 @@ export const GlobalOverridesMenu: React.FC<GlobalOverridesMenuProps> = ({ settin
                     gradient: settings.barGradient,
                     reverse: settings.barReverse,
                     animate: parseBarAnimation(settings.barAnimate) === false ? undefined : parseBarAnimation(settings.barAnimate),
-                    highlight: settings.barHighlight
+                    highlight: settings.barHighlight,
+                    speed: settings.barSpeed
                 }}
                 onComplete={(choice: BarChoice) => {
                     onUpdate({
@@ -387,7 +391,8 @@ export const GlobalOverridesMenu: React.FC<GlobalOverridesMenuProps> = ({ settin
                         barGradient: choice.gradient,
                         barReverse: choice.reverse,
                         barAnimate: choice.animate === false ? undefined : choice.animate,
-                        barHighlight: choice.highlight
+                        barHighlight: choice.highlight,
+                        barSpeed: choice.speed
                     });
                     setBarMode(false);
                 }}

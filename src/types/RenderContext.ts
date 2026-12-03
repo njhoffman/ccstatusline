@@ -82,9 +82,12 @@ export interface RenderContext {
     toolCounts?: Record<string, number> | null;
     terminalWidth?: number | null;
     isPreview?: boolean;
-    // The editor preview's clock for animated bars: set while one animates,
-    // so the preview moves; without it a preview bar stays still
-    previewNow?: number;
+    // The editor preview's count of status line draws for animated bars: set
+    // while one animates, so the preview moves as the status line would;
+    // without it a preview bar stays still
+    previewTicks?: number;
+    // A width for every bar in the preview, to try one; unset, each keeps its own
+    previewBarWidth?: number;
     minimalist?: boolean;
     gitCacheTtlSeconds?: number;
     customCommandCacheTtlSeconds?: number;

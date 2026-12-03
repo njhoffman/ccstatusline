@@ -4,18 +4,25 @@ import {
     it
 } from 'vitest';
 
+import { DEFAULT_SETTINGS } from '../../../types/Settings';
 import type { WidgetItem } from '../../../types/Widget';
+import { getWidget } from '../../../utils/widgets';
 import {
+    MAX_SAMPLE_WIDTH,
+    MIN_SAMPLE_WIDTH,
     applyWidgetBarChoice,
     drawSampleBar,
     getAnimateChoices,
     getGradientChoices,
     getHighlightChoices,
     getReverseChoices,
+    getSpeedChoices,
     getStyleChoices,
     parseTypedGradient,
     parseTypedHighlight,
-    readWidgetBarChoice
+    readWidgetBarChoice,
+    renderBarSample,
+    stepSampleWidth
 } from '../BarStyleEditor';
 
 describe('bar style editor', () => {
@@ -70,5 +77,46 @@ describe('bar style editor', () => {
         expect(drawSampleBar({ gradient: 'traffic', animate: 'shimmer' }, 3)).not.toBe(still);
         expect(drawSampleBar({ gradient: 'traffic', animate: false }, 3)).toBe(still);
         expect(drawSampleBar({ gradient: 'traffic', reverse: true }, null)).not.toBe(still);
+    });
+
+    it('stores a widget\'s speed and leaves it out when inherited', () => {
+        const widget: WidgetItem = { id: 'w', type: 'context-bar' };
+        const fast = applyWidgetBarChoice(widget, { speed: 'fast' });
+        expect(fast.metadata).toEqual({ barSpeed: 'fast' });
+        expect(readWidgetBarChoice(fast).speed).toBe('fast');
+        expect(applyWidgetBarChoice(fast, { speed: undefined }).metadata).toBeUndefined();
+        expect(readWidgetBarChoice({ ...widget, metadata: { barSpeed: 'warp' } }).speed).toBeUndefined();
+        expect(getSpeedChoices()).toEqual([undefined, 'slow', 'normal', 'fast']);
+    });
+
+    it('steps the sample width from the bar\'s own through the range and back', () => {
+        expect(stepSampleWidth(undefined, 1)).toBe(MIN_SAMPLE_WIDTH);
+        expect(stepSampleWidth(undefined, -1)).toBe(MAX_SAMPLE_WIDTH);
+        expect(stepSampleWidth(10, 1)).toBe(11);
+        expect(stepSampleWidth(MIN_SAMPLE_WIDTH, -1)).toBeUndefined();
+        expect(stepSampleWidth(MAX_SAMPLE_WIDTH, 1)).toBeUndefined();
+    });
+
+    it('draws the sample at the tried width and moves it by draws at the chosen speed', () => {
+        expect(drawSampleBar({}, null, 10)).toBe('██████░░░░');
+        const pulse = (ticks: number, speed?: 'slow' | 'fast') => drawSampleBar({ animate: 'pulse', speed }, ticks, 5);
+        expect(pulse(3)).not.toBe(pulse(0));
+        // fast: draw 3 is frame 6, which pulse wraps to its still frame 0
+        expect(pulse(3, 'fast')).toBe(pulse(0));
+        expect(pulse(6, 'slow')).toBe(pulse(3));
+    });
+
+    it('samples the widget with its own bar, or nothing when its mode draws none', () => {
+        const settings = { ...DEFAULT_SETTINGS, colorLevel: 3 as const };
+        const contextBar = getWidget('context-bar');
+        const blockTimer = getWidget('block-timer');
+        if (!contextBar || !blockTimer) {
+            throw new Error('widgets missing');
+        }
+        const strip = (text: string | null) => text?.replace(/\x1b\[[0-9;]*m/g, '') ?? null;
+        const bar = { id: 'c', type: 'context-bar' };
+        expect(strip(renderBarSample(contextBar, bar, settings, null, undefined))).toBe('Context: [████░░░░░░░░░░░░] 50k/200k (25%)');
+        expect(strip(renderBarSample(contextBar, bar, settings, null, 8))).toBe('Context: [██░░░░░░] 50k/200k (25%)');
+        expect(renderBarSample(blockTimer, { id: 't', type: 'block-timer' }, settings, null, undefined)).toBeNull();
     });
 });

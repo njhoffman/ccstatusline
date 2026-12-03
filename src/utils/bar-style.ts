@@ -1,7 +1,9 @@
 import {
     BAR_ANIMATIONS,
+    BAR_SPEEDS,
     BAR_STYLES,
     type BarAnimation,
+    type BarSpeed,
     type BarStyle
 } from '../types/BarStyle';
 import type { Settings } from '../types/Settings';
@@ -19,7 +21,7 @@ import {
 // The style, gradient and animation come from the widget, else the global
 // settings, else the look the mode always had.
 
-export { BAR_ANIMATIONS, BAR_STYLES, type BarAnimation, type BarStyle };
+export { BAR_ANIMATIONS, BAR_SPEEDS, BAR_STYLES, type BarAnimation, type BarSpeed, type BarStyle };
 
 type ColorLevelName = 'ansi16' | 'ansi256' | 'truecolor';
 
@@ -55,6 +57,7 @@ export const BAR_GRADIENT_KEY = 'barGradient';
 export const BAR_ANIMATE_KEY = 'barAnimate';
 export const BAR_REVERSE_KEY = 'barReverse';
 export const BAR_HIGHLIGHT_KEY = 'barHighlight';
+export const BAR_SPEED_KEY = 'barSpeed';
 export const BAR_GRADIENT_OFF = 'off';
 
 // How a moving bar animates. shimmer: a bright cell sweeps the filled part and
@@ -66,14 +69,29 @@ export const BAR_GRADIENT_OFF = 'off';
 // The highlight the animations brighten toward, unless one is chosen
 const WHITE: Rgb = { r: 255, g: 255, b: 255 };
 
-// A shimmer step every half second; the bar moves only when the status line
-// is drawn again, so the refresh interval sets how smooth it looks
-export const SHIMMER_STEP_MS = 500;
+// An animated bar moves only when Claude Code draws the status line again, so
+// it counts those draws (ticks) and moves a frame or more on each: the refresh
+// interval sets how often it moves, the speed how far. Frames per draw:
+export const BAR_SPEED_FRAMES: Record<BarSpeed, number> = {
+    slow: 0.5,
+    normal: 1,
+    fast: 2
+};
+export const DEFAULT_BAR_SPEED: BarSpeed = 'normal';
 // Cells of rest between sweeps
 const SHIMMER_GAP = 3;
 
 export function isBarStyle(value: unknown): value is BarStyle {
     return typeof value === 'string' && (BAR_STYLES as readonly string[]).includes(value);
+}
+
+export function isBarSpeed(value: unknown): value is BarSpeed {
+    return typeof value === 'string' && (BAR_SPEEDS as readonly string[]).includes(value);
+}
+
+/** The animation frame a bar shows after this many draws at this speed. */
+export function getBarFrame(ticks: number, speed: BarSpeed): number {
+    return Math.floor(ticks * BAR_SPEED_FRAMES[speed]);
 }
 
 export function isBarAnimation(value: unknown): value is BarAnimation {
@@ -123,9 +141,10 @@ export interface BarConfig {
     gradient: Rgb[] | null;
     animation: BarAnimation | null;
     highlight: Rgb | null;
+    speed: BarSpeed;
 }
 
-type BarSettings = Pick<Settings, 'barStyle' | 'barGradient' | 'barAnimate' | 'barReverse' | 'barHighlight'>;
+type BarSettings = Pick<Settings, 'barStyle' | 'barGradient' | 'barAnimate' | 'barReverse' | 'barHighlight' | 'barSpeed'>;
 
 /** The bar's look: the widget's own choices, then the global ones, then the mode's. */
 export function resolveBarConfig(item: WidgetItem, settings: BarSettings, modeStyle: BarStyle): BarConfig {
@@ -139,12 +158,15 @@ export function resolveBarConfig(item: WidgetItem, settings: BarSettings, modeSt
     const reverse = itemReverse === 'true' || (itemReverse !== 'false' && settings.barReverse === true);
     const stops = parseBarGradient(gradientValue);
     const highlight = parseBarHighlight(metadata[BAR_HIGHLIGHT_KEY]) ?? parseBarHighlight(settings.barHighlight);
+    const itemSpeed = metadata[BAR_SPEED_KEY];
+    const speed = isBarSpeed(itemSpeed) ? itemSpeed : (settings.barSpeed ?? DEFAULT_BAR_SPEED);
 
     return {
         style,
         gradient: stops && reverse ? [...stops].reverse() : stops,
         animation: animation === false ? null : animation,
-        highlight
+        highlight,
+        speed
     };
 }
 
@@ -173,10 +195,6 @@ export interface BarDrawOptions {
     // gradient colors them: a finished test run's passed and failed share
     filledCode?: string;
     emptyCode?: string;
-}
-
-export function getShimmerStep(now: number): number {
-    return Math.floor(now / SHIMMER_STEP_MS);
 }
 
 function rgbCode(rgb: Rgb, colorLevel: ColorLevelName): string {

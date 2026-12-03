@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
     BarAnimationSchema,
+    BarSpeedSchema,
     BarStyleSchema
 } from './BarStyle';
 import { ColorLevelSchema } from './ColorLevel';
@@ -92,13 +93,15 @@ export const SettingsSchema = z.object({
     // How long a sticky-width widget keeps its widest width before shrinking
     stickyWidthSeconds: z.number().int().min(0).max(3600).default(300),
     // Progress bars: glyphs, gradient (traffic, a preset name or a gradient
-    // spec), its direction, the animation (true is shimmer) and the color the
-    // animation brightens toward, for every bar whose widget doesn't set its own
+    // spec), its direction, the animation (true is shimmer), the color the
+    // animation brightens toward and how fast it moves, for every bar whose
+    // widget doesn't set its own
     barStyle: BarStyleSchema.optional(),
     barGradient: z.string().optional(),
     barAnimate: z.union([z.boolean(), BarAnimationSchema]).optional(),
     barReverse: z.boolean().optional(),
     barHighlight: z.string().optional(),
+    barSpeed: BarSpeedSchema.optional(),
     customCommandCacheTtlSeconds: z.number().min(0).max(60).default(0),
     minimalistMode: z.boolean().default(false),
     powerline: PowerlineConfigSchema.default({
