@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.24.1] - 2026-12-02
+
 ### Added
 
 - `--test-view notify` and `/ccstatusline:tests notify`: test-progress's notify layout (no pane,
