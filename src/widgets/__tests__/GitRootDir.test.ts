@@ -23,7 +23,10 @@ import {
     renderOsc8Link
 } from '../../utils/hyperlink';
 import * as subproject from '../../utils/subproject';
-import { GitRootDirWidget } from '../GitRootDir';
+import {
+    GitRootDirWidget,
+    getSubprojectFormat
+} from '../GitRootDir';
 
 vi.mock('node:child_process', () => ({
     execSync: vi.fn(),
@@ -342,6 +345,48 @@ describe('GitRootDirWidget', () => {
             }
         });
 
+        it('shows the subfolder alone in the only format', () => {
+            inRepo();
+            const lookup = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue('/home/me/.shell/todo-progress');
+            try {
+                expect(renderWith({ subproject: 'only' })).toBe('todo-progress');
+            } finally {
+                lookup.mockRestore();
+            }
+        });
+
+        it('colors the root and the subfolder as parts, back to the widget color after each', () => {
+            inRepo();
+            const lookup = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue('/home/me/.shell/todo-progress');
+            try {
+                const output = new GitRootDirWidget().render(
+                    { id: 'git-root-dir', type: 'git-root-dir', metadata: { 'color.root': 'hex:112233', 'color.subproject': 'hex:445566' } },
+                    { data: { cwd: '/home/me/.shell/todo-progress/src' } },
+                    { ...DEFAULT_SETTINGS, colorLevel: 3 }
+                );
+                expect(output).toBe('\x1b[38;2;17;34;51m.shell\x1b[39m (\x1b[38;2;68;85;102mtodo-progress\x1b[39m)');
+                expect(new GitRootDirWidget().colorsOnlyItsRuns({ id: 'r', type: 'git-root-dir' })).toBe(true);
+                expect(new GitRootDirWidget().colorsOnlyItsRuns({ id: 'r', type: 'git-root-dir', metadata: { partColors: 'off' } })).toBe(false);
+            } finally {
+                lookup.mockRestore();
+            }
+        });
+
+        it('cuts the whole text before coloring it', () => {
+            inRepo();
+            const lookup = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue('/home/me/.shell/todo-progress');
+            try {
+                const output = new GitRootDirWidget().render(
+                    { id: 'git-root-dir', type: 'git-root-dir', maxWidth: 10, metadata: { 'color.root': 'hex:112233' } },
+                    { data: { cwd: '/home/me/.shell/todo-progress/src' } },
+                    { ...DEFAULT_SETTINGS, colorLevel: 3 }
+                );
+                expect(output).toBe('\x1b[38;2;17;34;51m.shell ...\x1b[39m');
+            } finally {
+                lookup.mockRestore();
+            }
+        });
+
         it('can be turned off, without looking', () => {
             inRepo();
             const lookup = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue('/home/me/.shell/todo-progress');
@@ -363,16 +408,22 @@ describe('GitRootDirWidget', () => {
             }
         });
 
-        it('toggles with (s) and shows the modifier while off', () => {
+        it('cycles with (s) from root (sub) to sub alone to off, and shows the modifier', () => {
             const widget = new GitRootDirWidget();
             const base: WidgetItem = { id: 'git-root-dir', type: 'git-root-dir', metadata: { linkToIDE: 'zed' } };
 
             expect(widget.getCustomKeybinds().find(bind => bind.key === 's')?.action).toBe('toggle-subproject');
-            const off = widget.handleEditorAction('toggle-subproject', base);
-            expect(off?.metadata).toEqual({ linkToIDE: 'zed', hideSubproject: 'true' });
-            expect(widget.getEditorDisplay(off ?? base).modifierText).toContain('no subproject');
-            expect(widget.handleEditorAction('toggle-subproject', off ?? base)?.metadata).toEqual({ linkToIDE: 'zed' });
-            expect(widget.handleEditorAction('toggle-subproject', { id: 'r', type: 'git-root-dir', metadata: { hideSubproject: 'true' } })?.metadata).toBeUndefined();
+            const only = widget.handleEditorAction('toggle-subproject', base) ?? base;
+            expect(only.metadata).toEqual({ linkToIDE: 'zed', subproject: 'only' });
+            expect(widget.getEditorDisplay(only).modifierText).toContain('subproject only');
+            const off = widget.handleEditorAction('toggle-subproject', only) ?? base;
+            expect(off.metadata).toEqual({ linkToIDE: 'zed', subproject: 'off' });
+            expect(widget.getEditorDisplay(off).modifierText).toContain('no subproject');
+            expect(widget.handleEditorAction('toggle-subproject', off)?.metadata).toEqual({ linkToIDE: 'zed' });
+            // The pre-2.26 off steps on to the default
+            const legacy: WidgetItem = { id: 'r', type: 'git-root-dir', metadata: { hideSubproject: 'true' } };
+            expect(getSubprojectFormat(legacy)).toBe('off');
+            expect(widget.handleEditorAction('toggle-subproject', legacy)?.metadata).toBeUndefined();
         });
     });
 
@@ -441,7 +492,7 @@ describe('GitRootDirWidget', () => {
             }
         });
 
-        it('names a subproject inside the dotbare project too, in the same color', () => {
+        it('names a subproject inside the dotbare project too, in the subfolder color', () => {
             notInGit();
             const lookup = vi.spyOn(dotbare, 'findDotbareRootCached').mockReturnValue('/home/me/.config');
             const sub = vi.spyOn(subproject, 'findSubprojectDir').mockReturnValue('/home/me/.config/tmux');
@@ -449,7 +500,8 @@ describe('GitRootDirWidget', () => {
                 const output = renderItem();
 
                 expect(plain(output)).toBe('.config (tmux)');
-                expect(output?.endsWith('\x1b[39m')).toBe(true);
+                // The dotbare name and the subfolder each in their own color
+                expect(output).toMatch(/^\x1b\[[0-9;]+m\.config\x1b\[39m \(\x1b\[[0-9;]+mtmux\x1b\[39m\)$/);
                 expect(sub).toHaveBeenCalledWith('/home/me/.config/tmux', '/home/me/.config');
             } finally {
                 lookup.mockRestore();

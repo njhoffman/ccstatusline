@@ -9,7 +9,7 @@ import type {
     WidgetEditorProps,
     WidgetItem
 } from '../types/Widget';
-import { getColorAnsiCode } from '../utils/colors';
+import { applyColors } from '../utils/colors';
 import { findDotbareRootCached } from '../utils/dotbare';
 import {
     getGitCacheTtlMs,
@@ -25,6 +25,10 @@ import {
 } from '../utils/hyperlink';
 import { findSubprojectDir } from '../utils/subproject';
 
+import {
+    DOTBARE_PART,
+    withLegacyDotbareColor
+} from './shared/dotbare-color';
 import { makeModifierText } from './shared/editor-display';
 import {
     NO_GIT_HIDEABLE_STATE,
@@ -37,15 +41,46 @@ import {
     getMaxWidthModifier,
     renderMaxWidthEditor
 } from './shared/max-width';
-import { isMetadataFlagEnabled } from './shared/metadata';
+import {
+    isMetadataFlagEnabled,
+    removeMetadataKeys
+} from './shared/metadata';
+import {
+    isPartColorsEnabled,
+    makePartPainter,
+    type ColorPart,
+    type PartPainter
+} from './shared/part-colors';
+import { renderPartColorsEditor } from './shared/part-colors-editor';
 
 const IDE_LINK_KEY = 'linkToIDE';
 const LEGACY_CURSOR_LINK_KEY = 'linkToCursor';
 const TOGGLE_LINK_ACTION = 'toggle-link';
-const DOTBARE_COLOR_KEY = 'dotbareColor';
-const DEFAULT_DOTBARE_COLOR = 'brightYellow';
+// How a subfolder with its own CLAUDE.md shows: "root (sub)", "sub" alone,
+// or not at all. hideSubproject: 'true' is the pre-2.26 off
+const SUBPROJECT_KEY = 'subproject';
 const HIDE_SUBPROJECT_KEY = 'hideSubproject';
 const TOGGLE_SUBPROJECT_ACTION = 'toggle-subproject';
+const EDIT_PART_COLORS_ACTION = 'edit-part-colors';
+export type SubprojectFormat = 'both' | 'only' | 'off';
+const SUBPROJECT_FORMATS: readonly SubprojectFormat[] = ['both', 'only', 'off'];
+
+export const ROOT_DIR_PARTS = {
+    root: { key: 'root', label: 'git root', defaultColor: null },
+    dotbare: DOTBARE_PART,
+    subproject: { key: 'subproject', label: 'subfolder', defaultColor: 'brightCyan' }
+} satisfies Record<string, ColorPart>;
+const PART_LIST: ColorPart[] = Object.values(ROOT_DIR_PARTS);
+
+export function getSubprojectFormat(item: WidgetItem): SubprojectFormat {
+    const value = item.metadata?.[SUBPROJECT_KEY];
+    if (value === 'only' || value === 'off') {
+        return value;
+    }
+    return isMetadataFlagEnabled(item, HIDE_SUBPROJECT_KEY) ? 'off' : 'both';
+}
+
+const plain: PartPainter = text => text;
 const IDE_LINK_LABELS: Record<IdeLinkMode, string> = {
     vscode: 'link-vscode',
     cursor: 'link-cursor',
@@ -54,7 +89,7 @@ const IDE_LINK_LABELS: Record<IdeLinkMode, string> = {
 
 export class GitRootDirWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
-    getDescription(): string { return 'Shows the git repository root directory name, or the project name in a directory tracked by dotbare, with the subdirectory in parentheses when it has its own CLAUDE.md'; }
+    getDescription(): string { return 'Shows the git repository root directory name, or the project name in a directory tracked by dotbare, with the subdirectory in parentheses (or alone) when it has its own CLAUDE.md'; }
     getDisplayName(): string { return 'Git Root Dir'; }
     getCategory(): string { return 'Git'; }
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
@@ -62,8 +97,11 @@ export class GitRootDirWidget implements Widget {
         const modifiers: string[] = [];
         if (ideLinkMode)
             modifiers.push(IDE_LINK_LABELS[ideLinkMode]);
-        if (isMetadataFlagEnabled(item, HIDE_SUBPROJECT_KEY))
-            modifiers.push('no subproject');
+        const subprojectFormat = getSubprojectFormat(item);
+        if (subprojectFormat !== 'both')
+            modifiers.push(subprojectFormat === 'off' ? 'no subproject' : 'subproject only');
+        if (!isPartColorsEnabled(item))
+            modifiers.push('no part colors');
         const maxWidthText = getMaxWidthModifier(item);
         if (maxWidthText)
             modifiers.push(maxWidthText);
@@ -82,7 +120,7 @@ export class GitRootDirWidget implements Widget {
             return this.cycleIdeLinkMode(item);
         }
         if (action === TOGGLE_SUBPROJECT_ACTION) {
-            return this.toggleSubproject(item);
+            return this.cycleSubproject(item);
         }
         return null;
     }
@@ -90,65 +128,78 @@ export class GitRootDirWidget implements Widget {
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const hideNoGit = isHidden(item, NO_GIT_HIDEABLE_STATE.key);
         const ideLinkMode = this.getIdeLinkMode(item);
+        const paint = this.makePainter(item, settings);
 
         if (context.isPreview) {
             // With a width limit, a sample long enough for the limit to show
-            const name = applyMaxWidth(item.maxWidth ? 'my-long-repository-name' : 'my-repo', item.maxWidth);
-            return ideLinkMode ? renderOsc8Link(buildIdeFileUrl('/Users/example/my-repo', ideLinkMode), name) : name;
+            const text = paint(applyMaxWidth(item.maxWidth ? 'my-long-repository-name' : 'my-repo', item.maxWidth), ROOT_DIR_PARTS.root);
+            return ideLinkMode ? renderOsc8Link(buildIdeFileUrl('/Users/example/my-repo', ideLinkMode), text) : text;
         }
 
-        if (!isInsideGitWorkTree(context)) {
-            const dotbareRoot = findDotbareRootCached(resolveGitCwd(context), { ttlMs: getGitCacheTtlMs(context) });
-            if (dotbareRoot) {
-                return this.renderDotbareRoot(dotbareRoot, this.getDisplayText(dotbareRoot, item, context), item, settings, ideLinkMode);
-            }
-            return hideNoGit ? null : 'no git';
+        let rootDir: string | null;
+        let dotbare = false;
+        if (isInsideGitWorkTree(context)) {
+            rootDir = this.getGitRootDir(context);
+        } else {
+            rootDir = findDotbareRootCached(resolveGitCwd(context), { ttlMs: getGitCacheTtlMs(context) });
+            dotbare = rootDir !== null;
         }
-
-        const rootDir = this.getGitRootDir(context);
         if (!rootDir) {
             return hideNoGit ? null : 'no git';
         }
 
-        const name = this.getDisplayText(rootDir, item, context);
-
-        if (ideLinkMode) {
-            return renderOsc8Link(buildIdeFileUrl(rootDir, ideLinkMode), name);
-        }
-
-        return name;
-    }
-
-    // Tinted here because the renderer's color is the item's for both cases, so
-    // this one sits inside it. A global foreground override still wins.
-    private renderDotbareRoot(rootDir: string, name: string, item: WidgetItem, settings: Settings, ideLinkMode: IdeLinkMode | null): string {
-        const color = item.metadata?.[DOTBARE_COLOR_KEY] ?? DEFAULT_DOTBARE_COLOR;
-        const code = settings.colorLevel === 0 || settings.overrideForegroundColor
-            ? ''
-            : getColorAnsiCode(color, getColorLevelString(settings.colorLevel), false);
-        const text = code ? `${code}${name}\x1b[39m` : name;
-
+        const text = this.getDisplayText(rootDir, item, context, dotbare, paint);
         return ideLinkMode ? renderOsc8Link(buildIdeFileUrl(rootDir, ideLinkMode), text) : text;
     }
 
-    // The root's name, then the nearest directory below it with its own
-    // CLAUDE.md, as "root (sub)"; a maximum width cuts the whole text
-    private getDisplayText(rootDir: string, item: WidgetItem, context: RenderContext): string {
-        const rootName = this.getRootDirName(rootDir);
-        const cwd = resolveGitCwd(context);
-        const subproject = cwd && !isMetadataFlagEnabled(item, HIDE_SUBPROJECT_KEY)
-            ? findSubprojectDir(cwd, rootDir)
-            : null;
-        const text = subproject ? `${rootName} (${this.getRootDirName(subproject)})` : rootName;
-        return applyMaxWidth(text, item.maxWidth);
+    private makePainter(item: WidgetItem, settings: Settings): PartPainter {
+        // A global foreground override wins over every part
+        if (settings.overrideForegroundColor) {
+            return plain;
+        }
+        return makePartPainter(withLegacyDotbareColor(item), {
+            colorLevel: getColorLevelString(settings.colorLevel),
+            colorsDisabled: settings.colorLevel === 0
+        });
     }
 
-    private toggleSubproject(item: WidgetItem): WidgetItem {
-        const { [HIDE_SUBPROJECT_KEY]: removed, ...rest } = item.metadata ?? {};
-        if (isMetadataFlagEnabled(item, HIDE_SUBPROJECT_KEY)) {
-            return { ...item, metadata: Object.keys(rest).length > 0 ? rest : undefined };
+    // "root (sub)", "sub" alone, or the root, each name in its part's color
+    private formatName(item: WidgetItem, rootName: string, subproject: string | null, dotbare: boolean, paint: PartPainter): string {
+        const format = getSubprojectFormat(item);
+        const root = paint(rootName, dotbare ? ROOT_DIR_PARTS.dotbare : ROOT_DIR_PARTS.root);
+        if (subproject === null || format === 'off') {
+            return root;
         }
-        return { ...item, metadata: { ...rest, [HIDE_SUBPROJECT_KEY]: 'true' } };
+        const sub = paint(subproject, ROOT_DIR_PARTS.subproject);
+        return format === 'only' ? sub : `${root} (${sub})`;
+    }
+
+    // The root's name, then the nearest directory below it with its own
+    // CLAUDE.md; a maximum width cuts the whole text, before it is colored
+    private getDisplayText(rootDir: string, item: WidgetItem, context: RenderContext, dotbare: boolean, paint: PartPainter): string {
+        const rootName = this.getRootDirName(rootDir);
+        const cwd = resolveGitCwd(context);
+        const subprojectDir = cwd && getSubprojectFormat(item) !== 'off'
+            ? findSubprojectDir(cwd, rootDir)
+            : null;
+        const subproject = subprojectDir ? this.getRootDirName(subprojectDir) : null;
+        const plainText = this.formatName(item, rootName, subproject, dotbare, plain);
+        const cut = applyMaxWidth(plainText, item.maxWidth);
+        if (cut !== plainText) {
+            // A cut text keeps one color: the subfolder's when it shows alone
+            const part = getSubprojectFormat(item) === 'only' && subproject !== null
+                ? ROOT_DIR_PARTS.subproject
+                : (dotbare ? ROOT_DIR_PARTS.dotbare : ROOT_DIR_PARTS.root);
+            return paint(cut, part);
+        }
+        return this.formatName(item, rootName, subproject, dotbare, paint);
+    }
+
+    private cycleSubproject(item: WidgetItem): WidgetItem {
+        const current = getSubprojectFormat(item);
+        const next = SUBPROJECT_FORMATS[(SUBPROJECT_FORMATS.indexOf(current) + 1) % SUBPROJECT_FORMATS.length] ?? 'both';
+        const cleaned = removeMetadataKeys(item, [SUBPROJECT_KEY, HIDE_SUBPROJECT_KEY]);
+        return next === 'both' ? cleaned : { ...cleaned, metadata: { ...cleaned.metadata, [SUBPROJECT_KEY]: next } };
     }
 
     private getGitRootDir(context: RenderContext): string | null {
@@ -167,7 +218,8 @@ export class GitRootDirWidget implements Widget {
         return [
             { key: 'l', label: '(l)ink to IDE', action: TOGGLE_LINK_ACTION },
             { key: 's', label: '(s)ubproject', action: TOGGLE_SUBPROJECT_ACTION },
-            getMaxWidthKeybind()
+            getMaxWidthKeybind(),
+            { key: 'p', label: '(p)art colors', action: EDIT_PART_COLORS_ACTION }
         ];
     }
 
@@ -175,7 +227,30 @@ export class GitRootDirWidget implements Widget {
         if (props.action === MAX_WIDTH_ACTION) {
             return renderMaxWidthEditor(props);
         }
+        if (props.action === EDIT_PART_COLORS_ACTION) {
+            return renderPartColorsEditor(props, {
+                title: 'Git Root Dir',
+                parts: PART_LIST,
+                // A repo with a subfolder, and a dotbare directory, in the
+                // subfolder format chosen (both names when it is off)
+                sample: (draft) => {
+                    const settings = props.settings;
+                    if (!settings) {
+                        return '';
+                    }
+                    const paint = this.makePainter(draft, settings);
+                    const sampleItem = getSubprojectFormat(draft) === 'off' ? removeMetadataKeys(draft, [SUBPROJECT_KEY, HIDE_SUBPROJECT_KEY]) : draft;
+                    const color = (text: string) => applyColors(text, draft.color ?? this.getDefaultColor(), undefined, false, getColorLevelString(settings.colorLevel), undefined, true);
+                    return `${color(this.formatName(sampleItem, 'my-repo', 'my-tool', false, paint))}   ${color(this.formatName(sampleItem, 'i3', null, true, paint))}`;
+                }
+            });
+        }
         return null;
+    }
+
+    // The part colors color themselves; the rest takes the widget's color
+    colorsOnlyItsRuns(item: WidgetItem): boolean {
+        return isPartColorsEnabled(item);
     }
 
     handlesMaxWidth(): boolean { return true; }
