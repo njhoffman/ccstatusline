@@ -82,6 +82,9 @@ export interface RenderContext {
     toolCounts?: Record<string, number> | null;
     terminalWidth?: number | null;
     isPreview?: boolean;
+    // The editor preview's clock for animated bars: set while one animates,
+    // so the preview moves; without it a preview bar stays still
+    previewNow?: number;
     minimalist?: boolean;
     gitCacheTtlSeconds?: number;
     customCommandCacheTtlSeconds?: number;

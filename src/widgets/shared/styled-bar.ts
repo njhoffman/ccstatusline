@@ -44,9 +44,13 @@ function isActive(percent: number, env: BarEnvironment, explicit: boolean | unde
 /** A widget's bar in its configured style, gradient and animation. */
 export function renderStyledBar(percent: number, env: BarEnvironment, options: StyledBarOptions): string {
     const config = resolveBarConfig(env.item, env.settings, options.modeStyle);
-    const now = Date.now();
-    // The preview stays still
-    const animate = config.animate && !env.context.isPreview && isActive(percent, env, options.active, now);
+    // The editor's preview animates only on the clock it passes in, as if
+    // the bar were moving; otherwise it stays still
+    const previewNow = env.context.isPreview ? env.context.previewNow : undefined;
+    const now = previewNow ?? Date.now();
+    const animate = config.animation !== null && (env.context.isPreview
+        ? previewNow !== undefined
+        : isActive(percent, env, options.active, now));
 
     return drawBar(percent, {
         width: options.width,
@@ -55,6 +59,8 @@ export function renderStyledBar(percent: number, env: BarEnvironment, options: S
         gradient: config.gradient,
         colorLevel: getColorLevelString(env.settings.colorLevel),
         shimmerStep: animate ? getShimmerStep(now) : null,
+        animation: config.animation ?? undefined,
+        highlight: config.highlight,
         filledCode: options.filledCode,
         emptyCode: options.emptyCode
     });

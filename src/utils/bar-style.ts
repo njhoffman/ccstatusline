@@ -1,5 +1,7 @@
 import {
+    BAR_ANIMATIONS,
     BAR_STYLES,
+    type BarAnimation,
     type BarStyle
 } from '../types/BarStyle';
 import type { Settings } from '../types/Settings';
@@ -17,7 +19,7 @@ import {
 // The style, gradient and animation come from the widget, else the global
 // settings, else the look the mode always had.
 
-export { BAR_STYLES, type BarStyle };
+export { BAR_ANIMATIONS, BAR_STYLES, type BarAnimation, type BarStyle };
 
 type ColorLevelName = 'ansi16' | 'ansi256' | 'truecolor';
 
@@ -51,16 +53,45 @@ const TRAFFIC_STOPS: Rgb[] = [
 export const BAR_STYLE_KEY = 'barStyle';
 export const BAR_GRADIENT_KEY = 'barGradient';
 export const BAR_ANIMATE_KEY = 'barAnimate';
+export const BAR_REVERSE_KEY = 'barReverse';
+export const BAR_HIGHLIGHT_KEY = 'barHighlight';
 export const BAR_GRADIENT_OFF = 'off';
+
+// How a moving bar animates. shimmer: a bright cell sweeps the filled part and
+// wraps; bounce: it sweeps back and forth; pulse: the whole filled part
+// brightens and dims; flow: the gradient's colors scroll along it (shimmer
+// without a gradient); edge: the leading filled cell flashes. An animate value
+// of true is shimmer, the only animation before 2.26.
+
+// The highlight the animations brighten toward, unless one is chosen
+const WHITE: Rgb = { r: 255, g: 255, b: 255 };
 
 // A shimmer step every half second; the bar moves only when the status line
 // is drawn again, so the refresh interval sets how smooth it looks
-const SHIMMER_STEP_MS = 500;
+export const SHIMMER_STEP_MS = 500;
 // Cells of rest between sweeps
 const SHIMMER_GAP = 3;
 
 export function isBarStyle(value: unknown): value is BarStyle {
     return typeof value === 'string' && (BAR_STYLES as readonly string[]).includes(value);
+}
+
+export function isBarAnimation(value: unknown): value is BarAnimation {
+    return typeof value === 'string' && (BAR_ANIMATIONS as readonly string[]).includes(value);
+}
+
+/**
+ * An animate value as stored: true or 'true' is shimmer, an animation name is
+ * itself, false or 'false' is none; anything else is unset (undefined).
+ */
+export function parseBarAnimation(value: unknown): BarAnimation | false | undefined {
+    if (value === true || value === 'true') {
+        return 'shimmer';
+    }
+    if (value === false || value === 'false') {
+        return false;
+    }
+    return isBarAnimation(value) ? value : undefined;
 }
 
 /** Stops for a gradient value: traffic, a preset name or a gradient spec. */
@@ -74,22 +105,56 @@ export function parseBarGradient(value: string | undefined): Rgb[] | null {
     return parseGradientSpec(value.startsWith('gradient:') ? value : `gradient:${value}`);
 }
 
+/** A highlight color: RRGGBB, #RRGGBB or hex:RRGGBB; null for anything else. */
+export function parseBarHighlight(value: string | undefined): Rgb | null {
+    const hex = value?.trim().replace(/^(hex:|#)/i, '') ?? '';
+    if (!/^[0-9a-f]{6}$/i.test(hex)) {
+        return null;
+    }
+    return {
+        r: Number.parseInt(hex.slice(0, 2), 16),
+        g: Number.parseInt(hex.slice(2, 4), 16),
+        b: Number.parseInt(hex.slice(4, 6), 16)
+    };
+}
+
 export interface BarConfig {
     style: BarStyle;
     gradient: Rgb[] | null;
-    animate: boolean;
+    animation: BarAnimation | null;
+    highlight: Rgb | null;
 }
 
+type BarSettings = Pick<Settings, 'barStyle' | 'barGradient' | 'barAnimate' | 'barReverse' | 'barHighlight'>;
+
 /** The bar's look: the widget's own choices, then the global ones, then the mode's. */
-export function resolveBarConfig(item: WidgetItem, settings: Pick<Settings, 'barStyle' | 'barGradient' | 'barAnimate'>, modeStyle: BarStyle): BarConfig {
+export function resolveBarConfig(item: WidgetItem, settings: BarSettings, modeStyle: BarStyle): BarConfig {
     const metadata = item.metadata ?? {};
     const itemStyle = metadata[BAR_STYLE_KEY];
     const style = isBarStyle(itemStyle) ? itemStyle : (settings.barStyle ?? modeStyle);
     const gradientValue = metadata[BAR_GRADIENT_KEY] ?? settings.barGradient;
-    const itemAnimate = metadata[BAR_ANIMATE_KEY];
-    const animate = itemAnimate === 'true' || (itemAnimate !== 'false' && settings.barAnimate === true);
+    const itemAnimation = parseBarAnimation(metadata[BAR_ANIMATE_KEY]);
+    const animation = itemAnimation ?? parseBarAnimation(settings.barAnimate) ?? false;
+    const itemReverse = metadata[BAR_REVERSE_KEY];
+    const reverse = itemReverse === 'true' || (itemReverse !== 'false' && settings.barReverse === true);
+    const stops = parseBarGradient(gradientValue);
+    const highlight = parseBarHighlight(metadata[BAR_HIGHLIGHT_KEY]) ?? parseBarHighlight(settings.barHighlight);
 
-    return { style, gradient: parseBarGradient(gradientValue), animate };
+    return {
+        style,
+        gradient: stops && reverse ? [...stops].reverse() : stops,
+        animation: animation === false ? null : animation,
+        highlight
+    };
+}
+
+/** Whether any bar on these lines animates: the editor's preview then keeps time for it. */
+export function hasAnimatedBars(lines: WidgetItem[][], settings: Pick<Settings, 'barAnimate'>): boolean {
+    const globalAnimation = parseBarAnimation(settings.barAnimate);
+    return lines.some(line => line.some((item) => {
+        const own = parseBarAnimation(item.metadata?.[BAR_ANIMATE_KEY]);
+        return own === undefined ? Boolean(globalAnimation) : Boolean(own);
+    }));
 }
 
 export interface BarDrawOptions {
@@ -98,8 +163,12 @@ export interface BarDrawOptions {
     cursorPercent?: number;
     gradient?: Rgb[] | null;
     colorLevel?: ColorLevelName;
-    // The shimmer's step, or null for a still bar
+    // The animation's step, or null for a still bar
     shimmerStep?: number | null;
+    // Which animation the step drives (default shimmer), and the color it
+    // brightens toward (default white)
+    animation?: BarAnimation;
+    highlight?: Rgb | null;
     // Foreground codes for the filled and the empty cells, used where no
     // gradient colors them: a finished test run's passed and failed share
     filledCode?: string;
@@ -116,9 +185,56 @@ function rgbCode(rgb: Rgb, colorLevel: ColorLevelName): string {
         : `\x1b[38;5;${rgbToAnsi256(rgb)}m`;
 }
 
-function towardWhite(rgb: Rgb, amount: number): Rgb {
-    const mix = (value: number) => Math.round(value + (255 - value) * amount);
-    return { r: mix(rgb.r), g: mix(rgb.g), b: mix(rgb.b) };
+function toward(rgb: Rgb, target: Rgb, amount: number): Rgb {
+    const mix = (value: number, to: number) => Math.round(value + (to - value) * amount);
+    return { r: mix(rgb.r, target.r), g: mix(rgb.g, target.g), b: mix(rgb.b, target.b) };
+}
+
+// Pulse brightness per step: up and back down over six steps
+const PULSE_AMOUNTS = [0, 0.2, 0.4, 0.6, 0.4, 0.2];
+// How far flow moves the gradient each step, as a share of the bar
+const FLOW_SHIFT = 0.08;
+
+// How much each filled cell (by its index among the filled cells) moves toward
+// the highlight at this step: 0 leaves it as it is
+function makeHighlightAmount(animation: BarAnimation, step: number, filledCount: number, hasGradient: boolean): (filledIndex: number) => number {
+    switch (animation) {
+        case 'pulse': {
+            const amount = PULSE_AMOUNTS[step % PULSE_AMOUNTS.length] ?? 0;
+            return () => amount;
+        }
+        case 'edge': {
+            const lit = step % 2 === 1;
+            return index => (lit && index === filledCount - 1 ? 0.7 : 0);
+        }
+        case 'bounce': {
+            const period = Math.max(1, 2 * (filledCount - 1));
+            const phase = step % period;
+            const position = phase < filledCount ? phase : period - phase;
+            return index => (index === position ? 0.6 : 0);
+        }
+        case 'flow':
+            // The gradient itself moves; without one, flow is a shimmer
+            if (hasGradient) {
+                return () => 0;
+            }
+            break;
+        case 'shimmer':
+            break;
+    }
+    const position = step % (filledCount + SHIMMER_GAP);
+    return index => (index === position ? 0.6 : 0);
+}
+
+// Where along a gradient a cell samples it: its place in the bar, or with flow
+// that place moved on by the step, there and back so the colors don't jump
+function gradientPosition(index: number, width: number, flowStep: number | null): number {
+    const place = width > 1 ? index / (width - 1) : 0;
+    if (flowStep === null) {
+        return place;
+    }
+    const moved = (place + flowStep * FLOW_SHIFT) % 2;
+    return moved <= 1 ? moved : 2 - moved;
 }
 
 interface Cell {
@@ -176,10 +292,14 @@ export function drawBar(percent: number, options: BarDrawOptions): string {
     const colorLevel = options.colorLevel ?? 'ansi16';
     const gradient = colorLevel !== 'ansi16' ? options.gradient ?? null : null;
     const filledCount = cells.filter(cell => cell.filled).length;
-    const shimmerStep = options.shimmerStep;
-    const shimmerPos = shimmerStep !== undefined && shimmerStep !== null && filledCount > 0
-        ? shimmerStep % (filledCount + SHIMMER_GAP)
-        : -1;
+    const step = options.shimmerStep;
+    const animating = step !== undefined && step !== null && filledCount > 0;
+    const animation = options.animation ?? 'shimmer';
+    const highlightAmount = animating ? makeHighlightAmount(animation, step, filledCount, gradient !== null) : () => 0;
+    const flowStep = animating && animation === 'flow' && gradient ? step : null;
+    // A chosen highlight needs 256 colors or more; at 16 it is bright white
+    const highlight = options.highlight ?? WHITE;
+    const plainHighlightCode = colorLevel === 'ansi16' || !options.highlight ? '\x1b[97m' : rgbCode(options.highlight, colorLevel);
 
     let output = '';
     let inRun = false;
@@ -189,13 +309,13 @@ export function drawBar(percent: number, options: BarDrawOptions): string {
     for (const [index, cell] of cells.entries()) {
         let code = '';
         if (cell.filled) {
-            const shimmering = filledIndex === shimmerPos;
+            const amount = highlightAmount(filledIndex);
             filledIndex++;
             if (gradient) {
-                const color = sampleGradient(gradient, width > 1 ? index / (width - 1) : 0);
-                code = rgbCode(shimmering ? towardWhite(color, 0.6) : color, colorLevel);
-            } else if (shimmering) {
-                code = '\x1b[97m';
+                const color = sampleGradient(gradient, gradientPosition(index, width, flowStep));
+                code = rgbCode(amount > 0 ? toward(color, highlight, amount) : color, colorLevel);
+            } else if (amount >= 0.4) {
+                code = plainHighlightCode;
             } else {
                 code = options.filledCode ?? '';
             }

@@ -8,7 +8,10 @@ import { DEFAULT_SETTINGS } from '../../types/Settings';
 import {
     BAR_STYLES,
     drawBar,
+    hasAnimatedBars,
+    parseBarAnimation,
     parseBarGradient,
+    parseBarHighlight,
     resolveBarConfig
 } from '../bar-style';
 
@@ -95,6 +98,61 @@ describe('drawBar', () => {
     });
 });
 
+describe('bar animations', () => {
+    const plainAt = (animation: 'bounce' | 'pulse' | 'edge' | 'flow' | 'shimmer', step: number, percent = 60) => drawBar(percent, { width: 5, style: 'block', shimmerStep: step, animation });
+
+    it('bounces the bright cell back and forth over the filled part', () => {
+        // Three filled cells: 0, 1, 2, 1, 0, ...
+        expect(plainAt('bounce', 0)).toBe('\x1b[97m█\x1b[39m██░░');
+        expect(plainAt('bounce', 2)).toBe('██\x1b[97m█\x1b[39m░░');
+        expect(plainAt('bounce', 3)).toBe('█\x1b[97m█\x1b[39m█░░');
+        expect(plainAt('bounce', 4)).toBe(plainAt('bounce', 0));
+    });
+
+    it('pulses the whole filled part, bright for half of its cycle', () => {
+        expect(plainAt('pulse', 0)).toBe('███░░');
+        expect(plainAt('pulse', 3)).toBe('\x1b[97m███\x1b[39m░░');
+        expect(plainAt('pulse', 6)).toBe(plainAt('pulse', 0));
+    });
+
+    it('flashes only the leading filled cell on every other step', () => {
+        expect(plainAt('edge', 0)).toBe('███░░');
+        expect(plainAt('edge', 1)).toBe('██\x1b[97m█\x1b[39m░░');
+    });
+
+    it('scrolls the gradient with flow, and shimmers without a gradient', () => {
+        const stops = parseBarGradient('traffic');
+        const at = (step: number) => drawBar(100, { width: 6, style: 'block', gradient: stops, colorLevel: 'truecolor', shimmerStep: step, animation: 'flow' });
+        expect(at(0)).toBe(drawBar(100, { width: 6, style: 'block', gradient: stops, colorLevel: 'truecolor' }));
+        expect(at(3)).not.toBe(at(0));
+        expect(plainAt('flow', 0)).toBe(plainAt('shimmer', 0));
+    });
+
+    it('brightens toward the chosen highlight, at 256 colors and up', () => {
+        const highlight = { r: 255, g: 215, b: 0 };
+        expect(drawBar(60, { width: 5, style: 'block', shimmerStep: 0, highlight, colorLevel: 'truecolor' })).toBe('\x1b[38;2;255;215;0m█\x1b[39m██░░');
+        expect(drawBar(60, { width: 5, style: 'block', shimmerStep: 0, highlight, colorLevel: 'ansi16' })).toBe('\x1b[97m█\x1b[39m██░░');
+    });
+
+    it('reads stored animate values, true as shimmer', () => {
+        expect(parseBarAnimation(true)).toBe('shimmer');
+        expect(parseBarAnimation('true')).toBe('shimmer');
+        expect(parseBarAnimation('pulse')).toBe('pulse');
+        expect(parseBarAnimation('false')).toBe(false);
+        expect(parseBarAnimation('wiggle')).toBeUndefined();
+        expect(parseBarHighlight('#FFD700')).toEqual({ r: 255, g: 215, b: 0 });
+        expect(parseBarHighlight('gold')).toBeNull();
+    });
+
+    it('knows when any bar on the lines animates', () => {
+        const bar = (metadata?: Record<string, string>) => ({ id: 'b', type: 'context-bar', metadata });
+        expect(hasAnimatedBars([[bar()]], {})).toBe(false);
+        expect(hasAnimatedBars([[bar({ barAnimate: 'edge' })]], {})).toBe(true);
+        expect(hasAnimatedBars([[bar()]], { barAnimate: true })).toBe(true);
+        expect(hasAnimatedBars([[bar({ barAnimate: 'false' })]], { barAnimate: 'pulse' })).toBe(false);
+    });
+});
+
 describe('parseBarGradient', () => {
     it('reads traffic, preset names and specs, and off', () => {
         expect(parseBarGradient('traffic')).toHaveLength(3);
@@ -110,16 +168,27 @@ describe('resolveBarConfig', () => {
     const item = (metadata?: Record<string, string>) => ({ id: 'b', type: 'context-bar', metadata });
 
     it('takes the widget\'s choices, then the global ones, then the mode\'s style', () => {
-        expect(resolveBarConfig(item(), DEFAULT_SETTINGS, 'line')).toEqual({ style: 'line', gradient: null, animate: false });
+        expect(resolveBarConfig(item(), DEFAULT_SETTINGS, 'line')).toEqual({ style: 'line', gradient: null, animation: null, highlight: null });
 
-        const global = { ...DEFAULT_SETTINGS, barStyle: 'dots' as const, barGradient: 'traffic', barAnimate: true };
+        const global = { ...DEFAULT_SETTINGS, barStyle: 'dots' as const, barGradient: 'traffic', barAnimate: true, barHighlight: 'ffd700' };
         const fromGlobal = resolveBarConfig(item(), global, 'line');
         expect(fromGlobal.style).toBe('dots');
         expect(fromGlobal.gradient).toHaveLength(3);
-        expect(fromGlobal.animate).toBe(true);
+        expect(fromGlobal.animation).toBe('shimmer');
+        expect(fromGlobal.highlight).toEqual({ r: 255, g: 215, b: 0 });
 
         const own = resolveBarConfig(item({ barStyle: 'ascii', barGradient: 'off', barAnimate: 'false' }), global, 'line');
-        expect(own).toEqual({ style: 'ascii', gradient: null, animate: false });
+        expect(own).toEqual({ style: 'ascii', gradient: null, animation: null, highlight: { r: 255, g: 215, b: 0 } });
+        expect(resolveBarConfig(item({ barAnimate: 'bounce', barHighlight: '#00e5ff' }), global, 'line')).toMatchObject({ animation: 'bounce', highlight: { r: 0, g: 229, b: 255 } });
+    });
+
+    it('reverses the gradient for the widget or globally, the widget\'s choice first', () => {
+        const traffic = parseBarGradient('traffic') ?? [];
+        const reversed = [...traffic].reverse();
+        expect(resolveBarConfig(item({ barGradient: 'traffic', barReverse: 'true' }), DEFAULT_SETTINGS, 'line').gradient).toEqual(reversed);
+        const global = { ...DEFAULT_SETTINGS, barGradient: 'traffic', barReverse: true };
+        expect(resolveBarConfig(item(), global, 'line').gradient).toEqual(reversed);
+        expect(resolveBarConfig(item({ barReverse: 'false' }), global, 'line').gradient).toEqual(traffic);
     });
 
     it('ignores an unknown style', () => {

@@ -16,6 +16,7 @@ import {
     DefaultPaddingSideSchema,
     type Settings
 } from '../../types/Settings';
+import { parseBarAnimation } from '../../utils/bar-style';
 import {
     COLOR_MAP,
     applyColors,
@@ -71,8 +72,15 @@ function describeGlobalBars(settings: Settings): string {
     if (settings.barGradient) {
         parts.push(`gradient ${settings.barGradient}`);
     }
-    if (settings.barAnimate) {
-        parts.push('animated');
+    if (settings.barReverse) {
+        parts.push('reversed');
+    }
+    const animation = parseBarAnimation(settings.barAnimate);
+    if (animation) {
+        parts.push(animation);
+    }
+    if (settings.barHighlight) {
+        parts.push(`highlight #${settings.barHighlight}`);
     }
     return parts.length > 0 ? parts.join(', ') : '(mode defaults)';
 }
@@ -365,9 +373,22 @@ export const GlobalOverridesMenu: React.FC<GlobalOverridesMenuProps> = ({ settin
         return (
             <BarStyleEditor
                 scope='global'
-                initial={{ style: settings.barStyle, gradient: settings.barGradient, animate: settings.barAnimate }}
+                initial={{
+                    style: settings.barStyle,
+                    gradient: settings.barGradient,
+                    reverse: settings.barReverse,
+                    animate: parseBarAnimation(settings.barAnimate) === false ? undefined : parseBarAnimation(settings.barAnimate),
+                    highlight: settings.barHighlight
+                }}
                 onComplete={(choice: BarChoice) => {
-                    onUpdate({ ...settings, barStyle: choice.style, barGradient: choice.gradient, barAnimate: choice.animate });
+                    onUpdate({
+                        ...settings,
+                        barStyle: choice.style,
+                        barGradient: choice.gradient,
+                        barReverse: choice.reverse,
+                        barAnimate: choice.animate === false ? undefined : choice.animate,
+                        barHighlight: choice.highlight
+                    });
                     setBarMode(false);
                 }}
                 onCancel={() => { setBarMode(false); }}

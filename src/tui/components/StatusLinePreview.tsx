@@ -12,6 +12,10 @@ import {
     getVisibleWidth,
     truncateStyledText
 } from '../../utils/ansi';
+import {
+    SHIMMER_STEP_MS,
+    hasAnimatedBars
+} from '../../utils/bar-style';
 import { advanceGlobalPowerlineThemeIndex } from '../../utils/powerline-theme-index';
 import {
     calculateMaxWidthsFromPreRendered,
@@ -41,12 +45,14 @@ const renderSingleLine = (
     globalPowerlineThemeIndex: number,
     globalPowerlineStartCapIndex: number,
     preRenderedWidgets: PreRenderedWidget[],
-    preCalculatedMaxWidths: number[]
+    preCalculatedMaxWidths: number[],
+    previewNow: number | undefined
 ): RenderResult => {
     // Create render context for preview
     const context: RenderContext = {
         terminalWidth,
         isPreview: true,
+        previewNow,
         minimalist: settings.minimalistMode,
         gitCacheTtlSeconds: settings.gitCacheTtlSeconds,
         customCommandCacheTtlSeconds: settings.customCommandCacheTtlSeconds,
@@ -69,7 +75,27 @@ export function preparePreviewLineForTerminal(line: string, terminalWidth: numbe
     return truncateStyledText(printableLine, availableWidth, { ellipsis: true });
 }
 
+/**
+ * The clock animated bars in the preview move on: a new time every animation
+ * step while any bar on the lines animates, undefined (still bars) otherwise.
+ */
+export function usePreviewClock(lines: WidgetItem[][], settings: Settings | undefined): number | undefined {
+    const animated = settings ? hasAnimatedBars(lines, settings) : false;
+    const [now, setNow] = React.useState<number | undefined>(undefined);
+    React.useEffect(() => {
+        if (!animated) {
+            setNow(undefined);
+            return;
+        }
+        setNow(Date.now());
+        const timer = setInterval(() => { setNow(Date.now()); }, SHIMMER_STEP_MS);
+        return () => { clearInterval(timer); };
+    }, [animated]);
+    return animated ? now : undefined;
+}
+
 export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, terminalWidth, settings }) => {
+    const previewNow = usePreviewClock(lines, settings);
     // Render each configured line
     // Pass the full terminal width - the renderer will handle preview adjustments
     const renderedLines = React.useMemo(() => {
@@ -79,6 +105,7 @@ export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, ter
         const previewContext = {
             terminalWidth,
             isPreview: true,
+            previewNow,
             minimalist: settings.minimalistMode,
             gitCacheTtlSeconds: settings.gitCacheTtlSeconds,
             customCommandCacheTtlSeconds: settings.customCommandCacheTtlSeconds
@@ -110,7 +137,8 @@ export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, ter
                     globalPowerlineThemeIndex,
                     globalPowerlineStartCapIndex,
                     preRenderedWidgets,
-                    preCalculatedMaxWidths
+                    preCalculatedMaxWidths,
+                    previewNow
                 );
                 result.push(renderResult.line);
 
@@ -125,7 +153,7 @@ export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, ter
         }
 
         return result;
-    }, [lines, terminalWidth, settings]);
+    }, [lines, terminalWidth, settings, previewNow]);
 
     return (
         <Box flexDirection='column'>
