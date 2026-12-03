@@ -119,17 +119,34 @@ export function bumpVersion(root: string, target: string, date: string = today()
     return { from, to };
 }
 
+/** The target and optional --date of the command line; null when they don't parse. */
+export function parseBumpArgs(args: string[]): { target: string; date?: string } | null {
+    let target: string | undefined;
+    let date: string | undefined;
+    for (let index = 0; index < args.length; index++) {
+        const arg = args[index];
+        if (arg === '--date') {
+            date = args[++index];
+            if (date === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                return null;
+            }
+        } else if (arg === undefined || arg.startsWith('--') || target !== undefined) {
+            return null;
+        } else {
+            target = arg;
+        }
+    }
+    return target === undefined ? null : { target, date };
+}
+
 if (import.meta.main) {
-    const args = process.argv.slice(2);
-    const dateIndex = args.indexOf('--date');
-    const date = dateIndex === -1 ? undefined : args[dateIndex + 1];
-    const target = args.find((arg, index) => !arg.startsWith('--') && index !== dateIndex + 1);
-    if (!target || (dateIndex !== -1 && !/^\d{4}-\d{2}-\d{2}$/.test(date ?? ''))) {
+    const parsed = parseBumpArgs(process.argv.slice(2));
+    if (!parsed) {
         console.error('usage: bun run scripts/bump-version.ts patch|minor|major|X.Y.Z [--date YYYY-MM-DD]');
         process.exit(2);
     }
     try {
-        const { from, to } = bumpVersion(process.cwd(), target, date);
+        const { from, to } = bumpVersion(process.cwd(), parsed.target, parsed.date);
         console.log(`${from} -> ${to}: ${[...VERSION_SITES.map(site => site.path), 'CHANGELOG.md'].join(', ')}`);
     } catch (error) {
         console.error(`bump-version: ${error instanceof Error ? error.message : String(error)}`);

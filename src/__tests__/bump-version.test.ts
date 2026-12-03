@@ -12,6 +12,7 @@ import {
 import {
     bumpVersion,
     nextVersion,
+    parseBumpArgs,
     replaceVersionFields,
     rollChangelog
 } from '../../scripts/bump-version';
@@ -30,6 +31,22 @@ describe('nextVersion', () => {
         expect(nextVersion('2.24.0', 'huge')).toBeNull();
         expect(nextVersion('2.24.0', 'v2.25.0')).toBeNull();
         expect(nextVersion('2.24', 'patch')).toBeNull();
+    });
+});
+
+describe('parseBumpArgs', () => {
+    it('takes the target, with --date before or after it', () => {
+        expect(parseBumpArgs(['patch'])).toEqual({ target: 'patch', date: undefined });
+        expect(parseBumpArgs(['minor', '--date', '2026-12-02'])).toEqual({ target: 'minor', date: '2026-12-02' });
+        expect(parseBumpArgs(['--date', '2026-12-02', '3.0.0'])).toEqual({ target: '3.0.0', date: '2026-12-02' });
+    });
+
+    it('rejects a missing target, a bad date, unknown flags and extra arguments', () => {
+        expect(parseBumpArgs([])).toBeNull();
+        expect(parseBumpArgs(['patch', '--date'])).toBeNull();
+        expect(parseBumpArgs(['patch', '--date', 'today'])).toBeNull();
+        expect(parseBumpArgs(['patch', '--force'])).toBeNull();
+        expect(parseBumpArgs(['patch', 'minor'])).toBeNull();
     });
 });
 
