@@ -59,6 +59,36 @@ Reviewed: 2026-12-02
 - [x] **Test Progress colors, time, bar and layout options.** (p2) [feature] Part colors for ✓, ✗,
   numbers, time and layout (src/widgets/shared/part-colors.ts); time since ago/short/off; bar while
   running or always, width, bar-only, brackets; a layout part replacing the automatic mode text.
+- [ ] **Project Version: a symlinked cwd skips the walk to the repo root.** (p2) [bug] `git rev-parse
+  --show-toplevel` gives the real path while the cwd keeps the link, so isWithin fails and
+  findManifestVersion (src/utils/project-version.ts) reads only the start directory: cwd link/sub with
+  real/package.json shows no version (or the tag). Resolve both with fs.realpathSync before comparing.
+- [ ] **Project Version: a BOM in a JSON manifest falls through to the parent's version.** (p2) [bug]
+  JSON.parse throws on a leading U+FEFF and readJsonVersion treats it as no version, so a monorepo
+  package saved with a BOM shows the root's version. Strip the BOM before parsing.
+- [ ] **Project Version: TOML headers with a trailing comment are missed.** (p2) [bug] readTomlVersion's
+  header regex needs `]$`, so `[package] # main crate` never switches section and the version under it
+  is skipped (a workspace member shows the workspace version). Allow `\s*(#.*)?$`; match `[[...]]`
+  array headers explicitly too.
+- [ ] **SSH and layout: one tmux spawn per render each.** (p3) [perf] getSshConnection (src/utils/ssh.ts)
+  costs about 18 ms a render inside tmux, and Test Progress with its layout shown spawns tmux again
+  (resolveTestProgressMode). Memo for a few seconds keyed on TMUX/TMUX_PANE in the cache dir, or read
+  both values with one display-message.
+- [ ] **SSH: an empty SSH_CONNECTION hides SSH_CLIENT.** (p3) [bug] `env.SSH_CONNECTION ?? env.SSH_CLIENT`
+  in src/utils/ssh.ts: an exported but empty SSH_CONNECTION does not fall through. Use `||`; add a test.
+- [ ] **Number editor appends to the current value.** (p3) [feature] src/widgets/shared/number-editor.tsx
+  starts with the value filled in, so typing 5 over 10 gives 105 (clamped to 40). Replace the value on
+  the first digit, as a selected field would.
+- [ ] **Project Version: reuse shared format-options.** (p3) [refactor] ProjectVersion.ts cycles its
+  format with its own cycleValue; SshStatus and RemoteControlStatus use shared/format-options.
+- [ ] **Version bump touches four files by hand.** (p2) [chore] package.json, plugin.json and
+  marketplace.json (twice) are bumped manually; 2.21.0 shipped with the plugin manifests behind. A
+  scripts/bump-version.ts (or a Justfile recipe) writing all four, run in the release step.
+- [ ] **USAGE: Progress Bars still says `p` picks the bar.** (p3) [docs] docs/USAGE.md Progress Bars:
+  Test Progress sets its bar with b, w and s, and p is its part colors. Name the exception.
+- [ ] **Refactor Thinking Effort's level colors onto the shared part-colors editor.** (p3) [refactor]
+  effort-colors-editor.tsx duplicates most of part-colors-editor.tsx (cycle, custom color, defaults);
+  its brackets row is the only extra.
 - [ ] **Agent Name widget.** (p3) [feature] Show the name other sessions use to message this one, useful with peer sessions. Upstream PR #842 (open): take it at the next merge, or port it if it stalls.
 - [ ] **Hide Block Reset Timer's transcript estimate.** (p3) [feature] Only matters for API-key sessions: the timer counts down a guessed 5-hour window from transcripts. Upstream issue #836 with PR #843 (open, an `estimated` hide state); take it in the next merge.
 - [ ] **Drop the legacy fork version conversion at the next upstream merge.** (p2) [chore] convertLegacyForkVersion (src/utils/fork-migrations.ts) reads a config at version 5 or 6 without forkVersion as the fork's old numbering. Once upstream ships its own version 5, that can't be told apart from an upstream config, so remove the conversion (and its tests) in that merge, after every host has loaded its settings once at 2.12.0 or later.
