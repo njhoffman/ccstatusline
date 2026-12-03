@@ -346,6 +346,8 @@ export interface HandleNormalInputModeArgs {
     canExcludeAlign?: boolean;
     separatorChars: string[];
     onBack: () => void;
+    // Tab: over to Configure Colors for this line
+    onSwitchEditor?: () => void;
     onUpdate: (widgets: WidgetItem[]) => void;
     setSelectedIndex: (index: number) => void;
     setMoveMode: (moveMode: boolean) => void;
@@ -364,6 +366,7 @@ export function handleNormalInputMode({
     canExcludeAlign = false,
     separatorChars,
     onBack,
+    onSwitchEditor,
     onUpdate,
     setSelectedIndex,
     setMoveMode,
@@ -376,7 +379,9 @@ export function handleNormalInputMode({
     const shortcut = getPlainInput(input, rawKey);
     const key = withVimArrows(input, rawKey, 'vertical');
 
-    if (key.upArrow && widgets.length > 0) {
+    if (rawKey.tab && onSwitchEditor) {
+        onSwitchEditor();
+    } else if (key.upArrow && widgets.length > 0) {
         setSelectedIndex(selectedIndex - 1 < 0 ? widgets.length - 1 : selectedIndex - 1);
     } else if (key.downArrow && widgets.length > 0) {
         setSelectedIndex(selectedIndex + 1 > widgets.length - 1 ? 0 : selectedIndex + 1);

@@ -116,6 +116,7 @@ import {
     type UninstallSelection,
     type UpdateCheckerState
 } from './components';
+import { isColorEditingBlocked } from './components/LineSelector';
 import {
     List,
     type ListEntry
@@ -558,6 +559,8 @@ export const App: React.FC = () => {
     const [configLoadError, setConfigLoadError] = useState<string | null>(null);
     const [configLoadNotice, setConfigLoadNotice] = useState<string | null>(null);
     const [screen, setScreen] = useState<AppScreen>(restored?.screen ?? 'main');
+    // The widget Configure Colors starts on after Tab from the line editor
+    const [colorsWidgetId, setColorsWidgetId] = useState<string | undefined>(undefined);
     const [selectedLine, setSelectedLine] = useState(restored?.selectedLine ?? 0);
     const [previewWidgets, setPreviewWidgets] = useState<WidgetItem[] | null>(null);
     const [menuSelections, setMenuSelections] = useState<Record<string, number>>(restored?.menuSelections ?? {});
@@ -1445,6 +1448,11 @@ export const App: React.FC = () => {
                             setMenuSelections(prev => ({ ...prev, lines: selectedLine }));
                             setScreen('lines');
                         }}
+                        onSwitchToColors={(index) => {
+                            setColorsWidgetId(settings.lines[selectedLine]?.[index]?.id);
+                            // A Powerline theme owns the colors: the line list says so
+                            setScreen(isColorEditingBlocked(settings) ? 'colorLines' : 'colors');
+                        }}
                         lineNumber={selectedLine + 1}
                         settings={settings}
                     />
@@ -1456,6 +1464,7 @@ export const App: React.FC = () => {
                         onSelect={(line) => {
                             setMenuSelections(prev => ({ ...prev, lines: line }));
                             setSelectedLine(line);
+                            setColorsWidgetId(undefined);
                             setScreen('colors');
                         }}
                         onBack={() => {
@@ -1485,6 +1494,12 @@ export const App: React.FC = () => {
                         onBack={() => {
                             // Go back to line selection for colors
                             setScreen('colorLines');
+                        }}
+                        initialWidgetId={colorsWidgetId}
+                        onSwitchToItems={(widgetId) => {
+                            const index = (settings.lines[selectedLine] ?? []).findIndex(widget => widget.id === widgetId);
+                            setItemsCursor(Math.max(0, index));
+                            setScreen('items');
                         }}
                     />
                 )}

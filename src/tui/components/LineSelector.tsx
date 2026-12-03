@@ -34,6 +34,12 @@ interface LineSelectorProps {
     allowEditing?: boolean;
 }
 
+/** Whether a Powerline theme manages the colors, so Configure Colors can't edit them. */
+export function isColorEditingBlocked(settings: Settings): boolean {
+    const theme = settings.powerline.theme;
+    return settings.powerline.enabled && Boolean(theme) && theme !== 'custom';
+}
+
 const LineSelector: React.FC<LineSelectorProps> = ({
     lines,
     onSelect,
@@ -87,13 +93,8 @@ const LineSelector: React.FC<LineSelectorProps> = ({
     };
 
     // Check if powerline theme is managing colors
-    const powerlineEnabled = settings ? settings.powerline.enabled : false;
     const powerlineTheme = settings ? settings.powerline.theme : undefined;
-    const isThemeManaged
-        = blockIfPowerlineActive
-            && powerlineEnabled
-            && powerlineTheme
-            && powerlineTheme !== 'custom';
+    const isThemeManaged = blockIfPowerlineActive && settings !== undefined && isColorEditingBlocked(settings) && powerlineTheme;
 
     // Handle keyboard input
     useInput((input, key) => {

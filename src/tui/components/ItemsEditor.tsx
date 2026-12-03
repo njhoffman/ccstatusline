@@ -94,6 +94,8 @@ export interface ItemsEditorProps {
     // previewed. Pass a stable callback.
     onPreviewChange?: (widgets: WidgetItem[] | null) => void;
     onBack: () => void;
+    // Tab: over to Configure Colors for this line, at the selected widget
+    onSwitchToColors?: (selectedIndex: number) => void;
     // Lets the caller restore the cursor, e.g. after a dev reload
     initialSelectedIndex?: number;
     onSelectedIndexChange?: (index: number) => void;
@@ -153,6 +155,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
     onUpdate,
     onPreviewChange,
     onBack,
+    onSwitchToColors,
     initialSelectedIndex = 0,
     onSelectedIndexChange,
     lineNumber,
@@ -380,6 +383,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
             canExcludeAlign,
             separatorChars,
             onBack,
+            onSwitchEditor: onSwitchToColors ? () => { onSwitchToColors(selectedIndex); } : undefined,
             onUpdate,
             setSelectedIndex,
             setMoveMode,
@@ -485,6 +489,9 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
     }
     if (canExcludeAlign) {
         helpText += ', e(x)clude align';
+    }
+    if (onSwitchToColors) {
+        helpText += ', Tab colors';
     }
     helpText += ', ESC back';
 

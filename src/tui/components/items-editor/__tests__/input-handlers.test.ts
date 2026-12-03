@@ -392,6 +392,33 @@ describe('items-editor input handlers', () => {
         expect(setMoveMode).not.toHaveBeenCalled();
     });
 
+    it('switches to the color editor on Tab, and leaves Tab alone without a switch', () => {
+        const widgets: WidgetItem[] = [{ id: '1', type: 'git-branch' }];
+        const onSwitchEditor = vi.fn();
+        const args = {
+            input: '',
+            key: { tab: true },
+            widgets,
+            selectedIndex: 0,
+            separatorChars: ['|'],
+            onBack: vi.fn(),
+            onUpdate: vi.fn(),
+            setSelectedIndex: vi.fn(),
+            setMoveMode: vi.fn(),
+            setShowClearConfirm: vi.fn(),
+            openWidgetPicker: vi.fn(),
+            getCustomKeybindsForWidget: () => [],
+            setCustomEditorWidget: vi.fn()
+        };
+
+        handleNormalInputMode({ ...args, onSwitchEditor });
+        expect(onSwitchEditor).toHaveBeenCalledTimes(1);
+
+        handleNormalInputMode(args);
+        expect(args.onBack).not.toHaveBeenCalled();
+        expect(args.onUpdate).not.toHaveBeenCalled();
+    });
+
     it('wraps to last widget when pressing up at first position in normal mode', () => {
         const widgets: WidgetItem[] = [
             { id: '1', type: 'tokens-input' },

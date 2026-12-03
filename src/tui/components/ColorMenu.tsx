@@ -47,6 +47,10 @@ export interface ColorMenuProps {
     settings: Settings;
     onUpdate: (widgets: WidgetItem[]) => void;
     onBack: () => void;
+    // The widget to start on, e.g. the one selected in the line editor
+    initialWidgetId?: string;
+    // Tab: over to Configure Line for this line, at the highlighted widget
+    onSwitchToItems?: (widgetId: string | null) => void;
 }
 
 // The keys for entering a color: hex at truecolor, and the 256-color grid from
@@ -79,7 +83,7 @@ interface PaletteSession {
     startIndex: number;
 }
 
-export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settings, onUpdate, onBack }) => {
+export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settings, onUpdate, onBack, initialWidgetId, onSwitchToItems }) => {
     const [showSeparators, setShowSeparators] = useState(false);
     const [hexInputMode, setHexInputMode] = useState(false);
     const [hexInput, setHexInput] = useState('');
@@ -103,7 +107,10 @@ export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settin
         // Include unknown widgets (they might support colors, we just don't know)
         return widgetInstance ? widgetInstance.supportsColors(widget) : true;
     });
-    const [highlightedItemId, setHighlightedItemId] = useState(colorableWidgets[0]?.id ?? null);
+    const [highlightedItemId, setHighlightedItemId] = useState(() => {
+        const initial = colorableWidgets.find(widget => widget.id === initialWidgetId);
+        return initial?.id ?? colorableWidgets[0]?.id ?? null;
+    });
     const [editingBackground, setEditingBackground] = useState(false);
 
     const applyPaletteColor = (session: PaletteSession, index: number) => {
@@ -237,7 +244,9 @@ export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settin
         // Normal keyboard handling when there are items. SelectInput handles
         // j/k itself, so only h/l need mapping here
         const navKey = withVimArrows(input, key);
-        if (key.escape) {
+        if (key.tab && onSwitchToItems) {
+            onSwitchToItems(highlightedItemId === 'back' ? null : highlightedItemId);
+        } else if (key.escape) {
             if (editingBackground) {
                 setEditingBackground(false);
             } else {
@@ -621,7 +630,10 @@ export const ColorMenu: React.FC<ColorMenuProps> = ({ widgets, lineIndex, settin
                         {getColorEntryKeys(settings.colorLevel)}
                         {!editingBackground && settings.colorLevel >= 2 ? ' (g)radient,' : ''}
                         {' '}
-                        (r)eset, (c)lear all, ESC to go back
+                        (r)eset, (c)lear all,
+                        {onSwitchToItems ? ' Tab line,' : ''}
+                        {' '}
+                        ESC to go back
                     </Text>
                     {!settings.powerline.enabled && !settings.defaultSeparator && (
                         <Text dimColor>

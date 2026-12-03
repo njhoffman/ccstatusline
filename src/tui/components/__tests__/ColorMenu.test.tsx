@@ -59,7 +59,7 @@ function createMockStdout(): CapturedWriteStream {
     });
 }
 
-function renderColorMenu(widgets: WidgetItem[]) {
+function renderColorMenu(widgets: WidgetItem[], extra: Partial<ColorMenuProps> = {}) {
     const stdin = createMockStdin();
     const stdout = createMockStdout();
     const stderr = createMockStdout();
@@ -70,7 +70,8 @@ function renderColorMenu(widgets: WidgetItem[]) {
             widgets,
             settings: DEFAULT_SETTINGS,
             onUpdate,
-            onBack
+            onBack,
+            ...extra
         }),
         {
             stdin,
@@ -162,6 +163,28 @@ describe('ColorMenu', () => {
             stdin.destroy();
             stdout.destroy();
             stderr.destroy();
+        }
+    });
+
+    it('starts on the widget it is given, and Tab switches to the line editor at the highlighted one', async () => {
+        const onSwitchToItems = vi.fn<NonNullable<ColorMenuProps['onSwitchToItems']>>();
+        const menu = renderColorMenu([
+            { id: '1', type: 'model' },
+            { id: '2', type: 'version' }
+        ], { initialWidgetId: '2', onSwitchToItems });
+
+        try {
+            await waitFor(() => {
+                expect(menu.latestFrame()).toContain('▶  2: Version');
+            });
+            expect(menu.latestFrame()).toContain('Tab line');
+            menu.stdin.write('\t');
+            await waitFor(() => {
+                expect(onSwitchToItems).toHaveBeenCalledWith('2');
+            });
+            expect(menu.onBack).not.toHaveBeenCalled();
+        } finally {
+            menu.cleanup();
         }
     });
 
