@@ -6,6 +6,14 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.27.1] - 2026-12-03
+
+### Fixed
+
+- Test Progress's layout part in a session Claude Code's daemon runs, where the status line gets
+  no `TMUX_PANE`: it takes the pane running `claude` in the session's directory, and shows
+  `(none)` when no pane is or `(2 sessions)` when several are, instead of leaving the layout out.
+
 ## [2.27.0] - 2026-12-03
 
 ### Added
