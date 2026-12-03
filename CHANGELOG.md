@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.28.0] - 2026-12-03
+
 ### Added
 
 - `bun run bench` and `docs/BENCHMARKS.md`: what a status line process costs, what that comes to
