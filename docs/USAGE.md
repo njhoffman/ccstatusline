@@ -17,6 +17,7 @@ Press `q` on the main menu to quit. With unsaved changes it asks whether to save
 - **Interactive mode (TUI)**: Launches when there is no stdin input
 - **Piped mode (renderer)**: Parses Claude Code status JSON from stdin and prints one or more formatted lines
 - **Version mode**: Prints the installed ccstatusline package version and exits when passed `--version`
+- **Help**: `--help` (or `-h`) lists the options and environment variables; `man ccstatusline` has the same, and shell completions for bash and zsh cover them (`just install` puts both in `~/.local/share`)
 
 ```bash
 # Interactive TUI

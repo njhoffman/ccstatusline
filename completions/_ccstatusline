@@ -1,0 +1,31 @@
+#compdef ccstatusline
+
+# zsh completion for ccstatusline; `just install` puts it in
+# ~/.local/share/zsh/site-functions. The options follow src/utils/cli-help.ts.
+
+local -a test_view_modes
+test_view_modes=(
+  'off:no test-progress view'
+  'side:a pane beside this one'
+  'bottom:a pane below this one'
+  'compact:a small pane below this one'
+  'verbose:a pane with every test listed'
+  'notify:no pane, a notification when the run ends'
+  'default:remove the setting, back to the default'
+  'next:step to the following view'
+)
+
+if (( ${words[(I)--test-view]} )); then
+  _arguments \
+    '--global[set the default for every pane]' \
+    '1::view:(( ${test_view_modes} ))' \
+    '*::view:(( ${test_view_modes} ))'
+  return
+fi
+
+_arguments \
+  '--config[read and save settings in FILE]:settings file:_files -g "*.json(-.)"' \
+  '--hook[handle a Claude Code hook event from stdin]' \
+  '--test-view[show or set the test-progress view for this tmux pane]:view:(( ${test_view_modes} ))' \
+  '(- *)--version[print the version and exit]' \
+  '(- *)'{--help,-h}'[print the options and exit]'

@@ -10,6 +10,10 @@ import {
     replaceSpacesForOutput
 } from './utils/ansi';
 import { prefetchClaudeStatusIfNeeded } from './utils/claude-service-status';
+import {
+    getHelpText,
+    wantsHelp
+} from './utils/cli-help';
 import { updateColorMap } from './utils/colors';
 import { ZERO_COMPACTION_STATS } from './utils/compaction';
 import {
@@ -325,6 +329,11 @@ async function main() {
     // or loading user settings. This mode intentionally emits no output.
     if (handleGitReviewRefresh()) {
         return;
+    }
+
+    if (wantsHelp(process.argv.slice(2))) {
+        console.log(getHelpText(getPackageVersion()));
+        process.exit(0);
     }
 
     // Print version and exit (#461). Standard CLI behavior, runs before any other mode.

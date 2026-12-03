@@ -1,0 +1,168 @@
+.TH CCSTATUSLINE 1 "2026-12-02" "ccstatusline" "User Commands"
+.nh
+.SH NAME
+ccstatusline \- a customizable status line for Claude Code
+.SH SYNOPSIS
+.B ccstatusline
+.RB [ \-\-config
+.IR FILE ]
+.br
+.I status-json
+.B |
+.B ccstatusline
+.RB [ \-\-config
+.IR FILE ]
+.br
+.B ccstatusline \-\-hook
+.br
+.B ccstatusline \-\-test\-view
+.RI [ MODE | next ]
+.RB [ \-\-global ]
+.br
+.B ccstatusline
+.RB \-\-version " | " \-\-help
+.SH DESCRIPTION
+.B ccstatusline
+renders the status line Claude Code shows under its prompt: the model, git
+state, token and context use, plan usage, costs, timers and other widgets,
+arranged in one or more lines.
+.PP
+Claude Code runs it with the session's status JSON on standard input, and it
+prints the formatted lines.
+Run on a terminal with nothing on standard input, it opens an interactive
+editor for the lines, their widgets, colors, Powerline styling and the other
+settings, and can install itself as Claude Code's status line command.
+.SH OPTIONS
+.TP
+.BI \-\-config " FILE"
+Read and save settings in
+.I FILE
+instead of
+.IR ~/.config/ccstatusline/settings.json .
+.TP
+.B \-\-hook
+Handle a Claude Code hook event from standard input.
+The hooks the editor installs for some widgets run this.
+.TP
+.BR \-\-test\-view " [" \fIMODE\fR | next "] [" \-\-global ]
+Show or set the test-progress view for this tmux pane; with
+.BR \-\-global ,
+the default for every pane.
+.I MODE
+is one of
+.BR off ,
+.BR side ,
+.BR bottom ,
+.BR compact ,
+.BR verbose ,
+.B notify
+or
+.BR default ;
+.B next
+steps to the following one.
+Without a mode it prints the current one.
+.TP
+.B \-\-version
+Print the version and exit.
+.TP
+.BR \-\-help ", " \-h
+Print a summary of the options and environment variables and exit.
+.SH THE EDITOR
+Lists move with the arrow keys or
+.BR j / k ,
+and
+.BR h / l
+cycle wherever left and right do.
+In the line editor,
+.B a
+and
+.B i
+add and insert widgets,
+.B d
+deletes one,
+.B Enter
+moves it,
+.B r
+toggles raw value,
+.B e
+edits its label,
+.B .\&
+cycles number precision,
+.B m
+merges it with the next,
+.B h
+picks when it hides,
+.B W
+sets its width,
+.B B
+its bar style, and
+.B T
+its threshold colors.
+.B q
+on the main menu quits, asking first when there are unsaved changes.
+.SH THRESHOLD COLORS
+A widget that shows one number can take its color from it.
+Its stops, each a value and a color, live in the widget's
+.B metadata.thresholds
+as comma-separated
+.IB value : color
+pairs, such as
+.BR 0:green,50:yellow,80:red .
+From a stop's value up to the next stop the widget shows that stop's color,
+and below the first stop the first stop's.
+With
+.B metadata.thresholdBlend
+set to
+.BR true ,
+the color blends from stop to stop at 256 colors and truecolor; 16 colors keep
+the steps.
+Values are in the units the widget shows: percentages as 0 to 100, dollars,
+tokens, tokens per second, minutes for timers, counts.
+Percent widgets and Cache Hit Rate offer presets.
+A threshold color stands over a Powerline theme's, and the global foreground
+override stands over it.
+.SH ENVIRONMENT
+.TP
+.B CCSTATUSLINE_WIDTH
+Terminal width to lay lines out for, before
+.B COLUMNS
+and probing the terminal.
+Lines use the width minus 5 columns.
+.TP
+.B CCSTATUSLINE_CONTEXT_WINDOW_SIZE
+Context window size in tokens, over the size Claude Code reports.
+.TP
+.B CCSTATUSLINE_CONTEXT_SIZE_FALLBACK
+Context window size used when none is known (default 200000).
+.TP
+.B CCSTATUSLINE_STDIN_TIMEOUT_MS
+How long to wait for the status JSON on standard input, in milliseconds
+(default 5000).
+.TP
+.B CLAUDE_CONFIG_DIR
+Claude Code's configuration directory (default
+.IR ~/.claude ),
+whose
+.I settings.json
+holds the status line command.
+.SH FILES
+.TP
+.I ~/.config/ccstatusline/settings.json
+The settings, unless
+.B \-\-config
+names another file.
+.TP
+.I ~/.cache/ccstatusline/
+Caches: git answers, transcript scans, usage data, widths and tmux answers.
+Removing it loses nothing but time.
+.SH EXIT STATUS
+0 on success; 1 when the status JSON is missing or invalid, an option is
+missing its argument, or
+.B \-\-test\-view
+fails.
+.SH SEE ALSO
+.BR claude (1),
+.BR tmux (1)
+.PP
+.I docs/USAGE.md
+in the source tree describes every widget and setting.

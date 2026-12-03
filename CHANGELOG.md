@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- `ccstatusline --help` (or `-h`), a man page (`man ccstatusline`) and bash and zsh completions,
+  covering the options, the test views and the environment variables; `just install` installs the
+  man page and completions under `~/.local/share` (`just install-docs` on its own).
+
 ## [2.24.1] - 2026-12-02
 
 ### Added

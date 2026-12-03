@@ -1,12 +1,13 @@
 # ccstatusline (this fork): install builds dist/ and puts the command on PATH.
 
 bindir := env_var_or_default("XDG_BIN_HOME", env_var("HOME") / ".local/bin")
+datadir := env_var_or_default("XDG_DATA_HOME", env_var("HOME") / ".local/share")
 
 # list recipes
 default:
     @just --list
 
-# dependencies from bun.lock, `bun run build` (dist/ is not tracked), then ~/.local/bin/ccstatusline -> dist/ccstatusline.js; refuses to replace anything that is not a symlink
+# dependencies from bun.lock, `bun run build` (dist/ is not tracked), then ~/.local/bin/ccstatusline -> dist/ccstatusline.js (refuses to replace anything that is not a symlink), the man page and the bash and zsh completions
 install:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -23,6 +24,14 @@ install:
     fi
     ln -sfn "$src" "$dest"
     echo "$dest -> $src"
+    just install-docs
+
+# the man page to ~/.local/share/man/man1 and the completions to ~/.local/share/{bash-completion/completions,zsh/site-functions}
+install-docs:
+    install -Dm644 docs/ccstatusline.1 "{{ datadir }}/man/man1/ccstatusline.1"
+    install -Dm644 completions/ccstatusline.bash "{{ datadir }}/bash-completion/completions/ccstatusline"
+    install -Dm644 completions/_ccstatusline "{{ datadir }}/zsh/site-functions/_ccstatusline"
+    @echo "man page and completions in {{ datadir }}"
 
 # the test suite, through test-progress when it is installed (TEST_PROGRESS_MODE=pane|events|bar|live picks its view); args go to bun test
 [positional-arguments]

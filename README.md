@@ -158,6 +158,7 @@ This fork adds the following on top of upstream, which is merged through v2.2.34
 - **Progress bar styles** - Every bar can use another style (block, half, thin, line, shaded, smooth, dots, squares, braille, ascii), a color gradient, and a shimmer while its value changes, per widget or for all of them under Global Overrides.
 - **Git Root Dir for dotbare and subprojects** - Shows the project's name in directories tracked by dotbare, and adds the nearest subdirectory with its own `CLAUDE.md`, `.shell (test-progress)`.
 - **Faster transcript reads** - Each render parses only the lines appended to the transcript since the last one.
+- **`--help`, a man page and completions** - `ccstatusline --help` and `man ccstatusline` list the options and environment variables, and bash and zsh complete them; `just install` installs all of it.
 
 ### v2.2.33 - v2.2.34 - Cache insights, daily spend, and flexible displays
 
