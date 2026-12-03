@@ -30,6 +30,11 @@ import { handleHookInput } from './utils/hook-handler';
 import { getTranscriptAnalysis } from './utils/jsonl';
 import { advanceGlobalPowerlineThemeIndex } from './utils/powerline-theme-index';
 import {
+    markPhase,
+    startProfile,
+    writeProfile
+} from './utils/profile';
+import {
     buildConfigWarningBadge,
     calculateMaxWidthsFromPreRendered,
     countPowerlineStartCapSlots,
@@ -93,6 +98,7 @@ function isDispatchableHookPayload(data: unknown): boolean {
 async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unknown>) {
     const settings = await loadSettings();
     const configError = getConfigLoadError();
+    markPhase('settings');
 
     // Set global chalk level based on settings
     chalk.level = settings.colorLevel;
@@ -148,6 +154,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
         hasAccountEmailWidget ? fetchAccountEmail() : Promise.resolve(undefined)
     ]);
     const sessionForecast = computeSessionForecastIfNeeded(lines, usageData, getDefaultSessionUsageHistoryDeps(data, usageData));
+    markPhase('data');
 
     const tokenMetrics = transcriptAnalysis?.tokenMetrics ?? null;
     const sessionDuration = transcriptAnalysis?.sessionDuration ?? null;
@@ -203,6 +210,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
         gitReviewNeedsChecks: lines.some(line => line.some(item => item.type === 'git-ci-status'))
     };
 
+    markPhase('context');
     // Items with threshold colors take the color their number calls for
     const renderLines = applyThresholdColors(lines, settings, context);
 
@@ -210,6 +218,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
     const preRenderedLines = preRenderAllWidgets(renderLines, settings, context);
     applyWidgetWidths(preRenderedLines, { sessionId: data.session_id, holdMs: settings.stickyWidthSeconds * 1000 });
     const preCalculatedMaxWidths = calculateMaxWidthsFromPreRendered(preRenderedLines, settings);
+    markPhase('widgets');
 
     // Render each line using pre-rendered content
     let globalSeparatorIndex = 0;
@@ -258,6 +267,8 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
             }
         }
     }
+
+    markPhase('layout');
 
     // Defensive fallback: if no content line was emitted, ensure the warning is not lost
     if (configError && !configBadgePrepended) {
@@ -329,6 +340,7 @@ function handleGitReviewRefresh(): boolean {
 }
 
 async function main() {
+    startProfile();
     // Detached cache refreshes re-enter this executable without reading stdin
     // or loading user settings. This mode intentionally emits no output.
     if (handleGitReviewRefresh()) {
@@ -369,6 +381,7 @@ async function main() {
 
         // We're receiving piped input
         const input = await readStdin();
+        markPhase('stdin');
         if (input && input.trim() !== '') {
             try {
                 const parsed: unknown = JSON.parse(input);
@@ -391,7 +404,9 @@ async function main() {
                     process.exit(1);
                 }
 
+                markPhase('parse');
                 await renderMultipleLines(result.data, rawData);
+                writeProfile();
             } catch (error) {
                 console.error('Error parsing JSON:', error);
                 process.exit(1);

@@ -44,6 +44,7 @@ export const CLI_ENVIRONMENT: CliVariable[] = [
     { name: 'CCSTATUSLINE_CONTEXT_WINDOW_SIZE', description: 'Context window size in tokens, over the size Claude Code reports.' },
     { name: 'CCSTATUSLINE_CONTEXT_SIZE_FALLBACK', description: 'Context window size used when none is known (default 200000).' },
     { name: 'CCSTATUSLINE_STDIN_TIMEOUT_MS', description: 'How long to wait for the status JSON on stdin (default 5000).' },
+    { name: 'CCSTATUSLINE_PROFILE', description: 'A file each render appends its timings to, one JSON line: startup, phases, each widget (bun run bench reads them).' },
     { name: 'CLAUDE_CONFIG_DIR', description: 'Claude Code\'s configuration directory (default ~/.claude).' }
 ];
 

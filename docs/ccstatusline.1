@@ -141,6 +141,12 @@ Context window size used when none is known (default 200000).
 How long to wait for the status JSON on standard input, in milliseconds
 (default 5000).
 .TP
+.B CCSTATUSLINE_PROFILE
+A file each render appends its timings to, as one JSON line: how long the
+process took to start, each phase, and each widget's render.
+.B bun run bench
+reads them.
+.TP
 .B CLAUDE_CONFIG_DIR
 Claude Code's configuration directory (default
 .IR ~/.claude ),
