@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.23.0] - 2026-12-02
+
 ### Added
 
 - Project Version widget: the project's version, e.g. `v2.22.0`, from the nearest
