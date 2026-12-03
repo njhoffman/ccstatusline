@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- `bun run bench` and `docs/BENCHMARKS.md`: what a status line process costs, what that comes to
+  at each refresh interval, and each phase's and widget's share, from `CCSTATUSLINE_PROFILE=FILE`,
+  which makes each render append its timings to FILE.
+
 ## [2.27.1] - 2026-12-03
 
 ### Fixed
