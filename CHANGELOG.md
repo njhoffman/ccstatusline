@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.26.0] - 2026-12-03
+
 ### Added
 
 - Git Branch and Git Ahead/Behind work in a directory dotbare tracks, outside any git repo: they
