@@ -64,6 +64,64 @@ function tmuxPane(env: NodeJS.ProcessEnv): string | null {
     return env.TMUX && env.TMUX_PANE ? env.TMUX_PANE : null;
 }
 
+// A pane runs Claude Code when its command is claude, or a native install's
+// binary, which is named by its version
+function isClaudeCommand(command: string): boolean {
+    return command === 'claude' || /^\d+\.\d+\.\d+$/.test(command);
+}
+
+function realPath(dir: string): string {
+    try {
+        return fs.realpathSync(dir);
+    } catch {
+        return dir;
+    }
+}
+
+/** The session's tmux pane, or why it can't be told: no pane, or this many that could be it. */
+export type SessionPane = { pane: string } | { unresolved: 'none' } | { unresolved: 'ambiguous'; count: number };
+
+/**
+ * The tmux pane of the Claude Code session in these directories. Claude Code's
+ * daemon runs a session (and so the status line) away from the pane its client
+ * runs in, without TMUX or TMUX_PANE; then the pane is the one running claude
+ * whose directory is the session's. Null when no tmux server answers.
+ */
+export function findSessionPane(env: NodeJS.ProcessEnv, tmux: TmuxRunner, sessionDirs: string[]): SessionPane | null {
+    const pane = tmuxPane(env);
+    if (pane) {
+        return { pane };
+    }
+    const listing = tmux(['list-panes', '-a', '-F', '#{pane_id}\t#{pane_current_command}\t#{pane_current_path}']);
+    if (listing === null) {
+        return null;
+    }
+    const dirs = new Set(sessionDirs.filter(dir => dir !== '').map(realPath));
+    const matches = listing.split('\n')
+        .map(line => line.split('\t'))
+        .filter(([id, command, dir]) => id && command && dir && isClaudeCommand(command) && dirs.has(dir))
+        .flatMap(([id]) => (id ? [id] : []));
+    if (matches.length === 1 && matches[0]) {
+        return { pane: matches[0] };
+    }
+    return matches.length === 0 ? { unresolved: 'none' } : { unresolved: 'ambiguous', count: matches.length };
+}
+
+/** What the layout part shows when the pane can't be told: (none) or (2 sessions). */
+export function describeUnresolvedPane(pane: Exclude<SessionPane, { pane: string }>): string {
+    return pane.unresolved === 'none' ? '(none)' : `(${pane.count} sessions)`;
+}
+
+/** The mode for a known pane: TEST_PROGRESS_PANE, else the pane's tmux option; null when tmux can't be asked. */
+export function resolvePaneMode(pane: string, env: NodeJS.ProcessEnv, tmux: TmuxRunner): TestProgressMode | null {
+    const fromEnvironment = modeFromEnvironment(env.TEST_PROGRESS_PANE);
+    if (fromEnvironment) {
+        return fromEnvironment;
+    }
+    const value = tmux(['display-message', '-p', '-t', pane, `#{${TEST_PROGRESS_MODE_OPTION}}`]);
+    return value === null ? null : modeFromOption(value);
+}
+
 /**
  * The pane mode a test run started from this environment would use, or null
  * outside tmux (where test-progress opens no pane) and when tmux can't be asked.

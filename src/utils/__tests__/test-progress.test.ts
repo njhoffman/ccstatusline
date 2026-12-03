@@ -10,6 +10,8 @@ import {
 } from 'vitest';
 
 import {
+    describeUnresolvedPane,
+    findSessionPane,
     getTestProgressProject,
     getTestProgressStateDir,
     readLatestTestRun,
@@ -358,5 +360,36 @@ describe('readLatestTestRun', () => {
         writeRun([start({ kind: 'generic' }), { t: 'end', status: 2, passed: 0, failed: 0, skipped: 0, planned: null, aborted: false }]);
 
         expect(read()).toEqual(expect.objectContaining({ state: 'failed', counted: false, exitStatus: 2 }));
+    });
+});
+
+describe('findSessionPane', () => {
+    const listing = [
+        '%1\tclaude\t/work/alpha',
+        '%2\tzsh\t/work/beta',
+        '%3\t2.1.335\t/work/beta',
+        '%4\tclaude\t/work/gamma',
+        '%5\tclaude\t/work/gamma'
+    ].join('\n');
+    const tmux: TmuxRunner = args => (args[0] === 'list-panes' ? listing : null);
+
+    it('trusts TMUX_PANE when the session has it', () => {
+        expect(findSessionPane({ TMUX: '/tmp/s,1,0', TMUX_PANE: '%9' }, tmux, ['/work/alpha'])).toEqual({ pane: '%9' });
+    });
+
+    it('finds the one pane running claude in the session\'s directory, a native binary included', () => {
+        expect(findSessionPane({}, tmux, ['/work/alpha'])).toEqual({ pane: '%1' });
+        expect(findSessionPane({}, tmux, ['/work/beta'])).toEqual({ pane: '%3' });
+    });
+
+    it('says when no pane or several could be the session\'s', () => {
+        expect(findSessionPane({}, tmux, ['/work/delta'])).toEqual({ unresolved: 'none' });
+        expect(findSessionPane({}, tmux, ['/work/gamma'])).toEqual({ unresolved: 'ambiguous', count: 2 });
+        expect(describeUnresolvedPane({ unresolved: 'none' })).toBe('(none)');
+        expect(describeUnresolvedPane({ unresolved: 'ambiguous', count: 2 })).toBe('(2 sessions)');
+    });
+
+    it('is null when no tmux server answers', () => {
+        expect(findSessionPane({}, () => null, ['/work/alpha'])).toBeNull();
     });
 });

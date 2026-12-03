@@ -15,8 +15,10 @@ import {
     runGit
 } from '../utils/git';
 import {
+    describeUnresolvedPane,
+    findSessionPane,
     readLatestTestRun,
-    resolveTestProgressMode,
+    resolvePaneMode,
     type TestProgressMode,
     type TestRunSummary
 } from '../utils/test-progress';
@@ -225,6 +227,23 @@ export function formatRunAge(endedAt: number, now: number, style: Exclude<AgeSty
 }
 
 /** The layout a run started here would open: short (side) or long (pane side). */
+/**
+ * The layout a run started from this session would use, or a note when the
+ * session's tmux pane can't be told; both null outside tmux.
+ */
+export function resolveLayout(context: RenderContext, env: NodeJS.ProcessEnv = process.env, tmux = makeCachedTmuxQuery()): { mode: TestProgressMode | null; layoutNote: string | null } {
+    const workspace = context.data?.workspace;
+    const dirs = [workspace?.project_dir, context.data?.cwd, workspace?.current_dir].filter((dir): dir is string => typeof dir === 'string');
+    const pane = findSessionPane(env, tmux, dirs);
+    if (pane === null) {
+        return { mode: null, layoutNote: null };
+    }
+    if ('unresolved' in pane) {
+        return { mode: null, layoutNote: describeUnresolvedPane(pane) };
+    }
+    return { mode: resolvePaneMode(pane.pane, env, tmux), layoutNote: null };
+}
+
 export function formatLayout(mode: TestProgressMode, style: Exclude<LayoutStyle, 'off'>): string {
     // The default pane is the side one
     const name = mode === 'default' ? 'side' : mode;
@@ -233,6 +252,8 @@ export function formatLayout(mode: TestProgressMode, style: Exclude<LayoutStyle,
 
 interface StatusParts {
     mode: TestProgressMode | null;
+    // Shown for the layout when the session's pane can't be told: (none), (2 sessions)
+    layoutNote?: string | null;
     run: TestRunSummary | null;
     now: number;
 }
@@ -267,7 +288,13 @@ export function renderTestField(field: TestField, item: WidgetItem, parts: Statu
     switch (field) {
         case 'layout': {
             const layoutStyle = getLayoutStyle(item);
-            return layoutStyle !== 'off' && parts.mode !== null ? paint(formatLayout(parts.mode, layoutStyle), TEST_PARTS.layout) : null;
+            if (layoutStyle === 'off') {
+                return null;
+            }
+            if (parts.mode !== null) {
+                return paint(formatLayout(parts.mode, layoutStyle), TEST_PARTS.layout);
+            }
+            return parts.layoutNote ? paint(parts.layoutNote, TEST_PARTS.layout) : null;
         }
         case 'bar': {
             const bar = drawRunBar();
@@ -529,15 +556,15 @@ export class TestProgressWidget implements Widget {
         }
 
         // Only asked when shown, and kept a few seconds: it costs a tmux call
-        const mode = getLayoutStyle(item) === 'off'
-            ? null
-            : resolveTestProgressMode(process.env, makeCachedTmuxQuery());
-        if (mode === null && !run) {
+        const { mode, layoutNote } = getLayoutStyle(item) === 'off'
+            ? { mode: null, layoutNote: null }
+            : resolveLayout(context);
+        if (mode === null && layoutNote === null && !run) {
             return null;
         }
 
         const format = makeRunFormat(item, settings, context, run?.state === 'running');
-        const status = formatStatus(item, { mode, run, now }, format);
+        const status = formatStatus(item, { mode, layoutNote, run, now }, format);
         // Fields that all have nothing to show leave nothing to label
         return status === '' ? null : formatRawOrLabeledValue(item, LABEL, status);
     }

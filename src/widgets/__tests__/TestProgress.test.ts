@@ -64,12 +64,16 @@ const finished = (overrides: Partial<TestRunSummary> = {}): TestRunSummary => ({
 // The text without colors, unless keepColors is set
 function render(options: {
     mode?: TestProgressMode | null;
+    // The session's pane when it can't be told (mode then unused)
+    pane?: testProgress.SessionPane;
     run?: TestRunSummary | null;
     item?: Partial<WidgetItem>;
     isPreview?: boolean;
     keepColors?: boolean;
 } = {}): string | null {
-    const resolveMode = vi.spyOn(testProgress, 'resolveTestProgressMode').mockReturnValue(options.mode ?? null);
+    const pane = options.pane ?? (options.mode ? { pane: '%1' } : null);
+    const resolveMode = vi.spyOn(testProgress, 'findSessionPane').mockReturnValue(pane);
+    vi.spyOn(testProgress, 'resolvePaneMode').mockReturnValue(options.mode ?? null);
     // A spy from an earlier render in the same test keeps its calls
     resolveMode.mockClear();
     const readRun = vi.spyOn(testProgress, 'readLatestTestRun').mockReturnValue(options.run ?? null);
@@ -236,12 +240,18 @@ describe('TestProgressWidget', () => {
     });
 
     it('falls back to the session directory outside git', () => {
-        vi.spyOn(testProgress, 'resolveTestProgressMode').mockReturnValue('default');
+        vi.spyOn(testProgress, 'findSessionPane').mockReturnValue({ pane: '%1' });
+        vi.spyOn(testProgress, 'resolvePaneMode').mockReturnValue('default');
         const readRun = vi.spyOn(testProgress, 'readLatestTestRun').mockReturnValue(null);
         vi.spyOn(git, 'runGit').mockReturnValue(null);
 
         expect(new TestProgressWidget().render({ id: '1', type: 'test-progress' }, { data: { cwd: '/scratch' } }, DEFAULT_SETTINGS)).toBeNull();
         expect(readRun).toHaveBeenCalledWith('/scratch');
+    });
+
+    it('shows (none) or (2 sessions) for the layout when the session\'s pane can\'t be told', () => {
+        expect(render({ pane: { unresolved: 'none' }, run: finished(), item: LAYOUT })).toBe('Tests: (none) · ✓4712');
+        expect(render({ pane: { unresolved: 'ambiguous', count: 2 }, item: LAYOUT })).toBe('Tests: (2 sessions)');
     });
 
     it('shows nothing with no run and the layout off', () => {
