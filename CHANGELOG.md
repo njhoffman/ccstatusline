@@ -6,6 +6,20 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.21.0] - 2026-12-02
+
+### Added
+
+- `--test-view` and `/ccstatusline:tests` know test-progress 1.4.0's layouts: `side` (the
+  default pane, by name), `bottom` (the live view below, half the height) and `next` (side,
+  bottom, compact, off in turn). The Test Progress widget names `bottom` like the others.
+
+### Changed
+
+- With test-progress installed, setting a mode runs `test-progress layout`, so a test pane already
+  open is laid out again at once, still showing its run; without it, the tmux option is set here
+  as before. Describing the mode names the default pane `side`.
+
 ## [2.20.3] - 2026-12-02
 
 ### Fixed

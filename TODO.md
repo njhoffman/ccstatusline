@@ -4,6 +4,8 @@ Reviewed: 2026-12-02
 
 ## 1. ccstatusline
 
+- [x] **--test-view: test-progress's side, bottom and next.** (p3) [feature] Done in 2.21.0: the
+  modes, and setting them through `test-progress layout` when it is installed.
 - [x] **Fix eslint-plugin-import crash on ESLint 10.** (p2) [chore] `import/order` threw `sourceCode.getTokenOrCommentAfter is not a function` whenever it reported a violation, which hid real lint errors. Resolved by the move to eslint-plugin-import-x: a deliberate misordered import now reports `import-x/order` errors cleanly (checked 2026-11-03).
 - [x] **Stabilize flaky TUI tests.** (p2) [test] The lost keypresses were a real bug: List took its own reported position back through initialSelection after a newer keypress and jumped back. Fixed in List with a regression test, and the ItemsEditor and ColorMenu tests now wait for each key's visible effect instead of a fixed flushInk() delay. The test helper also waits 10 event-loop turns instead of 2 after each frame, because the dev-reload tests pressed ctrl+r before the position reached App. The full suite ran clean 3 of 3 times under load (2026-11-04). TerminalWidthMenu's test went away with the upstream merge.
 - [x] **Fix fetchUsageData test timeout.** (p2) [test] "preserves root errors within a process" makes 10 probe runs, each spawning a subprocess, and needs about 5.4s alone, so it hit the 5s default; "keeps alternating failure deadlines" hit it too under load. The whole file now has a 30s limit.

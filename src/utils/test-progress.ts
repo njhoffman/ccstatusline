@@ -13,8 +13,13 @@ import { resolveExecutable } from './executable-path';
 // <state dir>/<project>/<run id>/events.jsonl, with <project>/latest linking
 // the newest run.
 
-export const TEST_PROGRESS_MODES = ['off', 'compact', 'verbose', 'default'] as const;
+// side is the default pane by name (the live view beside); bottom the live view
+// below at half the height; compact 4 rows below; verbose half the width beside
+export const TEST_PROGRESS_MODES = ['off', 'side', 'bottom', 'compact', 'verbose', 'default'] as const;
 export type TestProgressMode = typeof TEST_PROGRESS_MODES[number];
+
+// What `--test-view next` steps through, as `test-progress layout next` does
+const TEST_PROGRESS_CYCLE: readonly TestProgressMode[] = ['side', 'bottom', 'compact', 'off'];
 
 export const TEST_PROGRESS_MODE_OPTION = '@test_progress_pane';
 
@@ -36,17 +41,22 @@ export const runTmux: TmuxRunner = (args) => {
     }
 };
 
+const NAMED_MODES = ['off', 'bottom', 'compact', 'verbose'];
+
 function modeFromEnvironment(value: string | undefined): TestProgressMode | null {
     if (value === '0' || value === 'off') {
         return 'off';
     }
-    return value === 'compact' || value === 'verbose' ? value : null;
+    if (value === 'side') {
+        return 'default';
+    }
+    return value && NAMED_MODES.includes(value) ? value as TestProgressMode : null;
 }
 
-// What test-progress makes of the option: off, compact and verbose as given,
-// anything else (unset, empty, on, unknown) its default side-by-side pane
+// What test-progress makes of the option: off, bottom, compact and verbose as
+// given, anything else (unset, empty, side, unknown) its default side pane
 function modeFromOption(value: string): TestProgressMode {
-    return value === 'off' || value === 'compact' || value === 'verbose' ? value : 'default';
+    return NAMED_MODES.includes(value) ? value as TestProgressMode : 'default';
 }
 
 function tmuxPane(env: NodeJS.ProcessEnv): string | null {
@@ -103,7 +113,8 @@ export function setTestProgressMode(
         return { ok: false, message: `tmux could not set ${TEST_PROGRESS_MODE_OPTION}.` };
     }
 
-    const effective = resolveTestProgressMode(env, tmux) ?? mode;
+    const resolved = resolveTestProgressMode(env, tmux);
+    const effective = resolved === null ? mode : modeName(resolved);
     const where = scope === 'global' ? 'the global default' : `pane ${pane}`;
     const change = mode === 'default' ? `cleared for ${where}` : `${mode} for ${where}`;
     return { ok: true, message: `Test pane: ${change}; this pane now uses ${effective}.${overrideNote(env)}` };
@@ -122,7 +133,7 @@ export function describeTestProgressMode(env: NodeJS.ProcessEnv = process.env, t
 
     const paneValue = tmux(['show-options', '-p', '-q', '-v', '-t', pane, TEST_PROGRESS_MODE_OPTION]);
     const source = paneValue ? 'set on this pane' : 'inherited';
-    return { ok: true, message: `Test pane: ${mode} (${source}).${overrideNote(env)}` };
+    return { ok: true, message: `Test pane: ${modeName(mode)} (${source}).${overrideNote(env)}` };
 }
 
 function overrideNote(env: NodeJS.ProcessEnv): string {
@@ -327,17 +338,58 @@ export function readLatestTestRun(root: string, options: ReadRunOptions = {}): T
 
 export const TEST_VIEW_FLAG = '--test-view';
 const GLOBAL_FLAG = '--global';
-const TEST_VIEW_USAGE = `Usage: ccstatusline ${TEST_VIEW_FLAG} [${TEST_PROGRESS_MODES.join('|')}] [${GLOBAL_FLAG}]`;
+const TEST_VIEW_USAGE = `Usage: ccstatusline ${TEST_VIEW_FLAG} [${TEST_PROGRESS_MODES.join('|')}|next] [${GLOBAL_FLAG}]`;
+
+export interface LayoutResult {
+    status: number;
+    output: string;
+}
+
+/** Runs `test-progress layout ARGS`; null when test-progress is not installed. */
+export type LayoutRunner = (args: string[], env: NodeJS.ProcessEnv) => LayoutResult | null;
+
+export const runLayout: LayoutRunner = (args, env) => {
+    try {
+        const output = execFileSync(resolveExecutable('test-progress'), ['layout', ...args], {
+            encoding: 'utf8',
+            timeout: 5000,
+            env,
+            stdio: ['ignore', 'pipe', 'pipe']
+        });
+        return { status: 0, output: output.trim() };
+    } catch (error) {
+        const failed = error as NodeJS.ErrnoException & { status?: number | null; stdout?: string; stderr?: string };
+        if (failed.code === 'ENOENT' || failed.status === undefined || failed.status === null) {
+            return null;
+        }
+        return { status: failed.status, output: `${failed.stdout ?? ''}${failed.stderr ?? ''}`.trim() };
+    }
+};
+
+// The default pane by its name, as test-progress layout prints it
+function modeName(mode: TestProgressMode): string {
+    return mode === 'default' ? 'side' : mode;
+}
+
+function nextMode(env: NodeJS.ProcessEnv, tmux: TmuxRunner): TestProgressMode {
+    const now = resolveTestProgressMode(env, tmux);
+    const current = now === 'default' || now === null ? 'side' : now;
+    const at = TEST_PROGRESS_CYCLE.indexOf(current);
+    return TEST_PROGRESS_CYCLE[(at + 1) % TEST_PROGRESS_CYCLE.length] ?? 'side';
+}
 
 /**
- * `ccstatusline --test-view [MODE] [--global]`: without a mode, says which mode
- * this pane uses; with one, sets it for this pane, or as the global default.
- * ARGS are the words after the flag.
+ * `ccstatusline --test-view [MODE|next] [--global]`: without a mode, says which
+ * mode this pane uses; with one, sets it for this pane, or as the global default.
+ * When test-progress is installed, setting goes through `test-progress layout`,
+ * which also lays an open test pane out again at once; otherwise the tmux option
+ * is set here. ARGS are the words after the flag.
  */
 export function runTestViewCommand(
     args: string[],
     env: NodeJS.ProcessEnv = process.env,
-    tmux: TmuxRunner = runTmux
+    tmux: TmuxRunner = runTmux,
+    layout: LayoutRunner = runLayout
 ): SetModeResult {
     const global = args.includes(GLOBAL_FLAG);
     const words = args.filter(arg => arg !== GLOBAL_FLAG);
@@ -352,9 +404,18 @@ export function runTestViewCommand(
             : describeTestProgressMode(env, tmux);
     }
 
-    if (!isTestProgressMode(mode)) {
+    if (!isTestProgressMode(mode) && mode !== 'next') {
         return { ok: false, message: `Unknown mode "${mode}". ${TEST_VIEW_USAGE}` };
     }
 
-    return setTestProgressMode(mode, global ? 'global' : 'pane', env, tmux);
+    const pane = tmuxPane(env);
+    if (pane) {
+        const delegated = layout([mode, ...(global ? [GLOBAL_FLAG] : []), '-t', pane], env);
+        if (delegated !== null) {
+            return { ok: delegated.status === 0, message: delegated.output || `test-progress layout exited ${delegated.status}.` };
+        }
+    }
+
+    const chosen = mode === 'next' ? nextMode(env, tmux) : mode;
+    return setTestProgressMode(chosen, global ? 'global' : 'pane', env, tmux);
 }

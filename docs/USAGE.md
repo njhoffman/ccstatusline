@@ -131,16 +131,22 @@ test-progress (from the `~/.shell` dotfiles) runs a project's tests and shows th
 
 | Mode | Pane |
 |------|------|
-| `compact` | 4 rows below this pane: the progress bar, the running test and the latest failure |
+| `side` | The live view beside this pane (test-progress's default, 45%) |
+| `bottom` | The live view below this pane, half the height |
+| `compact` | 4 rows below this pane: the running test, its file and the progress bar |
 | `verbose` | Half the width beside this pane, listing every test under its file |
 | `off` | No pane |
-| `default` | test-progress's own default, 45% beside this pane (clears this pane's setting) |
+| `default` | Clears this pane's setting (falls back to the window, session and global values) |
+| `next` | The next of side, bottom, compact and off |
 
 ```bash
 ccstatusline --test-view             # the mode this pane uses, and whether it is set here or inherited
 ccstatusline --test-view compact     # this pane only
 ccstatusline --test-view off --global  # the default for every pane without its own setting
+ccstatusline --test-view next        # side, bottom, compact, off in turn
 ```
+
+When test-progress is installed, setting a mode runs `test-progress layout`, which also lays a test pane already open in the window out again, still showing its run; without it, `--test-view` sets the tmux option itself and the next run uses it. The `~/.shell` dotfiles also have `/test-pane` commands that do the same without a model turn.
 
 In Claude Code, the plugin's `/ccstatusline:tests [mode] [--global]` command does the same. The setting is a pane option, so each Claude session keeps its own, and tmux falls back to the window, session and global values. `TEST_PROGRESS_PANE` in test-progress's environment overrides the option. The Test Progress widget shows the mode a run would use and the project's latest run.
 

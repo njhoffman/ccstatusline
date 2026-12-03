@@ -122,7 +122,7 @@ function formatStatus(mode: TestProgressMode | null, run: TestRunSummary | null,
 export class TestProgressWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the test-progress pane mode and this project\'s latest test run'; }
-    getDetails(): string { return 'The pane mode (off, compact or verbose; nothing for the default pane) a test-progress run started here would use, set with /ccstatusline:tests or ccstatusline --test-view, then the project\'s newest run: done/total and failures while it runs, ✓ passed or ✗ failed counts after, with how long ago the run ended. Shows nothing outside tmux until a run exists.'; }
+    getDetails(): string { return 'The pane mode (off, bottom, compact or verbose; nothing for the default side pane) a test-progress run started here would use, set with /ccstatusline:tests or ccstatusline --test-view, then the project\'s newest run: done/total and failures while it runs, ✓ passed or ✗ failed counts after, with how long ago the run ended. Shows nothing outside tmux until a run exists.'; }
     getDisplayName(): string { return 'Test Progress'; }
     getCategory(): string { return 'Environment'; }
     getLabelPrefix(): string { return LABEL; }
