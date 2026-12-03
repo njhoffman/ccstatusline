@@ -137,7 +137,7 @@ For pinned installs, launch the TUI with `npx -y ccstatusline@latest` or `bunx -
 
 ## 🆕 Recent Updates
 
-### This fork: v2.3.0 - v2.25.0
+### This fork: v2.3.0 - v2.26.0
 
 This fork adds the following on top of upstream, which is merged through v2.2.34. Upstream's own updates are below, and [CHANGELOG.md](CHANGELOG.md) has the details for each version.
 
@@ -155,10 +155,12 @@ This fork adds the following on top of upstream, which is merged through v2.2.34
 - **Turns Until Compaction** - The room left under the usable context window divided by the recent growth per turn, `Compact in: ~6 turns`.
 - **Last Turn Cost, Tool Usage Summary, Active Subagents and API Time Share** - What the latest turn cost next to the average per turn, the tools Claude called most, how many subagents are running, and the share of the session's time spent waiting on the model.
 - **Widget widths** - Any widget can be cut to a maximum width, padded to a minimum, or held at the widest it has been lately, so values that change length don't shift the rest of the line.
-- **Progress bar styles** - Every bar can use another style (block, half, thin, line, shaded, smooth, dots, squares, braille, ascii), a color gradient, and a shimmer while its value changes, per widget or for all of them under Global Overrides.
-- **Git Root Dir for dotbare and subprojects** - Shows the project's name in directories tracked by dotbare, and adds the nearest subdirectory with its own `CLAUDE.md`, `.shell (test-progress)`.
+- **Progress bar styles** - Every bar can use another style (block, half, thin, line, shaded, smooth, dots, squares, braille, ascii), a color gradient (a preset, reversed, or your own hex stops), and an animation while its value changes (shimmer, bounce, pulse, flow, edge) toward a highlight color of your choice, per widget or for all of them under Global Overrides.
+- **Git widgets for dotbare and subprojects** - Git Root Dir shows the project's name in directories tracked by dotbare, and adds the nearest subdirectory with its own `CLAUDE.md`, `.shell (test-progress)` or `test-progress` alone, with a color each for the root, the dotbare name and the subfolder; Git Branch and Git Ahead/Behind answer for the dotbare repository there.
 - **Faster transcript reads** - Each render parses only the lines appended to the transcript since the last one.
 - **Threshold colors** - A numeric widget's color can follow its number, with stops such as green below 50%, yellow to 80%, red above, in hard steps or blended; percent widgets and Cache Hit Rate come with presets (`T` in the line editor).
+- **Test Progress field lists** - Pick the fields shown with no run going and while one runs, each with its own separator: `side · ✓4712 · 12m ago`, then `[█████░░░░░] 2358/4716 ✗1`.
+- **Tab between line and colors** - Tab moves between Configure Line and Configure Colors for the same line and widget.
 - **`--help`, a man page and completions** - `ccstatusline --help` and `man ccstatusline` list the options and environment variables, and bash and zsh complete them; `just install` installs all of it.
 
 ### v2.2.33 - v2.2.34 - Cache insights, daily spend, and flexible displays

@@ -6,6 +6,31 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- Git Branch and Git Ahead/Behind work in a directory dotbare tracks, outside any git repo: they
+  answer for the dotbare repository, in a color of their own (bright yellow; `p` changes it).
+- Git Root Dir: `s` cycles `root (sub)`, the subfolder alone and off; `p` colors the repo's root
+  name, the dotbare name (bright yellow) and the subfolder (bright cyan) apart.
+- Test Progress field lists: `F` sets which fields show while no run goes and while one runs
+  (layout, bar, progress, passed, failed, skipped, total, percent, result, age), each with its own
+  separator; a field with nothing to show drops out with its separator. The defaults show what it
+  showed before.
+- Bar animations `bounce`, `pulse`, `flow` and `edge` beside `shimmer`, and a highlight color they
+  brighten toward (presets or any hex color). The line editor's preview and the bar style editor's
+  sample animate.
+- Bar gradients: your own stops typed in the bar style editor (`x`, e.g. `#22c55e,#eab308,#ef4444`),
+  a Reverse setting, and twelve presets made for bars: ocean, sunset, fire, ice, forest, aurora,
+  candy, neon, viridis, magma, heat and mono.
+- Project Version colors its `+N` tag distance (yellow) and `*` unreleased mark (bright red) apart;
+  `p` changes them.
+- Tab moves between Configure Line and Configure Colors for the same line, keeping the widget.
+
+### Changed
+
+- `barAnimate` takes an animation name; `true` stays `shimmer`. Git Root Dir's `dotbareColor` and
+  `hideSubproject` are still read, and replaced when the widget is edited.
+
 ## [2.25.0] - 2026-12-03
 
 ### Added

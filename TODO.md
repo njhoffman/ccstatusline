@@ -113,3 +113,15 @@ Reviewed: 2026-12-02
 - [x] **Remove duplicate cap presets.** Duplicate E0BA/E0BE and E0B8/E0BC entries made Flame/Waveform caps unreachable when cycling.
 - [x] **Restore passing lint and tests after 78c41dd.**
 - [x] **Bump to 2.4.0 and push.**
+
+## 2. Widget and editor batch (2026-12-03)
+
+- [x] **Dotbare in Git Branch and Git Ahead/Behind.** (p2) [feature] In a directory dotbare tracks (no git repo of its own), read the dotbare repository, with its own color (brightYellow by default).
+- [x] **Git Root Dir: subfolder formats and part colors.** (p2) [feature] `s` cycles `root (sub)`, `sub` alone and off; the root, dotbare and subfolder names each take a color in a `p` editor (root: widget color, dotbare: brightYellow, subfolder: brightCyan).
+- [x] **Custom hex bar gradients and highlight color.** (p2) [feature] The bar style editor takes typed gradient stops and a hex color for the animation highlight, where today a custom gradient goes only in the JSON.
+- [x] **More bar animations.** (p2) [feature] pulse, flow, bounce and edge beside shimmer; an animate value of `true` stays shimmer.
+- [x] **More gradient presets and reversed gradients.** (p2) [feature] Bar-friendly presets, and a reverse row in the bar style editor, per widget and global.
+- [x] **Animate bars in the preview.** (p2) [feature] The TUI preview and the bar style editor's sample redraw on a timer while a bar animates.
+- [x] **Test Progress: field lists for idle and running.** (p2) [feature] Each state an ordered field list with its own separator, e.g. `layout · result · age` idle and `bar progress failed` running; fields with nothing to show drop out; per-field formats and colors.
+- [x] **Tab switches between Configure Line and Configure Colors.** (p2) [feature] Same line, same selected widget.
+- [x] **Project Version: colors for the tag distance and unreleased mark.** (p2) [feature] A `p` editor; `+N` yellow and `*` brightRed by default.
