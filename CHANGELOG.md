@@ -16,6 +16,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 - Project Version finds the manifest from a working directory reached through a symlink, reads a
   JSON manifest saved with a byte-order mark instead of skipping to the parent's version, and
   recognizes a TOML header followed by a comment (`[package] # main crate`).
+- SSH Connection falls back to `SSH_CLIENT` when `SSH_CONNECTION` is exported but empty.
+
+### Changed
+
+- SSH Connection and Test Progress's layout part keep what they ask tmux for 5 seconds, shared by
+  the status line refreshes in between, instead of starting a tmux client on every render.
 
 ## [2.24.0] - 2026-12-02
 

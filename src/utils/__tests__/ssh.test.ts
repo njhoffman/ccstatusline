@@ -13,18 +13,16 @@ import {
 const CONNECTION = '203.0.113.7 51234 10.0.0.2 22';
 
 function makeDeps(env: NodeJS.ProcessEnv, tmuxOutput?: string | Error): Partial<SshDeps> & { exec: ReturnType<typeof vi.fn> } {
-    const exec = vi.fn(() => {
-        if (tmuxOutput instanceof Error) {
-            throw tmuxOutput;
-        }
+    // A tmux query answers null where tmux fails
+    const exec = vi.fn((_args: string[]): string | null => {
         if (tmuxOutput === undefined) {
             throw new Error('tmux should not run');
         }
-        return tmuxOutput;
+        return tmuxOutput instanceof Error ? null : tmuxOutput;
     });
     return {
         env,
-        execFileSync: exec as unknown as SshDeps['execFileSync'],
+        tmux: exec as unknown as SshDeps['tmux'],
         hostname: () => 'devbox.example.com',
         username: () => 'alice',
         exec
@@ -57,6 +55,10 @@ describe('getSshConnection', () => {
             });
         });
 
+        it('falls through an empty SSH_CONNECTION to SSH_CLIENT', () => {
+            expect(getSshConnection(makeDeps({ SSH_CONNECTION: '', SSH_CLIENT: '198.51.100.4 40000 22' }))?.clientIp).toBe('198.51.100.4');
+        });
+
         it('ignores blank variables', () => {
             expect(getSshConnection(makeDeps({ SSH_CONNECTION: '  ', SSH_TTY: '' }))).toBeNull();
         });
@@ -74,7 +76,7 @@ describe('getSshConnection', () => {
         it('asks the pane\'s session for SSH_CONNECTION', () => {
             const deps = makeDeps(TMUX_ENV, `SSH_CONNECTION=${CONNECTION}\n`);
             expect(getSshConnection(deps)?.clientIp).toBe('203.0.113.7');
-            expect(deps.exec.mock.calls[0]?.[1]).toEqual(['show-environment', '-t', '%7', 'SSH_CONNECTION']);
+            expect(deps.exec.mock.calls[0]?.[0]).toEqual(['show-environment', '-t', '%7', 'SSH_CONNECTION']);
         });
 
         it('trusts the session over a stale pane environment after a local attach', () => {
@@ -98,7 +100,7 @@ describe('getSshConnection', () => {
         it('omits -t when TMUX_PANE is unset', () => {
             const deps = makeDeps({ TMUX: '/tmp/tmux-1000/default,123,0' }, '-SSH_CONNECTION\n');
             getSshConnection(deps);
-            expect(deps.exec.mock.calls[0]?.[1]).toEqual(['show-environment', 'SSH_CONNECTION']);
+            expect(deps.exec.mock.calls[0]?.[0]).toEqual(['show-environment', 'SSH_CONNECTION']);
         });
     });
 });

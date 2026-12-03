@@ -70,11 +70,11 @@ Reviewed: 2026-12-02
   header regex needs `]$`, so `[package] # main crate` never switches section and the version under it
   is skipped (a workspace member shows the workspace version). Allow `\s*(#.*)?$`; match `[[...]]`
   array headers explicitly too.
-- [ ] **SSH and layout: one tmux spawn per render each.** (p3) [perf] getSshConnection (src/utils/ssh.ts)
+- [x] **SSH and layout: one tmux spawn per render each.** (p3) [perf] getSshConnection (src/utils/ssh.ts)
   costs about 18 ms a render inside tmux, and Test Progress with its layout shown spawns tmux again
   (resolveTestProgressMode). Memo for a few seconds keyed on TMUX/TMUX_PANE in the cache dir, or read
   both values with one display-message.
-- [ ] **SSH: an empty SSH_CONNECTION hides SSH_CLIENT.** (p3) [bug] `env.SSH_CONNECTION ?? env.SSH_CLIENT`
+- [x] **SSH: an empty SSH_CONNECTION hides SSH_CLIENT.** (p3) [bug] `env.SSH_CONNECTION ?? env.SSH_CLIENT`
   in src/utils/ssh.ts: an exported but empty SSH_CONNECTION does not fall through. Use `||`; add a test.
 - [ ] **Number editor appends to the current value.** (p3) [feature] src/widgets/shared/number-editor.tsx
   starts with the value filled in, so typing 5 over 10 gives 105 (clamped to 40). Replace the value on

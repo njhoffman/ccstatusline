@@ -1,7 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import * as os from 'node:os';
 
-import { resolveExecutable } from './executable-path';
+import {
+    makeCachedTmuxQuery,
+    type TmuxQuery
+} from './tmux-cache';
 
 export interface SshConnection {
     // The address the connection came from, or null when only SSH_TTY says so
@@ -12,19 +14,11 @@ export interface SshConnection {
 
 export interface SshDeps {
     env: NodeJS.ProcessEnv;
-    execFileSync: typeof execFileSync;
+    // Asks tmux, kept a few seconds by default (src/utils/tmux-cache.ts)
+    tmux: TmuxQuery;
     hostname: () => string;
     username: () => string;
 }
-
-const DEFAULT_DEPS: SshDeps = {
-    env: process.env,
-    execFileSync,
-    hostname: () => os.hostname(),
-    username: () => os.userInfo().username
-};
-
-const TMUX_TIMEOUT_MS = 1000;
 
 type TmuxLookup = { kind: 'set'; value: string } | { kind: 'removed' } | { kind: 'unknown' };
 
@@ -42,14 +36,8 @@ function readTmuxSshConnection(deps: SshDeps): TmuxLookup {
     }
     args.push('SSH_CONNECTION');
 
-    let output: string;
-    try {
-        output = deps.execFileSync(resolveExecutable('tmux'), args, {
-            encoding: 'utf-8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-            timeout: TMUX_TIMEOUT_MS
-        });
-    } catch {
+    const output = deps.tmux(args);
+    if (output === null) {
         // No tmux binary, a dead server, or "unknown variable": the session
         // carries no value, so the pane's environment is all there is.
         return { kind: 'unknown' };
@@ -84,8 +72,13 @@ function shortHostname(hostname: string): string {
  * Returns null for a local session.
  */
 export function getSshConnection(deps: Partial<SshDeps> = {}): SshConnection | null {
-    const resolved: SshDeps = { ...DEFAULT_DEPS, ...deps };
-    const env = resolved.env;
+    const env = deps.env ?? process.env;
+    const resolved: SshDeps = {
+        env,
+        tmux: deps.tmux ?? makeCachedTmuxQuery({ env }),
+        hostname: deps.hostname ?? (() => os.hostname()),
+        username: deps.username ?? (() => os.userInfo().username)
+    };
 
     let clientIp: string | null = null;
     let viaSsh = false;
@@ -95,7 +88,8 @@ export function getSshConnection(deps: Partial<SshDeps> = {}): SshConnection | n
         viaSsh = true;
         clientIp = firstField(tmux.value);
     } else if (tmux.kind === 'unknown') {
-        const connection = env.SSH_CONNECTION ?? env.SSH_CLIENT;
+        // An exported but empty SSH_CONNECTION says nothing, so SSH_CLIENT decides
+        const connection = env.SSH_CONNECTION || env.SSH_CLIENT;
         if (connection && connection.trim().length > 0) {
             viaSsh = true;
             clientIp = firstField(connection);

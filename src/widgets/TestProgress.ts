@@ -20,6 +20,7 @@ import {
     type TestProgressMode,
     type TestRunSummary
 } from '../utils/test-progress';
+import { makeCachedTmuxQuery } from '../utils/tmux-cache';
 
 import { makeModifierText } from './shared/editor-display';
 import { isHidden } from './shared/hideable';
@@ -451,8 +452,10 @@ export class TestProgressWidget implements Widget {
             return null;
         }
 
-        // Only asked when shown: it costs a tmux call
-        const mode = getLayoutStyle(item) === 'off' ? null : resolveTestProgressMode();
+        // Only asked when shown, and kept a few seconds: it costs a tmux call
+        const mode = getLayoutStyle(item) === 'off'
+            ? null
+            : resolveTestProgressMode(process.env, makeCachedTmuxQuery());
         if (mode === null && !run) {
             return null;
         }
