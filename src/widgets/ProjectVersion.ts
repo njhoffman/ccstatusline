@@ -21,6 +21,12 @@ import {
     type VersionSourceMode
 } from '../utils/project-version';
 
+import {
+    CYCLE_FORMAT_ACTION,
+    getFormat,
+    handleFormatAction,
+    type FormatOptions
+} from './shared/format-options';
 import { isHidden } from './shared/hideable';
 import {
     isMetadataFlagEnabled,
@@ -31,12 +37,10 @@ const FORMATS = ['version', 'version-source'] as const;
 type VersionFormat = typeof FORMATS[number];
 const SOURCE_MODES: readonly VersionSourceMode[] = ['auto', 'manifest', 'tag'];
 
-const FORMAT_KEY = 'format';
 const SOURCE_KEY = 'source';
 const DISTANCE_KEY = 'distance';
 const UNRELEASED_KEY = 'unreleased';
 
-const CYCLE_FORMAT_ACTION = 'cycle-format';
 const CYCLE_SOURCE_ACTION = 'cycle-source';
 const TOGGLE_DISTANCE_ACTION = 'toggle-distance';
 const TOGGLE_UNRELEASED_ACTION = 'toggle-unreleased';
@@ -46,10 +50,12 @@ const NO_VERSION_TEXT = 'no version';
 
 const NONE_HIDEABLE_STATE: HideableState = { key: 'none', label: 'when no version is found', defaultEnabled: true };
 
-function getFormat(item: WidgetItem): VersionFormat {
-    const format = item.metadata?.[FORMAT_KEY];
-    return (FORMATS as readonly string[]).includes(format ?? '') ? format as VersionFormat : 'version';
-}
+// No format draws an icon, so the Nerd Font toggle never applies
+const FORMAT_OPTIONS: FormatOptions<VersionFormat> = {
+    formats: FORMATS,
+    defaultFormat: 'version',
+    canUseNerdFont: () => false
+};
 
 function getSourceMode(item: WidgetItem): VersionSourceMode {
     const mode = item.metadata?.[SOURCE_KEY];
@@ -89,7 +95,7 @@ function formatVersion(item: WidgetItem, info: ProjectVersion, request: ProjectV
     if (request.wantUnreleased && info.unreleased) {
         text += UNRELEASED_MARK;
     }
-    if (getFormat(item) === 'version-source') {
+    if (getFormat(item, FORMAT_OPTIONS) === 'version-source') {
         text += ` (${info.source})`;
     }
     return text;
@@ -102,7 +108,7 @@ export class ProjectVersionWidget implements Widget {
     getCategory(): string { return 'Environment'; }
 
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
-        const modifiers: string[] = [getFormat(item), getSourceMode(item)];
+        const modifiers: string[] = [getFormat(item, FORMAT_OPTIONS), getSourceMode(item)];
         if (isMetadataFlagEnabled(item, DISTANCE_KEY)) {
             modifiers.push('+commits');
         }
@@ -122,7 +128,7 @@ export class ProjectVersionWidget implements Widget {
     handleEditorAction(action: string, item: WidgetItem): WidgetItem | null {
         switch (action) {
             case CYCLE_FORMAT_ACTION:
-                return cycleValue(item, FORMAT_KEY, FORMATS, getFormat(item));
+                return handleFormatAction(action, item, FORMAT_OPTIONS);
             case CYCLE_SOURCE_ACTION:
                 return cycleValue(item, SOURCE_KEY, SOURCE_MODES, getSourceMode(item));
             case TOGGLE_DISTANCE_ACTION:
