@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.22.0] - 2026-12-02
+
 ### Added
 
 - SSH Connection widget: shows when the session is reached over SSH, as an icon, the host,
@@ -14,6 +16,11 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
   reattached from elsewhere reports how it is reached now.
 - Remote Control Status: `name` and `icon-name` formats show the session's name while remote
   control is attached, and an `off` hide state makes the widget appear only while attached.
+
+### Fixed
+
+- The plugin and marketplace manifests carry the release version again; 2.21.0 left them at
+  2.20.3.
 
 ## [2.21.0] - 2026-12-02
 
