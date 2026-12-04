@@ -180,6 +180,15 @@ function main(): void {
     const cold = render();
     log(`back to back: ${options.runs} draws`);
     const warm = Array.from({ length: options.runs }, render);
+    // Every widget on an hour's refresh interval: after one draw, each shows
+    // its last output, and a draw is starting and loading what widgets need
+    const reuseConfig = path.join(work, 'settings-reuse.json');
+    fs.writeFileSync(reuseConfig, JSON.stringify({ ...(JSON.parse(fs.readFileSync(config, 'utf8')) as Record<string, unknown>), refreshSeconds: 3600 }));
+    const reuseInput = payload(`${sessionId}-reuse`, transcript);
+    const reuseRender = () => runOnce(['--config', reuseConfig], reuseInput, profileFile, work);
+    log(`every widget reusing its output: ${options.runs} draws`);
+    reuseRender();
+    const reused = Array.from({ length: options.runs }, reuseRender);
     log(`through the render server: ${options.runs} draws`);
     const served = drawThroughServer(['--config', config], input, work, options.runs);
     const spaced = new Map<number, Run[]>();
@@ -215,6 +224,7 @@ function main(): void {
     row('`--version` (Node and the bundle starting)', startup);
     row('First draw, cold session caches', [cold]);
     row('Draws back to back', warm);
+    row('Draws back to back, every widget reusing its output', reused);
     for (const [interval, runs] of spaced) {
         row(`A draw every ${interval}s`, runs);
     }
@@ -253,6 +263,22 @@ function main(): void {
     }
 
     const profiles = [...warm, ...[...spaced.values()].flat()].map(run => run.profile).filter((p): p is RenderProfile => p !== null);
+    const reusedProfiles = reused.map(run => run.profile).filter((p): p is RenderProfile => p !== null);
+    out();
+    out('### Widgets reusing their output');
+    out();
+    out('Draws back to back with every widget on an hour\'s refresh interval (refreshSeconds 3600), so each shows its last output; '
+        + 'what is left is Node starting and the data every draw loads before any widget renders.');
+    out();
+    out('| Phase | Every widget renders | Every widget reuses |');
+    out('| --- | --- | --- |');
+    const warmProfiles = warm.map(run => run.profile).filter((p): p is RenderProfile => p !== null);
+    out(`| Reaching main (Node, bundle) | ${ms(median(warmProfiles.map(p => p.boot)))} | ${ms(median(reusedProfiles.map(p => p.boot)))} |`);
+    for (const name of [...new Set([...warmProfiles, ...reusedProfiles].flatMap(p => Object.keys(p.phases)))]) {
+        out(`| ${name} | ${ms(median(warmProfiles.map(p => p.phases[name] ?? 0)))} | ${ms(median(reusedProfiles.map(p => p.phases[name] ?? 0)))} |`);
+    }
+    out(`| Total to the last line | ${ms(median(warmProfiles.map(p => p.total)))} | ${ms(median(reusedProfiles.map(p => p.total)))} |`);
+    out(`| CPU a draw | ${ms(median(warm.map(run => run.cpuMs)))} | ${ms(median(reused.map(run => run.cpuMs)))} |`);
     out();
     out('### Where a draw\'s time goes');
     out();
