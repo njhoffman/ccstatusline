@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.31.1] - 2026-12-04
+
 ### Fixed
 
 - `ccstatusline-client` no longer waits on a render server busy with another session's slow draw: after `CCSTATUSLINE_CLIENT_TIMEOUT` seconds (2 by default) it draws on its own, and it no longer starts a second server when the first is only busy. The server skips draws whose client has stopped waiting.
