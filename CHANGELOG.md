@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.32.0] - 2026-12-04
+
 ### Added
 
 - A widget on a refresh interval can also render again on activity (`a` in the Shift+R editor): as soon as the session's transcript has grown, so a slow git widget shows a checkout at the next draw.
