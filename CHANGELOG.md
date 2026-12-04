@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.32.2] - 2026-12-04
+
 ### Fixed
 
 - CI passes on pushed version tags: the render server parity test expected the branch `main`, but a tag checkout has a detached HEAD, which the git-branch widget draws as the short commit.
