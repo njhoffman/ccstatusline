@@ -10,7 +10,10 @@
 // rewrites them) in your real HOME, so caches, credentials and git behave as
 // they do live, under a session id of its own. The report is Markdown on stdout.
 
-import { spawnSync } from 'node:child_process';
+import {
+    spawn,
+    spawnSync
+} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -41,6 +44,7 @@ function parseOptions(argv: string[]): Options {
 
 const ROOT = path.resolve(import.meta.dir, '..');
 const ENTRY = path.join(ROOT, 'dist', 'ccstatusline.js');
+const CLIENT = path.join(ROOT, 'dist', 'ccstatusline-client');
 
 interface Run {
     wallMs: number;
@@ -65,12 +69,12 @@ function percentile(values: number[], p: number): number {
 const ms = (value: number) => `${value.toFixed(value < 10 ? 1 : 0)} ms`;
 
 // One process, timed by GNU time: wall clock and CPU (user + system)
-function runOnce(args: string[], input: string | null, profileFile: string | null, work: string): Run {
+function runOnce(args: string[], input: string | null, profileFile: string | null, work: string, command = ['node', ENTRY], extraEnv: Record<string, string> = {}): Run {
     const timeFile = path.join(work, 'time');
     const before = profileFile && fs.existsSync(profileFile) ? fs.readFileSync(profileFile, 'utf8').length : 0;
-    const result = spawnSync('/usr/bin/time', ['-f', '%e %U %S', '-o', timeFile, 'node', ENTRY, ...args], {
+    const result = spawnSync('/usr/bin/time', ['-f', '%e %U %S', '-o', timeFile, ...command, ...args], {
         input: input ?? undefined,
-        env: { ...process.env, ...(profileFile ? { CCSTATUSLINE_PROFILE: profileFile } : {}), COLUMNS: '200' },
+        env: { ...process.env, ...(profileFile ? { CCSTATUSLINE_PROFILE: profileFile } : {}), COLUMNS: '200', ...extraEnv },
         encoding: 'utf8'
     });
     if (result.status !== 0) {
@@ -109,6 +113,48 @@ function payload(sessionId: string, transcript: string | null): string {
     });
 }
 
+// CPU a process has used so far, from /proc (Linux), in ms
+function processCpuMs(pid: number): number | null {
+    try {
+        const fields = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]?.split(' ') ?? [];
+        const ticks = Number(fields[11]) + Number(fields[12]);
+        const hertz = Number(spawnSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }).stdout.trim()) || 100;
+        return Number.isFinite(ticks) ? ticks * 1000 / hertz : null;
+    } catch {
+        return null;
+    }
+}
+
+interface ServedRuns {
+    client: Run[];
+    serverCpuMs: number | null;
+}
+
+// Draws through ccstatusline-client and a render server of the bench's own
+function drawThroughServer(configArgs: string[], input: string, work: string, runs: number): ServedRuns | null {
+    if (!fs.existsSync(CLIENT) || spawnSync('sh', ['-c', 'command -v socat'], { encoding: 'utf8' }).status !== 0) {
+        return null;
+    }
+    const socket = path.join(work, 'render', 'server.sock');
+    const env = { CCSTATUSLINE_SOCKET: socket };
+    const server = spawn('node', [ENTRY, '--serve'], { env: { ...process.env, ...env }, stdio: 'ignore' });
+    try {
+        const deadline = Date.now() + 10_000;
+        while (!fs.existsSync(socket) && Date.now() < deadline) {
+            sleep(0.05);
+        }
+        const draw = () => runOnce(configArgs, input, null, work, ['sh', CLIENT], env);
+        // The first draw warms the server's caches, as the second draw of a process would
+        draw();
+        const before = server.pid === undefined ? null : processCpuMs(server.pid);
+        const client = Array.from({ length: runs }, draw);
+        const after = server.pid === undefined ? null : processCpuMs(server.pid);
+        return { client, serverCpuMs: before === null || after === null ? null : (after - before) / runs };
+    } finally {
+        server.kill();
+    }
+}
+
 function sleep(seconds: number): void {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
 }
@@ -134,6 +180,8 @@ function main(): void {
     const cold = render();
     log(`back to back: ${options.runs} draws`);
     const warm = Array.from({ length: options.runs }, render);
+    log(`through the render server: ${options.runs} draws`);
+    const served = drawThroughServer(['--config', config], input, work, options.runs);
     const spaced = new Map<number, Run[]>();
     for (const interval of options.intervals) {
         log(`every ${interval}s: ${options.samples} draws`);
@@ -181,6 +229,27 @@ function main(): void {
         const cpu = median(runs.map(run => run.cpuMs));
         const perMinute = cpu * (60 / interval) / 1000;
         out(`| ${interval}s | ${ms(cpu)} | ${perMinute.toFixed(1)} s | ${(cpu / (interval * 10)).toFixed(1)}% |`);
+    }
+
+    out();
+    out('### Through the render server');
+    out();
+    if (served) {
+        const clientCpu = median(served.client.map(run => run.cpuMs));
+        const directCpu = median(warm.map(run => run.cpuMs));
+        out('Draws back to back through `ccstatusline-client`: the client\'s own processes (sh, socat), and the server\'s CPU per draw.');
+        out();
+        out('| | Wall (median) | CPU a draw | One core at 1s |');
+        out('| --- | --- | --- | --- |');
+        out(`| A new process each draw | ${ms(median(warm.map(run => run.wallMs)))} | ${ms(directCpu)} | ${(directCpu / 10).toFixed(1)}% |`);
+        if (served.serverCpuMs === null) {
+            out(`| ccstatusline-client (server CPU not measured) | ${ms(median(served.client.map(run => run.wallMs)))} | ${ms(clientCpu)} + ? | - |`);
+        } else {
+            const total = clientCpu + served.serverCpuMs;
+            out(`| ccstatusline-client and the server | ${ms(median(served.client.map(run => run.wallMs)))} | ${ms(clientCpu)} + ${ms(served.serverCpuMs)} = ${ms(total)} | ${(total / 10).toFixed(1)}% |`);
+        }
+    } else {
+        out('Not measured: needs dist/ccstatusline-client and socat.');
     }
 
     const profiles = [...warm, ...[...spaced.values()].flat()].map(run => run.profile).filter((p): p is RenderProfile => p !== null);

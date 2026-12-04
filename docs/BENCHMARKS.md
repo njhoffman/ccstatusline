@@ -21,6 +21,7 @@ Each run below is a section, newest first.
   8% at 2, 3-4% at 5, 2% at 10 (2.29.0). Each open session pays it.
 - **Loading only the configured widgets would save little**: a build with only the 15 widgets of
   these settings started about 5 ms faster. Most of what loads is shared code.
+- **The render server takes Node's start out of a draw.** Through `ccstatusline-client`, a draw costs the client's shell and socat plus the server's render: a fifth to a tenth of a new process's CPU, depending on load.
 - **Caching widgets saves at most their render**: every widget together takes about 30 ms of the
   165 ms; the process still starts every time.
 - **The widgets that cost most** are Test Progress (about 10-15 ms: it reads the latest run's
@@ -43,6 +44,19 @@ What changed: `node:https` and `https-proxy-agent` load only for a request (an E
 zod's 270 KB of locales; Node's compile cache keeps the compiled bundle between draws. Tried and
 dropped: shortening identifiers (no faster than the minification kept), loading only the
 configured widgets (about 5 ms).
+
+## 2026-12-04: the render server
+
+A short run (10 draws each way) while other work held the load average at about 20-25 on 8 threads, so both rows are slow; the ratio is the point. At a load of about 8, an earlier hand-timed run gave 30 ms (client) + 19 ms (server) against about 430 ms. Re-run with `bun run bench` on a quiet machine for absolute numbers.
+
+### Draws back to back
+
+Draws back to back through `ccstatusline-client`: the client's own processes (sh, socat), and the server's CPU per draw.
+
+| | Wall (median) | CPU a draw | One core at 1s |
+| --- | --- | --- | --- |
+| A new process each draw | 735 ms | 515 ms | 51.5% |
+| ccstatusline-client and the server | 195 ms | 30 ms + 65 ms = 95 ms | 9.5% |
 
 ## 2026-12-04: ccstatusline 2.29.0
 
