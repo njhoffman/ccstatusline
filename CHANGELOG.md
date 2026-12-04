@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.29.0] - 2026-12-04
+
 ### Changed
 
 - The status line starts faster, about 40 ms less CPU per draw (16%). The network code loads only for a request (importing it loaded Node's fetch client, undici, on every draw), the build is minified and leaves out zod's translated error messages, and Node's compile cache keeps the compiled bundle in `~/.cache/ccstatusline/compile-cache` between draws. Set `NODE_DISABLE_COMPILE_CACHE=1` to turn the cache off.
