@@ -13,6 +13,7 @@ import type { WidgetItem } from '../../types/Widget';
 import {
     getDrawIntervalSeconds,
     getPreviewWidgetTicks,
+    getRefreshModifierText,
     getWidgetRefreshOnActivity,
     getWidgetRefreshSeconds,
     loadWidgetOutputs,
@@ -159,5 +160,12 @@ describe('widget outputs', () => {
         expect(getPreviewWidgetTicks(10, 1, git, { refreshSeconds: 2 })).toBe(5);
         expect(getPreviewWidgetTicks(10, 1, clock, { refreshSeconds: 2 })).toBe(10);
         expect(getPreviewWidgetTicks(10, undefined, slow, {})).toBe(10);
+    });
+
+    it('notes a widget\'s own refresh settings for the line editor', () => {
+        expect(getRefreshModifierText(git)).toBeUndefined();
+        expect(getRefreshModifierText(clock)).toBe('(refresh: 1s)');
+        expect(getRefreshModifierText(setWidgetRefreshOnActivity(setWidgetRefreshSeconds(git, 60), true))).toBe('(refresh: 60s, activity)');
+        expect(getRefreshModifierText(setWidgetRefreshOnActivity(git, true))).toBe('(refresh: activity)');
     });
 });

@@ -29,6 +29,7 @@ import {
     getThresholdModifierText,
     supportsThresholds
 } from '../../utils/threshold-colors';
+import { getRefreshModifierText } from '../../utils/widget-refresh';
 import {
     filterWidgetCatalog,
     getMatchSegments,
@@ -825,6 +826,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                                 const thresholdModifierText = supportsThresholds(widgetImpl)
                                     ? getThresholdModifierText(widget)
                                     : undefined;
+                                const refreshModifierText = widgetImpl ? getRefreshModifierText(widget) : undefined;
 
                                 return (
                                     <Box key={widget.id} flexDirection='row' flexWrap='nowrap'>
@@ -867,6 +869,12 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                                                 <Text dimColor>
                                                     {' '}
                                                     {thresholdModifierText}
+                                                </Text>
+                                            )}
+                                            {refreshModifierText && (
+                                                <Text dimColor>
+                                                    {' '}
+                                                    {refreshModifierText}
                                                 </Text>
                                             )}
                                             {supportsRawValue && widget.rawValue && <Text dimColor> (raw value)</Text>}

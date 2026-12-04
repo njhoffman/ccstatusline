@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Changed
+
+- The line editor notes a widget's own refresh settings, as `(refresh: 60s, activity)`, and the Shift+R editor says when "also on activity" can't change anything (no interval of the widget's own or a global one).
+- `--help` and the man page list `CCSTATUSLINE_CLIENT_TIMEOUT`.
+- `bun run bench` also times draws where every widget reuses its output; docs/BENCHMARKS.md has a 2.32.0 run.
+
 ## [2.32.0] - 2026-12-04
 
 ### Added

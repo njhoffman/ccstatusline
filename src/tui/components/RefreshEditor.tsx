@@ -94,6 +94,9 @@ export const RefreshEditor: React.FC<RefreshEditorProps> = ({ widget, globalSeco
                 <Text color='cyan'>{onActivity ? 'yes' : 'no'}</Text>
                 <Text dimColor>{'  renders again as soon as the session moves on (a message, a tool finishing)'}</Text>
             </Text>
+            {onActivity && value === '' && globalSeconds === undefined && (
+                <Text color='yellow'>Without an interval this widget renders on every draw already, so activity changes nothing.</Text>
+            )}
             {error && <Text color='red'>{error}</Text>}
             <Text dimColor>Enter save, Backspace delete, a toggle activity, ESC cancel</Text>
         </Box>

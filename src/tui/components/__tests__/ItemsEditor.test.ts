@@ -496,6 +496,50 @@ describe('ItemsEditor', () => {
         }
     });
 
+    it('notes a widget\'s own refresh settings, and edits them with R', async () => {
+        const stdin = createMockStdin();
+        const stdout = createMockStdout();
+        const stderr = createMockStdout();
+        const lastFrame = () => {
+            const output = stripAnsi(stdout.getOutput());
+            return output.slice(output.lastIndexOf('Edit Line 1'));
+        };
+
+        const instance = render(
+            React.createElement(StatefulItemsEditor, { initialWidgets: [{ id: '1', type: 'git-branch', metadata: { refreshSeconds: '60' } }] }),
+            {
+                stdin,
+                stdout,
+                stderr,
+                debug: true,
+                exitOnCtrlC: false,
+                patchConsole: false
+            }
+        );
+
+        try {
+            await waitFor(() => {
+                expect(lastFrame()).toContain('▶  1. Git Branch (refresh: 60s)');
+            });
+
+            stdin.write('R');
+            await waitFor(() => {
+                expect(stripAnsi(stdout.getOutput())).toContain('Also on activity: no');
+            });
+            stdin.write('a');
+            await waitFor(() => {
+                expect(stripAnsi(stdout.getOutput())).toContain('Also on activity: yes');
+            });
+            stdin.write('\r');
+            await waitFor(() => {
+                expect(lastFrame()).toContain('▶  1. Git Branch (refresh: 60s, activity)');
+            });
+        } finally {
+            instance.unmount();
+            instance.cleanup();
+        }
+    });
+
     it('offers (m)erge on the last widget only to clear a merge left on it', async () => {
         const stdin = createMockStdin();
         const stdout = createMockStdout();

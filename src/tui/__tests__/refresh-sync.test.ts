@@ -41,7 +41,6 @@ describe('refresh sync', () => {
         const edited = { ...DEFAULT_SETTINGS, lines: [[plain, fast]], gitCacheTtlSeconds: 30 };
         const plan = planGlobalRefresh(edited, saved, 5);
 
-        expect(plan.edited).toEqual({ ...edited, refreshSeconds: 5 });
         expect(plan.saved).toEqual({ ...saved, refreshSeconds: 5 });
         // Claude Code follows the saved widgets; saving the fast one updates it
         expect(plan.claudeInterval).toBe(5);
@@ -52,7 +51,6 @@ describe('refresh sync', () => {
         const plan = planGlobalRefresh(edited, null, 5);
 
         expect(plan.saved).toBeNull();
-        expect(plan.edited.refreshSeconds).toBe(5);
         expect(plan.claudeInterval).toBe(1);
     });
 

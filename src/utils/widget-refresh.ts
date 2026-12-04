@@ -62,6 +62,17 @@ export function setWidgetRefreshOnActivity(item: WidgetItem, enabled: boolean): 
     return Object.keys(next).length > 0 ? { ...rest, metadata: next } : rest;
 }
 
+/** The line editor's note for a widget's own refresh settings, if it has any. */
+export function getRefreshModifierText(item: WidgetItem): string | undefined {
+    const seconds = getWidgetRefreshSeconds(item);
+    const onActivity = getWidgetRefreshOnActivity(item);
+    if (seconds === null && !onActivity) {
+        return undefined;
+    }
+    const parts = [...(seconds === null ? [] : [`${seconds}s`]), ...(onActivity ? ['activity'] : [])];
+    return `(refresh: ${parts.join(', ')})`;
+}
+
 /** The intervals widgets set for themselves, shortest first. */
 export function getWidgetRefreshOverrides(settings: Pick<Settings, 'lines'>): number[] {
     return settings.lines
