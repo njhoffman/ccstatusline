@@ -133,7 +133,7 @@ Default to using Bun instead of Node.js:
 - Use `bun <file>` instead of `node <file>` or `ts-node <file>`
 - Use `bun install` instead of `npm install`
 - Use `bun run <script>` instead of `npm run <script>`
-- Use `bun build` with appropriate options for building
+- Build with `bun run build` (scripts/build.ts calls `Bun.build`)
 - Bun automatically loads .env, so don't use dotenv
 
 ## Important Notes
@@ -144,7 +144,7 @@ Default to using Bun instead of Node.js:
   - Applied automatically during `bun install` via `patchedDependencies` in package.json
   - Patch file: `patches/ink@6.2.0.patch`. To change it, run `bun patch ink@6.2.0`, edit `node_modules/ink`, run `bun patch --commit node_modules/ink`, and drop the empty `.bun-tag-*` file entry bun adds to the patch
 - **Build process**: Two-step build using `bun run build`
-  1. `bun build`: Bundles src/ccstatusline.ts into dist/ccstatusline.js for Node.js 20+, the minimum that ink supports
+  1. `scripts/build.ts`: Bundles src/bin.ts into dist/ccstatusline.js for Node.js 20+, the minimum that ink supports. The status line starts a Node process per draw, so the build keeps that start cheap: it minifies whitespace and syntax and leaves out zod's locales, and `src/bin.ts` turns on Node's compile cache (`~/.cache/ccstatusline/compile-cache`) before importing `src/ccstatusline.ts`. Load `node:https` through `src/utils/lazy-https.ts`, never with an ES import: importing `node:http(s)` loads undici, about 20 ms a draw. `src/__tests__/piped-mode-imports.test.ts` checks both
   2. `postbuild`: Runs scripts/replace-version.ts to replace `__PACKAGE_VERSION__` placeholder with actual version from package.json
 - **ESLint configuration**: Uses flat config format (eslint.config.js) with TypeScript and React plugins
 - **Dependencies**: All runtime dependencies are bundled into `dist/`, so the published package needs the whole directory and installs nothing further

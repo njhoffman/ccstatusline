@@ -4,7 +4,7 @@ import {
     randomBytes
 } from 'node:crypto';
 import * as fs from 'node:fs';
-import * as https from 'node:https';
+import type * as https from 'node:https';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import type { AccountEmailResult } from '../types/AccountEmail';
 
 import { withCacheLock } from './cache-lock';
 import { getClaudeConfigDir } from './claude-settings';
+import { getHttps } from './lazy-https';
 import { isExcludedFromProxy } from './no-proxy';
 import {
     createProxyAgent,
@@ -925,11 +926,11 @@ function getUsageApiProxyUrl(): string | null {
     return proxyUrl ?? null;
 }
 
-function getUsageApiRequest(token: string, apiPath: string): { options: https.RequestOptions; proxy: ClosableProxyAgent | null } | null {
+async function getUsageApiRequest(token: string, apiPath: string): Promise<{ options: https.RequestOptions; proxy: ClosableProxyAgent | null } | null> {
     const proxyUrl = getUsageApiProxyUrl();
 
     try {
-        const proxy = proxyUrl ? createProxyAgent(proxyUrl) : null;
+        const proxy = proxyUrl ? await createProxyAgent(proxyUrl) : null;
         return {
             options: {
                 hostname: USAGE_API_HOST,
@@ -950,7 +951,7 @@ function getUsageApiRequest(token: string, apiPath: string): { options: https.Re
 }
 
 async function fetchFromUsageApi(token: string, deadlineMs = USAGE_API_TIMEOUT_MS, apiPath = USAGE_API_PATH): Promise<UsageApiFetchResult> {
-    const usageRequest = getUsageApiRequest(token, apiPath);
+    const usageRequest = await getUsageApiRequest(token, apiPath);
     if (!usageRequest) {
         return { kind: 'error' };
     }
@@ -967,7 +968,7 @@ async function fetchFromUsageApi(token: string, deadlineMs = USAGE_API_TIMEOUT_M
             resolve(value);
         };
 
-        const request = https.request(usageRequest.options, (response) => {
+        const request = getHttps().request(usageRequest.options, (response) => {
             let data = '';
             response.setEncoding('utf8');
 

@@ -1,4 +1,4 @@
-import { HttpsProxyAgent } from 'https-proxy-agent';
+import type { HttpsProxyAgent } from 'https-proxy-agent';
 
 export interface ClosableProxyAgent {
     agent: HttpsProxyAgent<string>;
@@ -17,8 +17,11 @@ function withProxyScheme(proxyUrl: string): string {
  * to the proxy. The agent opens that connection before the request has a
  * socket and keeps it until the proxy answers CONNECT, so destroying the
  * request leaves a proxy that never answers holding the process open.
+ * https-proxy-agent is loaded here, only for a request through a proxy: it
+ * imports node:http, which costs every status line draw (see lazy-https.ts).
  */
-export function createProxyAgent(proxyUrl: string): ClosableProxyAgent {
+export async function createProxyAgent(proxyUrl: string): Promise<ClosableProxyAgent> {
+    const { HttpsProxyAgent } = await import('https-proxy-agent');
     // Without AbortController (old Node), the connection stays open as before
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
 

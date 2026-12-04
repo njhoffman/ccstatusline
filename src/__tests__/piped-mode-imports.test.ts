@@ -60,6 +60,21 @@ describe('what piped mode loads', () => {
         expect(packages.get('ink')).toBeUndefined();
     });
 
+    it('loads node:http and node:https only for a request', () => {
+        // An ES import of either makes Node load undici on every draw (see lazy-https.ts)
+        const { packages } = walkStaticImports(path.join(SRC_DIR, 'ccstatusline.ts'));
+        const network = ['http', 'https', 'node:http', 'node:https', 'https-proxy-agent'].filter(name => packages.has(name));
+
+        expect(network.map(name => `${name} from ${packages.get(name) ?? ''}`)).toEqual([]);
+    });
+
+    it('turns the compile cache on before anything of its own is compiled', () => {
+        const { visited, packages } = walkStaticImports(path.join(SRC_DIR, 'bin.ts'));
+
+        expect([...visited]).toEqual([path.join(SRC_DIR, 'bin.ts')]);
+        expect([...packages.keys()].every(name => name.startsWith('node:'))).toBe(true);
+    });
+
     it('notices a direct ink import', () => {
         const { packages } = walkStaticImports(path.join(SRC_DIR, 'tui', 'index.tsx'));
 

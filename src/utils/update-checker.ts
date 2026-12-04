@@ -290,16 +290,16 @@ function getRegistryProxyUrl(): string | null {
     return proxyUrl?.length && !isExcludedFromProxy(NPM_REGISTRY_HOST) ? proxyUrl : null;
 }
 
-export function fetchLatestNpmVersion(
+export async function fetchLatestNpmVersion(
     timeoutMs = DEFAULT_REGISTRY_TIMEOUT_MS,
     requestFn: RegistryRequestFn = requestRegistry
 ): Promise<string> {
     let proxy: ClosableProxyAgent | null;
     try {
         const proxyUrl = getRegistryProxyUrl();
-        proxy = proxyUrl ? createProxyAgent(proxyUrl) : null;
+        proxy = proxyUrl ? await createProxyAgent(proxyUrl) : null;
     } catch {
-        return Promise.reject(new Error('HTTPS_PROXY is not a valid URL'));
+        throw new Error('HTTPS_PROXY is not a valid URL');
     }
 
     return new Promise((resolve, reject) => {

@@ -1,5 +1,5 @@
 import * as fs from 'node:fs';
-import * as https from 'node:https';
+import type * as https from 'node:https';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import type { ColorLevelString } from '../types/ColorLevel';
 import type { WidgetItem } from '../types/Widget';
 
 import { getColorAnsiCode } from './colors';
+import { getHttps } from './lazy-https';
 import { isExcludedFromProxy } from './no-proxy';
 import {
     createProxyAgent,
@@ -349,9 +350,9 @@ type StatusPageRequestFn = (
     onResponse: (response: StatusPageResponse) => void
 ) => StatusPageRequest;
 
-const requestStatusPage: StatusPageRequestFn = (options, onResponse) => https.request(options, onResponse);
+const requestStatusPage: StatusPageRequestFn = (options, onResponse) => getHttps().request(options, onResponse);
 
-function fetchStatusPagePath(
+async function fetchStatusPagePath(
     pathName: string,
     requestFn: StatusPageRequestFn = requestStatusPage,
     deadlineMs = STATUS_TIMEOUT_MS
@@ -360,7 +361,7 @@ function fetchStatusPagePath(
     let proxy: ClosableProxyAgent | null;
     try {
         const proxyUrl = getStatusPageProxyUrl();
-        proxy = proxyUrl ? createProxyAgent(proxyUrl) : null;
+        proxy = proxyUrl ? await createProxyAgent(proxyUrl) : null;
         requestOptions = {
             hostname: STATUS_HOST,
             path: pathName,
@@ -369,7 +370,7 @@ function fetchStatusPagePath(
             ...(proxy ? { agent: proxy.agent } : {})
         };
     } catch {
-        return Promise.resolve(null);
+        return null;
     }
 
     return new Promise((resolve) => {
