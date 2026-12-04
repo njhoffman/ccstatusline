@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.30.0] - 2026-12-04
+
 ### Added
 
 - Render server: `ccstatusline-client`, used as Claude Code's status line command in place of `ccstatusline`, draws through a ccstatusline that keeps running (`ccstatusline --serve`), so a draw no longer starts Node. The client starts the server and draws on its own whenever the server can't answer (or `socat` is missing); the server exits after ten idle minutes and after a rebuild. `just install` links the client beside `ccstatusline`. Opt-in; see Render Server in docs/USAGE.md.
