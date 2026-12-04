@@ -1274,6 +1274,38 @@ describe('App when Claude settings.json breaks while the TUI is open', () => {
 
     const installedStatusLine = { type: 'command', command: 'npx -y ccstatusline@latest', padding: 0, refreshInterval: 10 };
 
+    it('saves ccstatusline\'s refresh interval with Claude Code\'s, and no other unsaved edit', async () => {
+        fs.writeFileSync(claudeSettingsPath, JSON.stringify({ statusLine: installedStatusLine }));
+        vi.spyOn(claudeSettings, 'isClaudeCodeVersionAtLeast').mockReturnValue(true);
+        const rendered = renderApp();
+
+        try {
+            await waitFor(() => {
+                expect(rendered.getFrame()).toContain('🔌 Uninstall from Claude Code');
+            });
+            await pressKey(rendered, KEYS.down, '▶  🎨 Edit Colors');
+            await pressKey(rendered, KEYS.down, '▶  ⚡ Powerline Setup');
+            await pressKey(rendered, KEYS.down, '▶  🎭 Widget Style');
+            await pressKey(rendered, KEYS.down, '▶  💻 Terminal Options');
+            await pressKey(rendered, KEYS.down, '▶  🌐 Global Overrides');
+            await pressKey(rendered, KEYS.down, '▶  🔧 Configure Status Line');
+            await pressKey(rendered, KEYS.enter, '🔄 Refresh Interval (10s)');
+
+            await pressKey(rendered, KEYS.enter, 'Enter refresh interval in seconds (1-60): 10s');
+            await pressKey(rendered, '\x7f', 'Enter refresh interval in seconds (1-60): 1s');
+            await pressKey(rendered, '5', 'Enter refresh interval in seconds (1-60): 15s');
+            await pressKey(rendered, KEYS.enter, '✓ Refresh interval updated');
+
+            const claude = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf-8')) as { statusLine: { refreshInterval?: number } };
+            expect(claude.statusLine.refreshInterval).toBe(15);
+            const own = JSON.parse(fs.readFileSync(sandbox.settingsPath, 'utf-8')) as { refreshSeconds?: number };
+            expect(own.refreshSeconds).toBe(15);
+            await pressKey(rendered, KEYS.enter, '🔄 Refresh Interval (15s)');
+        } finally {
+            rendered.cleanup();
+        }
+    });
+
     it.each([
         {
             name: 'no longer parses',

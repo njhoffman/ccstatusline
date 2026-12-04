@@ -5,7 +5,9 @@
 #
 # Without socat, without a running server, or when the server cannot render
 # this request, it runs ccstatusline itself, as the plain command would; when
-# no server answered it also starts one in the background for the next draw.
+# no server is listening it also starts one in the background for the next
+# draw. A server busy with another session's draw gets CCSTATUSLINE_CLIENT_TIMEOUT
+# seconds (default 2) to answer before this draw runs on its own.
 # Anything but a status JSON on stdin (the TUI, --hook, other flags) goes
 # straight to ccstatusline. See src/utils/render-server.ts for the protocol.
 
@@ -14,6 +16,7 @@ dir=${self%/*}
 node=${CCSTATUSLINE_NODE:-node}
 entry=${CCSTATUSLINE_ENTRY:-$dir/ccstatusline.js}
 sock=${CCSTATUSLINE_SOCKET:-$HOME/.cache/ccstatusline/render/server.sock}
+wait=${CCSTATUSLINE_CLIENT_TIMEOUT:-2}
 
 config=
 if [ "$#" -eq 2 ] && [ "$1" = --config ]; then
@@ -28,16 +31,20 @@ input=${input%x}
 
 if command -v socat >/dev/null 2>&1; then
     answer=
+    listening=no
     if [ -S "$sock" ]; then
+        # socat's -T ends the wait once the server has been quiet that long, and
+        # it exits 0 then; it fails when nothing listens on the socket
         answer=$(
             {
                 printf 'ccstatusline-render 1\0%s\0%s\0' "$(pwd -P)" "$config"
                 env -0
                 printf '\0%s\0' "$input"
-            } | socat -T 20 - "UNIX-CONNECT:$sock,shut-none" 2>/dev/null
-            printf x
+            } | socat -T "$wait" - "UNIX-CONNECT:$sock,shut-none" 2>/dev/null
+            printf 'x%s' "$?"
         )
-        answer=${answer%x}
+        [ "${answer##*x}" = 0 ] && listening=yes
+        answer=${answer%x*}
         case $answer in
             "ok
 "*)
@@ -47,8 +54,8 @@ if command -v socat >/dev/null 2>&1; then
                 ;;
         esac
     fi
-    # No answer at all: no server, or a dead one. Start one for the next draw.
-    if [ -z "$answer" ]; then
+    # Nothing listening: no server, or a dead one. Start one for the next draw.
+    if [ "$listening" = no ]; then
         if command -v setsid >/dev/null 2>&1; then
             setsid "$node" "$entry" --serve </dev/null >/dev/null 2>&1 &
         else

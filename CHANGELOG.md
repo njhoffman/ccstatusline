@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Fixed
+
+- `ccstatusline-client` no longer waits on a render server busy with another session's slow draw: after `CCSTATUSLINE_CLIENT_TIMEOUT` seconds (2 by default) it draws on its own, and it no longer starts a second server when the first is only busy. The server skips draws whose client has stopped waiting.
+- The Refresh Interval in Configure Status Line saves ccstatusline's interval at once, as it already did Claude Code's, so quitting without saving no longer leaves the two out of step.
+- The Refresh Interval row no longer shows the new interval after Claude Code's settings.json could not be written (since 2.31.0); nothing changes unless that write succeeds.
+
 ## [2.31.0] - 2026-12-04
 
 ### Added

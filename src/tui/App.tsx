@@ -128,6 +128,7 @@ import {
 import {
     applyGlobalRefresh,
     getClaudeRefreshUpdate,
+    planGlobalRefresh,
     withRefreshBase
 } from './refresh-sync';
 
@@ -1647,23 +1648,36 @@ export const App: React.FC = () => {
                             customCommandCacheTtlSeconds={settings.customCommandCacheTtlSeconds}
                             onUpdate={(interval) => {
                                 const previous = currentRefreshInterval;
-                                // The interval is ccstatusline's; Claude Code draws as often as
-                                // the shortest of it and the widgets' own asks
-                                const refresh = applyGlobalRefresh(settings, interval);
-                                setSettings(refresh.settings);
-                                const claudeInterval = refresh.claudeInterval ?? interval;
+                                // The interval is ccstatusline's, saved at once like Claude Code's,
+                                // which draws as often as the shortest of it and the widgets' own
+                                // asks. Nothing changes unless Claude Code's is written; a
+                                // settings.json that didn't load waits for an explicit save.
+                                const refresh = planGlobalRefresh(settings, configLoadError ? null : originalSettings, interval);
+                                const claudeInterval = refresh.claudeInterval;
                                 setCurrentRefreshInterval(claudeInterval);
                                 void setRefreshInterval(claudeInterval)
-                                    .then(() => {
+                                    .then(async () => {
+                                        // Other edits made meanwhile stay
+                                        setSettings(current => (current ? applyGlobalRefresh(current, interval).settings : current));
+                                        const saved = refresh.saved;
+                                        if (saved) {
+                                            await saveSettings(saved);
+                                            setOriginalSettings(cloneSettings(saved));
+                                        }
                                         setFlashMessage({
                                             text: '✓ Refresh interval updated',
                                             color: 'green'
                                         });
-                                    })
-                                    .catch(() => {
+                                    }, () => {
                                         setCurrentRefreshInterval(previous);
                                         setFlashMessage({
                                             text: '✗ Failed to save refresh interval',
+                                            color: 'red'
+                                        });
+                                    })
+                                    .catch(() => {
+                                        setFlashMessage({
+                                            text: '✗ Could not save configuration',
                                             color: 'red'
                                         });
                                     });

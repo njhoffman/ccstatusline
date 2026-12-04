@@ -31,6 +31,23 @@ export function getClaudeRefreshUpdate(settings: Pick<Settings, 'lines' | 'refre
     return needed === null || needed === claudeInterval ? undefined : needed;
 }
 
+/**
+ * The global interval set in Configure Status Line takes effect at once, like
+ * Claude Code's refreshInterval it sets: the edited settings get it, and so do
+ * the saved ones (null when they can't be written now), leaving other unsaved
+ * edits unsaved. Claude Code's interval follows the saved widgets, so the two
+ * files agree; a save with new widget intervals updates it again.
+ */
+export function planGlobalRefresh(edited: Settings, saved: Settings | null, seconds: number | null): { edited: Settings; saved: Settings | null; claudeInterval: number | null } {
+    const persisted = saved ? applyGlobalRefresh(saved, seconds) : null;
+    const next = applyGlobalRefresh(edited, seconds);
+    return {
+        edited: next.settings,
+        saved: persisted?.settings ?? null,
+        claudeInterval: (persisted ?? next).claudeInterval ?? seconds
+    };
+}
+
 /** The global interval set in Configure Status Line, and what Claude Code then needs. */
 export function applyGlobalRefresh<T extends Pick<Settings, 'lines' | 'refreshSeconds'>>(settings: T, seconds: number | null): { settings: T; claudeInterval: number | null } {
     const { refreshSeconds: _previous, ...rest } = settings;

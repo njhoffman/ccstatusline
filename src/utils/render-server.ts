@@ -170,6 +170,10 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }:
                 }
                 answered = true;
                 queue = queue.then(async () => {
+                    // A client that gave up waiting (behind a slow draw) drew on its own
+                    if (connection.destroyed) {
+                        return;
+                    }
                     connection.end(await answerRequest(Buffer.concat(chunks), render));
                     restartIdleTimer();
                     if (entryFile && modifiedAt(entryFile) !== entryModifiedAt) {

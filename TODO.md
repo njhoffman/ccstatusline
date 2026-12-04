@@ -114,6 +114,16 @@ Reviewed: 2026-12-02
 - [x] **Restore passing lint and tests after 78c41dd.**
 - [x] **Bump to 2.4.0 and push.**
 
+## 5. Render server and refresh follow-ups (2026-12-04)
+
+- [x] **Client deadline for a busy server.** (p1) [bug] The server draws one request at a time, so one session's slow draw (a custom command near its timeout, a usage request on a slow network) held every other session's status line for up to 20s. The client now waits `CCSTATUSLINE_CLIENT_TIMEOUT` seconds (default 2), then draws on its own; it starts a server only when nothing listens, and the server skips draws whose client gave up.
+- [x] **Refresh Interval menu saves both files at once.** (p2) [bug] It wrote Claude Code's refreshInterval at once but ccstatusline's refreshSeconds only on save, so quitting without saving left them disagreeing.
+- [ ] **Refresh slow widgets on activity.** (p2) [feature] Claude Code also draws after events (a tool finishing), and a widget on a long interval ignores those: a 60s git widget keeps the old branch for up to a minute after a checkout. Render a widget again when the transcript's size or mtime changed since its last render, per widget or globally; the transcript scan cache already tracks both.
+- [ ] **Raise the TUI tests' timeouts under load.** (p2) [test] At load 35-55 about 50 tests time out at bun's 5s default (App, App-dev-reload, App-quit, ItemsEditor, custom-command-process, account-email-concurrency, usage-fetch); each passes alone. Give those files a longer limit, or mark them slow, so a full run passes on a busy machine.
+- [ ] **Preview widgets on their own intervals.** (p3) [feature] The TUI preview simulates refreshes at Claude Code's interval; a widget on a longer one should hold its output there too, or the preview looks livelier than the status line.
+- [ ] **Two servers starting at once.** (p3) [bug] If two first draws start servers together, the later one can remove the earlier one's socket file and bind its own, leaving the first listening on an unlinked path until its 10-minute idle exit. Harmless; bind to a temporary path and rename it into place to close the window.
+- [ ] **Install with the client by default.** (p3) [feature] Once the render server has run for a while without trouble, have the TUI install `ccstatusline-client` as the status line command when socat is installed.
+
 ## Completed
 
 ### 4. Refresh cost (2026-12-04) (completed 2026-12-04)
