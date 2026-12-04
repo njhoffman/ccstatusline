@@ -20,6 +20,10 @@ export const CLI_OPTIONS: CliOption[] = [
         description: 'Handle a Claude Code hook event from stdin (the hooks the TUI installs run this).'
     },
     {
+        flags: ['--serve'],
+        description: 'Run the render server that ccstatusline-client draws through (the client starts it; it exits after ten idle minutes).'
+    },
+    {
         flags: ['--test-view'],
         argument: '[MODE|next] [--global]',
         description: `Show or set the test-progress view for this tmux pane; with --global, the default for every pane. MODE is one of ${TEST_PROGRESS_MODES.join(', ')}; next steps to the following one.`
@@ -45,6 +49,7 @@ export const CLI_ENVIRONMENT: CliVariable[] = [
     { name: 'CCSTATUSLINE_CONTEXT_SIZE_FALLBACK', description: 'Context window size used when none is known (default 200000).' },
     { name: 'CCSTATUSLINE_STDIN_TIMEOUT_MS', description: 'How long to wait for the status JSON on stdin (default 5000).' },
     { name: 'CCSTATUSLINE_PROFILE', description: 'A file each render appends its timings to, one JSON line: startup, phases, each widget (bun run bench reads them).' },
+    { name: 'CCSTATUSLINE_SOCKET', description: 'The render server\'s socket (default ~/.cache/ccstatusline/render/server.sock).' },
     { name: 'CLAUDE_CONFIG_DIR', description: 'Claude Code\'s configuration directory (default ~/.claude).' }
 ];
 

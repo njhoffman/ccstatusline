@@ -64,7 +64,13 @@ export function isKnownCommand(command: string): boolean {
     const prefixes = [CCSTATUSLINE_COMMANDS.AUTO_NPX, CCSTATUSLINE_COMMANDS.AUTO_BUNX, CCSTATUSLINE_COMMANDS.GLOBAL];
     // Also match local development commands (e.g., "bun run /path/to/ccstatusline.ts")
     return prefixes.some(prefix => command === prefix || command.startsWith(`${prefix} --config `))
-        || /(?:^|[\s"'\\/])ccstatusline\.ts(?=$|[\s"'])/.test(command);
+        || /(?:^|[\s"'\\/])ccstatusline\.ts(?=$|[\s"'])/.test(command)
+        || isRenderServerClientCommand(command);
+}
+
+// The render server's client (dist/ccstatusline-client), by name or path, with --config or alone
+export function isRenderServerClientCommand(command: string): boolean {
+    return /^(?:\S*\/)?ccstatusline-client(?:$| --config )/.test(command);
 }
 
 function needsQuoting(filePath: string): boolean {

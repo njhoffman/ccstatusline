@@ -7,23 +7,25 @@ datadir := env_var_or_default("XDG_DATA_HOME", env_var("HOME") / ".local/share")
 default:
     @just --list
 
-# dependencies from bun.lock, `bun run build` (dist/ is not tracked), then ~/.local/bin/ccstatusline -> dist/ccstatusline.js (refuses to replace anything that is not a symlink), the man page and the bash and zsh completions
+# dependencies from bun.lock, `bun run build` (dist/ is not tracked), then ~/.local/bin/ccstatusline -> dist/ccstatusline.js and ccstatusline-client -> dist/ccstatusline-client (refuses to replace anything that is not a symlink), the man page and the bash and zsh completions
 install:
     #!/usr/bin/env bash
     set -euo pipefail
     command -v bun >/dev/null || { echo "install: bun not found (~/.shell's deploy installs it)" >&2; exit 1; }
     bun install --frozen-lockfile
     bun run build
-    src="$(pwd -P)/dist/ccstatusline.js"
-    [[ -f $src ]] || { echo "install: the build left no $src" >&2; exit 1; }
-    dest="{{ bindir }}/ccstatusline"
-    mkdir -p "${dest%/*}"
-    if [[ -e "$dest" && ! -L "$dest" ]]; then
-      echo "install: $dest exists and is not a symlink; remove it first" >&2
-      exit 1
-    fi
-    ln -sfn "$src" "$dest"
-    echo "$dest -> $src"
+    mkdir -p "{{ bindir }}"
+    for pair in ccstatusline:ccstatusline.js ccstatusline-client:ccstatusline-client; do
+      src="$(pwd -P)/dist/${pair#*:}"
+      dest="{{ bindir }}/${pair%%:*}"
+      [[ -f $src ]] || { echo "install: the build left no $src" >&2; exit 1; }
+      if [[ -e "$dest" && ! -L "$dest" ]]; then
+        echo "install: $dest exists and is not a symlink; remove it first" >&2
+        exit 1
+      fi
+      ln -sfn "$src" "$dest"
+      echo "$dest -> $src"
+    done
     just install-docs
 
 # the man page to ~/.local/share/man/man1 and the completions to ~/.local/share/{bash-completion/completions,zsh/site-functions}

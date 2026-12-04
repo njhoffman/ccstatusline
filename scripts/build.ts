@@ -9,6 +9,10 @@
 // its English messages come from their own module and stay.
 
 import type { BunPlugin } from 'bun';
+import {
+    chmodSync,
+    copyFileSync
+} from 'node:fs';
 
 const withoutZodLocales: BunPlugin = {
     name: 'without-zod-locales',
@@ -37,3 +41,8 @@ if (!result.success) {
     }
     process.exit(1);
 }
+
+// The render server's client, a shell script, sits beside the entry it runs
+const client = 'dist/ccstatusline-client';
+copyFileSync('src/ccstatusline-client', client);
+chmodSync(client, 0o755);

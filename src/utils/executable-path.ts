@@ -17,6 +17,11 @@ const WINDOWS_EXECUTABLE_EXTENSIONS = ['.com', '.exe'];
 
 const resolvedExecutables = new Map<string, string>();
 
+/** Forgets the paths found so far: they depend on PATH, which each render server request brings. */
+export function resetResolvedExecutables(): void {
+    resolvedExecutables.clear();
+}
+
 function isFile(candidate: string): boolean {
     try {
         return fs.statSync(candidate).isFile();

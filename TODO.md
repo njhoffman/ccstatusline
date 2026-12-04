@@ -116,6 +116,7 @@ Reviewed: 2026-12-02
 
 ## 4. Refresh cost (2026-12-04)
 
+- [x] **Render server.** (p1) [perf] A long-running ccstatusline renders each draw for a socat client, opt-in, falling back to a normal run; per-request environment and directory, module state reset or listed.
 - [ ] **Per-widget refresh intervals.** (p2) [feature] A widget may refresh more often than the rest: Claude Code's interval becomes the shortest, and the other widgets reuse their last output until their own interval passes. Saves at most the widgets' ~30 ms of a ~165 ms draw (docs/BENCHMARKS.md).
 
 ## Completed

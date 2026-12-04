@@ -1016,6 +1016,20 @@ let lastUsageAccountKey: string | null = null;
 // That login's credentials, which lookUpUsageAccount asks about.
 let lastUsageCredentials: UsageCredentials | null = null;
 
+/**
+ * Forgets the usage this process holds in memory. The memory cache is not
+ * keyed by login, so a process that renders for several sessions (the render
+ * server) starts each render from the cache files instead.
+ */
+export function resetUsageMemoryCache(): void {
+    cachedUsageData = null;
+    usageCacheTime = 0;
+    usageErrorCacheMaxAge = LOCK_MAX_AGE;
+    usageFetchedAtMs = undefined;
+    lastUsageAccountKey = null;
+    lastUsageCredentials = null;
+}
+
 /** The token fingerprint of the login the last usage fetch used, or null when none was found. */
 export function getUsageAccountKey(): string | null {
     return lastUsageAccountKey;

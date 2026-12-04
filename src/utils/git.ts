@@ -258,6 +258,15 @@ function readRepositoryFilterConfig(cwd: string | undefined): FilterConfigEntry[
     return [...parseFilterConfig(local, false), ...parseFilterConfig(worktree, false)];
 }
 
+/**
+ * Forgets which filter drivers each repository configures. The answer has no
+ * expiry, so the render server, which outlives a render, asks again for each
+ * request: a filter driver added since must not run.
+ */
+export function resetGitFilterOverrides(): void {
+    filterOverrideCache.clear();
+}
+
 // The -c arguments that turn off the repository's own filter drivers for
 // commands that re-read the work tree; null when that isn't possible
 function getRepositoryFilterOverrideArgs(cwd: string | undefined): string[] | null {

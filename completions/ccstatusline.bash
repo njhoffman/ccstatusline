@@ -6,7 +6,7 @@ _ccstatusline() {
   local cur prev
   cur=${COMP_WORDS[COMP_CWORD]}
   prev=${COMP_WORDS[COMP_CWORD-1]}
-  local options='--config --hook --test-view --version --help -h'
+  local options='--config --hook --serve --test-view --version --help -h'
   local modes='off side bottom compact verbose notify default next'
 
   case $prev in

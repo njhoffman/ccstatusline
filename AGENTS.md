@@ -51,9 +51,11 @@ bun run lint:fix
 The project has dual runtime compatibility - works with both Bun and Node.js:
 
 ### Core Structure
+- **src/bin.ts**: The built entry (dist/ccstatusline.js): turns on Node's compile cache, then imports src/ccstatusline.ts
 - **src/ccstatusline.ts**: Main entry point that detects piped vs interactive mode
-  - Piped mode: Parses JSON from stdin and renders formatted status line
+  - Piped mode: `runPiped` in src/piped.ts parses the JSON from stdin and returns the status line as text
   - Interactive mode: Launches React/Ink TUI for configuration
+- **Render server** (opt-in): `src/ccstatusline-client` (a sh script, copied to dist/) sends each draw over a Unix socket to `ccstatusline --serve` (src/utils/render-server.ts), which runs `runPiped` in the client's environment and directory, one request at a time, and falls back to a normal run when it can't. One process renders for every session, so module state that outlives a render must be reset in `resetRunState` (src/utils/run-state.ts) or listed as safe to share in src/utils/__tests__/run-state.test.ts, which fails on any it doesn't know; src/__tests__/render-server-parity.test.ts compares served and fresh renders
 
 ### TUI Components (src/tui/)
 - **index.tsx**: Main TUI entry point: supplies ink to the widget wrapper (see "ink in widgets") and exports `runTUI`

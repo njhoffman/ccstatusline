@@ -44,6 +44,13 @@ instead of
 Handle a Claude Code hook event from standard input.
 The hooks the editor installs for some widgets run this.
 .TP
+.B \-\-serve
+Run the render server that
+.B ccstatusline\-client
+draws through, so a draw does not start Node.
+The client starts it; it exits after ten idle minutes, and after a draw once
+ccstatusline has been rebuilt.
+.TP
 .BR \-\-test\-view " [" \fIMODE\fR | next "] [" \-\-global ]
 Show or set the test-progress view for this tmux pane; with
 .BR \-\-global ,
@@ -146,6 +153,10 @@ A file each render appends its timings to, as one JSON line: how long the
 process took to start, each phase, and each widget's render.
 .B bun run bench
 reads them.
+.TP
+.B CCSTATUSLINE_SOCKET
+The render server's socket (default
+.IR ~/.cache/ccstatusline/render/server.sock ).
 .TP
 .B CLAUDE_CONFIG_DIR
 Claude Code's configuration directory (default

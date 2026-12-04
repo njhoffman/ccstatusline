@@ -19,6 +19,7 @@ Press `q` on the main menu to quit. With unsaved changes it asks whether to save
 - **Interactive mode (TUI)**: Launches when there is no stdin input
 - **Piped mode (renderer)**: Parses Claude Code status JSON from stdin and prints one or more formatted lines
 - **Version mode**: Prints the installed ccstatusline package version and exits when passed `--version`
+- **Render server**: `ccstatusline-client` draws through a long-running ccstatusline (`--serve`) instead of starting Node; see [Render Server](#render-server)
 - **Help**: `--help` (or `-h`) lists the options and environment variables; `man ccstatusline` has the same, and shell completions for bash and zsh cover them (`just install` puts both in `~/.local/share`)
 
 ```bash
@@ -273,6 +274,21 @@ To confirm, look up the project path in `~/.claude.json` under `projects` and ch
 
 The Skills widget reads skill activity recorded by Claude Code hooks, which run your status line command with `--hook`. Saving the configuration adds them only when that command contains `ccstatusline`, since any other command may be another tool's script; the TUI says so when a save leaves them out. If your status line command is a wrapper script that runs ccstatusline, put `ccstatusline` in the script's name (for example `~/.claude/ccstatusline-wrapper.sh`), have it pass its arguments and input on (`ccstatusline "$@"`), and save again.
 
+## Render Server
+
+Claude Code starts its status line command afresh for every draw, and starting Node and loading ccstatusline is most of what a draw costs (see [docs/BENCHMARKS.md](BENCHMARKS.md)). `ccstatusline-client` draws through a ccstatusline that keeps running instead, so a draw costs a small shell script and `socat`, and the server's render without Node starting: a fifth to a tenth of the CPU. It is opt-in: point Claude Code's status line at the client, with the same arguments as before.
+
+```json
+"statusLine": { "type": "command", "command": "ccstatusline-client", "padding": 0, "refreshInterval": 5 }
+```
+
+`just install` links `ccstatusline-client` beside `ccstatusline` in `~/.local/bin`; elsewhere, run `dist/ccstatusline-client` by its path.
+
+- The first draw starts the server in the background and draws as `ccstatusline` would. So does any draw the server can't answer, and every draw when `socat` isn't installed, so the status line never depends on the server.
+- One server serves every session: each draw sends its working directory, environment and `--config`, and the server renders it as a new process would, one draw at a time. It listens on `~/.cache/ccstatusline/render/server.sock` (or `CCSTATUSLINE_SOCKET`), in a directory only you can open.
+- It exits after ten minutes without a draw, and after the next draw once ccstatusline has been rebuilt, so a new build takes over by itself. Changes to the settings show at the next draw, as before.
+- Anything but a status line (the TUI, `--hook`) goes straight to `ccstatusline`.
+
 ## Usage Credentials and Cache
 
 Usage API requests read credentials from the active Claude config directory's `.credentials.json` on Linux and Windows. On macOS, a custom `CLAUDE_CONFIG_DIR` selects its matching Keychain service first, then falls back only to that profile's credentials file. `CLAUDE_SECURESTORAGE_CONFIG_DIR`, when set, overrides the value used to select the Keychain service; an empty value selects the default service lookup. With the default service lookup, ccstatusline tries `Claude Code-credentials` by service name, then retries that service with the OS username if no OAuth token was found, then tries matching suffixed services and the credentials file. A successful service-only lookup still takes precedence; the username retry does not replace a stale but well-formed token.
@@ -399,7 +415,7 @@ Every bar (Context Bar, the Context % and usage widgets in their bar modes, the 
 
 - **Gradient** colors the filled cells by where they sit in the bar: `traffic` runs green, yellow, red, so a fuller bar reaches redder cells. Any [gradient preset](#gradient-colors) name works too (`ocean`, `sunset`, `fire`, `ice`, `forest`, `aurora`, `candy`, `neon`, `viridis`, `magma`, `heat` and `mono` were made for bars), or your own stops: `x` on the Gradient row takes two or more hex colors split by commas or dashes, such as `#22c55e,#eab308,#ef4444`. It needs 256 colors or more, and is drawn in 24-bit color at the truecolor level; the text after the bar keeps the widget's color.
 - **Reverse** runs the gradient from its last color to its first, so `traffic` goes red to green.
-- **Animate** moves the bar, but only while it is moving: for 30 seconds after its value changes (Test Progress: while a run goes). `shimmer` sweeps a bright cell along the filled part and wraps around, `bounce` sweeps it back and forth, `pulse` brightens and dims the whole filled part, `flow` scrolls the gradient's colors along it (a shimmer without a gradient), and `edge` flashes the leading filled cell. The bar moves only when Claude Code draws the status line again, so it moves one step each time it is drawn: the [refresh interval](#claude-code-status-line-settings) sets how often it moves. Each run of ccstatusline costs about a quarter second of CPU, mostly Node starting up, so a 1-second interval keeps about a third of a core busy for each open session. The editor's preview and the bar style editor's sample move as the status line would, a step every refresh interval.
+- **Animate** moves the bar, but only while it is moving: for 30 seconds after its value changes (Test Progress: while a run goes). `shimmer` sweeps a bright cell along the filled part and wraps around, `bounce` sweeps it back and forth, `pulse` brightens and dims the whole filled part, `flow` scrolls the gradient's colors along it (a shimmer without a gradient), and `edge` flashes the leading filled cell. The bar moves only when Claude Code draws the status line again, so it moves one step each time it is drawn: the [refresh interval](#claude-code-status-line-settings) sets how often it moves. Each run of ccstatusline costs about 0.15 seconds of CPU, mostly Node starting up, so a 1-second interval keeps about 15% of a core busy for each open session; the [render server](#render-server) cuts that to a fifth or less. The editor's preview and the bar style editor's sample move as the status line would, a step every refresh interval.
 - **Speed** sets how far an animation moves each time the bar is drawn: `slow` a step every other draw, `normal` one step, `fast` two.
 - **Sample width** in the bar style editor tries the look at another width (4 to 60 cells); it isn't saved. The sample is the widget itself with its own bar, or a plain bar when the widget's current mode draws none.
 - **Highlight** is the color the animations brighten toward: white unless chosen, from a few presets or any hex color with `x`. At 16 colors it stays bright white.

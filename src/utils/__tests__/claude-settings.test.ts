@@ -164,6 +164,13 @@ describe('getAutoCompactConfig', () => {
 });
 
 describe('isKnownCommand', () => {
+    it('should match the render server client, by name or path, alone or with --config', () => {
+        expect(isKnownCommand('ccstatusline-client')).toBe(true);
+        expect(isKnownCommand('/home/me/ccstatusline/dist/ccstatusline-client --config /tmp/s.json')).toBe(true);
+        expect(isKnownCommand('ccstatusline-client-other')).toBe(false);
+        expect(isKnownCommand('my-ccstatusline-client')).toBe(false);
+    });
+
     it('should match exact NPM command', () => {
         expect(isKnownCommand(CCSTATUSLINE_COMMANDS.NPM)).toBe(true);
     });

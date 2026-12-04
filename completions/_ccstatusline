@@ -26,6 +26,7 @@ fi
 _arguments \
   '--config[read and save settings in FILE]:settings file:_files -g "*.json(-.)"' \
   '--hook[handle a Claude Code hook event from stdin]' \
+  '(- *)--serve[run the render server ccstatusline-client draws through]' \
   '--test-view[show or set the test-progress view for this tmux pane]:view:(( ${test_view_modes} ))' \
   '(- *)--version[print the version and exit]' \
   '(- *)'{--help,-h}'[print the options and exit]'

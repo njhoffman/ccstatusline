@@ -1,0 +1,186 @@
+import * as fs from 'node:fs';
+import * as net from 'node:net';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it
+} from 'vitest';
+
+import type { PipedResult } from '../../piped';
+import {
+    PROTOCOL,
+    answerRequest,
+    getSocketPath,
+    parseRequest,
+    serve
+} from '../render-server';
+
+function request(fields: { cwd: string; config?: string; env: Record<string, string>; input: string }): Buffer {
+    const env = Object.entries(fields.env).map(([key, value]) => `${key}=${value}\0`).join('');
+    return Buffer.from(`${PROTOCOL}\0${fields.cwd}\0${fields.config ?? ''}\0${env}\0${fields.input}\0`);
+}
+
+// Sends a request without closing its side (as the client's socat does), reads until the server closes
+function send(socketPath: string, body: Buffer): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        const client = net.connect(socketPath, () => { client.write(body); });
+        client.on('data', (chunk: Buffer) => chunks.push(chunk));
+        client.on('end', () => { resolve(Buffer.concat(chunks).toString('utf8')); });
+        client.on('error', reject);
+    });
+}
+
+async function waitFor(check: () => boolean, ms = 3000): Promise<void> {
+    const deadline = Date.now() + ms;
+    while (!check()) {
+        if (Date.now() > deadline) {
+            throw new Error('timed out');
+        }
+        await new Promise(resolve => setTimeout(resolve, 10));
+    }
+}
+
+const ok = (stdout: string): PipedResult => ({ stdout, stderr: '', code: 0 });
+
+describe('parseRequest', () => {
+    it('reads the directory, config, environment and status JSON', () => {
+        const parsed = parseRequest(request({ cwd: '/repo', config: '/c.json', env: { A: '1', B: 'x=y' }, input: '{"a":1}\n' }));
+        expect(parsed).toEqual({ cwd: '/repo', configPath: '/c.json', env: { A: '1', B: 'x=y' }, input: '{"a":1}\n' });
+    });
+
+    it('takes an empty config field as no --config', () => {
+        expect(parseRequest(request({ cwd: '/repo', env: {}, input: '{}' }))?.configPath).toBeNull();
+    });
+
+    it('turns down another protocol, a missing directory or a cut-off environment', () => {
+        expect(parseRequest(Buffer.from('ccstatusline-render 2\0/repo\0\0\0{}'))).toBeNull();
+        expect(parseRequest(Buffer.from(`${PROTOCOL}\0\0\0\0{}`))).toBeNull();
+        expect(parseRequest(Buffer.from(`${PROTOCOL}\0/repo\0\0A=1\0`))).toBeNull();
+        // The status JSON's closing NUL not there yet, or more after it
+        expect(parseRequest(Buffer.from(`${PROTOCOL}\0/repo\0\0\0{}`))).toBeNull();
+        expect(parseRequest(Buffer.from(`${PROTOCOL}\0/repo\0\0\0{}\0x`))).toBeNull();
+    });
+});
+
+describe('answerRequest', () => {
+    const savedEnv = { ...process.env };
+    const savedCwd = process.cwd();
+
+    afterEach(() => {
+        for (const key of Object.keys(process.env)) {
+            Reflect.deleteProperty(process.env, key);
+        }
+        Object.assign(process.env, savedEnv);
+        process.chdir(savedCwd);
+    });
+
+    it('renders in the client\'s environment and directory only', async () => {
+        const dir = fs.realpathSync(os.tmpdir());
+        const answer = await answerRequest(
+            request({ cwd: dir, env: { ONLY_THIS: 'yes' }, input: '{}' }),
+            input => Promise.resolve(ok(`${input} ${process.cwd()} ${process.env.ONLY_THIS ?? ''} ${process.env.PATH ?? 'no PATH'}\n`))
+        );
+        expect(answer).toBe(`ok\n{} ${dir} yes no PATH\n`);
+    });
+
+    it('fails a render that fails or throws, and a directory that is gone, so the client renders itself', async () => {
+        const dir = os.tmpdir();
+        expect(await answerRequest(request({ cwd: dir, env: {}, input: '{}' }), () => Promise.resolve({ stdout: '', stderr: 'bad', code: 1 }))).toBe('fail\n');
+        expect(await answerRequest(request({ cwd: dir, env: {}, input: '{}' }), () => Promise.reject(new Error('boom')))).toBe('fail\n');
+        expect(await answerRequest(request({ cwd: path.join(dir, 'no-such-dir-ccsl'), env: {}, input: '{}' }), () => Promise.resolve(ok('x')))).toBe('fail\n');
+        expect(await answerRequest(Buffer.from('nonsense'), () => Promise.resolve(ok('x')))).toBe('fail\n');
+    });
+});
+
+describe('serve', () => {
+    let dir: string;
+    let socketPath: string;
+    const env = { HOME: os.homedir() };
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccsl-serve-'));
+        socketPath = path.join(dir, 'render', 'server.sock');
+    });
+
+    afterEach(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const savedEnv = { ...process.env };
+    const savedCwd = process.cwd();
+    afterEach(() => {
+        for (const key of Object.keys(process.env)) {
+            Reflect.deleteProperty(process.env, key);
+        }
+        Object.assign(process.env, savedEnv);
+        process.chdir(savedCwd);
+    });
+
+    it('answers after the client half-closes, a request at a time, and leaves the socket to the user alone', async () => {
+        let running = 0;
+        let most = 0;
+        const served = serve({
+            socketPath,
+            entryFile: null,
+            idleMs: 300,
+            render: async (input) => {
+                running++;
+                most = Math.max(most, running);
+                await new Promise(resolve => setTimeout(resolve, 20));
+                running--;
+                return ok(`drew ${input}\n`);
+            }
+        });
+        await waitFor(() => fs.existsSync(socketPath));
+        expect(fs.statSync(path.dirname(socketPath)).mode & 0o777).toBe(0o700);
+
+        const answers = await Promise.all(['a', 'b', 'c'].map(input => send(socketPath, request({ cwd: dir, env, input }))));
+        expect(answers).toEqual(['ok\ndrew a\n', 'ok\ndrew b\n', 'ok\ndrew c\n']);
+        expect(most).toBe(1);
+
+        // Idle: closes and removes its socket
+        await served;
+        expect(fs.existsSync(socketPath)).toBe(false);
+    });
+
+    it('leaves a server that already answers alone, and replaces a socket nobody answers on', async () => {
+        const first = serve({ socketPath, entryFile: null, idleMs: 400, render: () => Promise.resolve(ok('first\n')) });
+        await waitFor(() => fs.existsSync(socketPath));
+        await serve({ socketPath, entryFile: null, idleMs: 400, render: () => Promise.resolve(ok('second\n')) });
+        expect(await send(socketPath, request({ cwd: dir, env, input: '' }))).toBe('ok\nfirst\n');
+        await first;
+
+        // A file left where the socket goes, as by a server that was killed
+        fs.writeFileSync(socketPath, '');
+        const replaced = serve({ socketPath, entryFile: null, idleMs: 200, render: () => Promise.resolve(ok('new\n')) });
+        await waitFor(() => fs.existsSync(socketPath) && fs.statSync(socketPath).isSocket());
+        expect(await send(socketPath, request({ cwd: dir, env, input: '' }))).toBe('ok\nnew\n');
+        await replaced;
+    });
+
+    it('answers, then exits, once its entry has been rebuilt', async () => {
+        const entry = path.join(dir, 'ccstatusline.js');
+        fs.writeFileSync(entry, 'old');
+        const served = serve({ socketPath, entryFile: entry, idleMs: 60_000, render: () => Promise.resolve(ok('line\n')) });
+        await waitFor(() => fs.existsSync(socketPath));
+        expect(await send(socketPath, request({ cwd: dir, env, input: '' }))).toBe('ok\nline\n');
+
+        const later = new Date(Date.now() + 5000);
+        fs.utimesSync(entry, later, later);
+        expect(await send(socketPath, request({ cwd: dir, env, input: '' }))).toBe('ok\nline\n');
+        await served;
+        expect(fs.existsSync(socketPath)).toBe(false);
+    });
+});
+
+describe('getSocketPath', () => {
+    it('takes CCSTATUSLINE_SOCKET, else the cache directory', () => {
+        expect(getSocketPath({ CCSTATUSLINE_SOCKET: '/run/x.sock' })).toBe('/run/x.sock');
+        expect(getSocketPath({})).toBe(path.join(os.homedir(), '.cache', 'ccstatusline', 'render', 'server.sock'));
+    });
+});

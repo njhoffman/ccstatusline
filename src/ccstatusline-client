@@ -1,0 +1,64 @@
+#!/bin/sh
+# ccstatusline-client: draws the status line through the render server, so a
+# draw costs this script and socat instead of starting Node. Use it as Claude
+# Code's statusLine command in place of ccstatusline, with the same arguments.
+#
+# Without socat, without a running server, or when the server cannot render
+# this request, it runs ccstatusline itself, as the plain command would; when
+# no server answered it also starts one in the background for the next draw.
+# Anything but a status JSON on stdin (the TUI, --hook, other flags) goes
+# straight to ccstatusline. See src/utils/render-server.ts for the protocol.
+
+self=$(readlink -f "$0" 2>/dev/null) || self=$0
+dir=${self%/*}
+node=${CCSTATUSLINE_NODE:-node}
+entry=${CCSTATUSLINE_ENTRY:-$dir/ccstatusline.js}
+sock=${CCSTATUSLINE_SOCKET:-$HOME/.cache/ccstatusline/render/server.sock}
+
+config=
+if [ "$#" -eq 2 ] && [ "$1" = --config ]; then
+    config=$2
+elif [ "$#" -ne 0 ] || [ -t 0 ]; then
+    exec "$node" "$entry" "$@"
+fi
+
+# The x keeps trailing newlines, which command substitution would drop
+input=$(cat; printf x)
+input=${input%x}
+
+if command -v socat >/dev/null 2>&1; then
+    answer=
+    if [ -S "$sock" ]; then
+        answer=$(
+            {
+                printf 'ccstatusline-render 1\0%s\0%s\0' "$(pwd -P)" "$config"
+                env -0
+                printf '\0%s\0' "$input"
+            } | socat -T 20 - "UNIX-CONNECT:$sock,shut-none" 2>/dev/null
+            printf x
+        )
+        answer=${answer%x}
+        case $answer in
+            "ok
+"*)
+                printf '%s' "${answer#ok
+}"
+                exit 0
+                ;;
+        esac
+    fi
+    # No answer at all: no server, or a dead one. Start one for the next draw.
+    if [ -z "$answer" ]; then
+        if command -v setsid >/dev/null 2>&1; then
+            setsid "$node" "$entry" --serve </dev/null >/dev/null 2>&1 &
+        else
+            nohup "$node" "$entry" --serve </dev/null >/dev/null 2>&1 &
+        fi
+    fi
+fi
+
+# A pipeline's commands run in subshells, so exec would not end this script
+if [ -n "$config" ]; then
+    set -- --config "$config"
+fi
+printf '%s' "$input" | "$node" "$entry" "$@"
