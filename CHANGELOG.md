@@ -6,6 +6,19 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- A widget on a refresh interval can also render again on activity (`a` in the Shift+R editor): as soon as the session's transcript has grown, so a slow git widget shows a checkout at the next draw.
+
+### Changed
+
+- The preview moves an animated bar only on the draws its widget renders on, and ticks at the shortest refresh interval set, as the status line does.
+
+### Fixed
+
+- Two render servers starting together beside a stale socket no longer leave one listening where no client reaches it: a start lock lets one at a time check and bind.
+- Tests that drive the TUI or start processes have a 30s limit instead of bun's 5s, so a full run passes on a busy machine.
+
 ## [2.31.1] - 2026-12-04
 
 ### Fixed

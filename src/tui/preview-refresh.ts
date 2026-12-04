@@ -1,8 +1,10 @@
 import React from 'react';
 
 // The editor's previews move animated bars as the status line would: one draw
-// every refresh interval Claude Code is set to, so the preview shows how often
-// a bar moves and how far each time at its speed.
+// every refresh interval Claude Code is set to (the shortest of the widgets'
+// refresh intervals, once any is set), so the preview shows how often a bar
+// moves and how far each time at its speed. A widget on a longer interval
+// moves its bar only on the draws it renders on (utils/widget-refresh.ts).
 
 // Claude Code without a refresh interval redraws only on events; ccstatusline
 // sets 10 seconds on install, so the preview assumes that

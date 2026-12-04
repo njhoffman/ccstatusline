@@ -12,9 +12,12 @@ import {
 import type { WidgetItem } from '../../types/Widget';
 import {
     getDrawIntervalSeconds,
+    getPreviewWidgetTicks,
+    getWidgetRefreshOnActivity,
     getWidgetRefreshSeconds,
     loadWidgetOutputs,
     parseRefreshSeconds,
+    setWidgetRefreshOnActivity,
     setWidgetRefreshSeconds
 } from '../widget-refresh';
 
@@ -113,5 +116,48 @@ describe('widget outputs', () => {
         outputs?.save();
         const file = JSON.parse(fs.readFileSync(path.join(dir, 's1.json'), 'utf8')) as { widgets: Record<string, unknown> };
         expect(Object.keys(file.widgets)).toEqual(['git']);
+    });
+
+    it('renders a widget that refreshes on activity again once the transcript moves on', () => {
+        const transcriptPath = path.join(dir, 'session.jsonl');
+        fs.writeFileSync(transcriptPath, '{"a":1}\n');
+        const branch: WidgetItem = { id: 'branch', type: 'git-branch', metadata: { refreshSeconds: '60', refreshOnActivity: 'true' } };
+        const plainSlow: WidgetItem = { id: 'slow', type: 'git-changes', metadata: { refreshSeconds: '60' } };
+        const activitySettings = { lines: [[branch, plainSlow]], refreshSeconds: 5 };
+        const drawAt = (now: number, label: string) => {
+            const outputs = loadWidgetOutputs({ sessionId: 'a1', settings: activitySettings, now, transcriptPath, cacheDir: dir });
+            const shown = [branch, plainSlow].map((item) => {
+                const reused = outputs?.reuse(item, item, 100) ?? null;
+                if (reused !== null) {
+                    return reused;
+                }
+                outputs?.remember(item, item, 100, `${item.id}@${label}`);
+                return `${item.id}@${label}`;
+            });
+            outputs?.save();
+            return shown;
+        };
+
+        expect(drawAt(0, 'first')).toEqual(['branch@first', 'slow@first']);
+        expect(drawAt(1000, 'idle')).toEqual(['branch@first', 'slow@first']);
+        fs.appendFileSync(transcriptPath, '{"b":2}\n');
+        expect(drawAt(2000, 'moved')).toEqual(['branch@moved', 'slow@first']);
+        expect(drawAt(3000, 'idle again')).toEqual(['branch@moved', 'slow@first']);
+    });
+
+    it('sets and clears rendering on activity, keeping other metadata', () => {
+        const on = setWidgetRefreshOnActivity({ ...git, metadata: { refreshSeconds: '30' } }, true);
+        expect(getWidgetRefreshOnActivity(on)).toBe(true);
+        expect(setWidgetRefreshOnActivity(on, false).metadata).toEqual({ refreshSeconds: '30' });
+        expect(setWidgetRefreshOnActivity(git, false)).toEqual(git);
+    });
+
+    it('moves a preview bar only on the draws its widget renders on', () => {
+        const slow = setWidgetRefreshSeconds(git, 5);
+        expect([0, 1, 4, 5, 9, 10].map(draws => getPreviewWidgetTicks(draws, 1, slow, {}))).toEqual([0, 0, 0, 1, 1, 2]);
+        // Following the global interval, or as fast as the draws
+        expect(getPreviewWidgetTicks(10, 1, git, { refreshSeconds: 2 })).toBe(5);
+        expect(getPreviewWidgetTicks(10, 1, clock, { refreshSeconds: 2 })).toBe(10);
+        expect(getPreviewWidgetTicks(10, undefined, slow, {})).toBe(10);
     });
 });

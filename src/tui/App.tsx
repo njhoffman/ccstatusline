@@ -88,6 +88,7 @@ import {
     runGlobalUpdateAction,
     type UpdateAction
 } from '../utils/update-checker';
+import { getDrawIntervalSeconds } from '../utils/widget-refresh';
 
 import { loadClaudeStatusLineState } from './claude-status';
 import {
@@ -1381,7 +1382,7 @@ export const App: React.FC = () => {
         : settings.lines;
 
     return (
-        <PreviewRefreshContext.Provider value={getPreviewRefreshSeconds(currentRefreshInterval)}>
+        <PreviewRefreshContext.Provider value={getDrawIntervalSeconds(settings) ?? getPreviewRefreshSeconds(currentRefreshInterval)}>
             <Box flexDirection='column'>
                 <Box marginBottom={1}>
                     <Text bold>

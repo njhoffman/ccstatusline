@@ -256,7 +256,7 @@ The main menu's **Configure Status Line** sets Claude Code's refresh interval an
 
 ### Refresh Intervals
 
-The refresh interval above is ccstatusline's own (`refreshSeconds`), and a widget can have one of its own: `R` in the line editor, in seconds, or empty to follow the global one. Claude Code then draws as often as the shortest interval asks (ccstatusline writes its `refreshInterval` when you save; the Refresh Interval row saves itself and Claude Code's at once, like before), and on each draw a widget whose interval hasn't passed shows its last output instead of rendering again. So a clock can tick every second while git and usage widgets render every five, or a slow custom command every minute. A widget's last output is kept per session in `~/.cache/ccstatusline/widget-output/`; editing the widget or a new terminal width renders it again at once. Without any interval of a widget's own, every widget renders on every draw, as before.
+The refresh interval above is ccstatusline's own (`refreshSeconds`), and a widget can have one of its own: `R` in the line editor, in seconds, or empty to follow the global one. Claude Code then draws as often as the shortest interval asks (ccstatusline writes its `refreshInterval` when you save; the Refresh Interval row saves itself and Claude Code's at once, like before), and on each draw a widget whose interval hasn't passed shows its last output instead of rendering again. So a clock can tick every second while git and usage widgets render every five, or a slow custom command every minute. A widget's last output is kept per session in `~/.cache/ccstatusline/widget-output/`; editing the widget or a new terminal width renders it again at once. Claude Code also draws after events, such as a tool finishing, and a slow widget ignores those; turn on "also on activity" (`a` in the same editor) and it renders again as soon as the session has moved on (the transcript grew), so a git widget on a minute shows a checkout at the next draw. The preview moves an animated bar only on the draws its widget renders on, as the status line does. Without any interval of a widget's own, every widget renders on every draw, as before.
 
 Drawing every second still starts ccstatusline every second; the [render server](#render-server) is what makes that cheap.
 
@@ -448,7 +448,7 @@ Common controls in the line editor:
 - `m` cycle merge mode (`off` → `merge` → `merge no padding`); on the last widget, clear an existing merge. A merge joins the widget to the next one. When the next one renders nothing (a widget hidden at zero or without data), the merge carries on past it only if that widget is merged onward too; otherwise it ends there, and the usual separator follows
 - `x` exclude the selected widget and the rest of its line from shared Powerline column widths (shown only when Powerline auto-alignment is enabled)
 - `W` (Shift+W) set the widget's width options; see [Widget Width](#widget-width)
-- `R` (Shift+R) set how often the widget refreshes; see [Refresh Intervals](#refresh-intervals)
+- `R` (Shift+R) set how often the widget refreshes, and whether it also refreshes on activity; see [Refresh Intervals](#refresh-intervals)
 - `B` (Shift+B) on a widget with a bar, set its bar style, gradient and animation; see [Progress Bars](#progress-bars)
 - `T` (Shift+T) on a numeric widget, set threshold colors that follow its number; see [Threshold Colors](#threshold-colors)
 - `Esc` go back

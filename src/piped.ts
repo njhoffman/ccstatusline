@@ -186,7 +186,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
         gitCacheTtlSeconds: settings.gitCacheTtlSeconds,
         customCommandCacheTtlSeconds: settings.customCommandCacheTtlSeconds,
         gitReviewNeedsChecks: lines.some(line => line.some(item => item.type === 'git-ci-status')),
-        widgetOutputs: loadWidgetOutputs({ sessionId: data.session_id, settings, now: Date.now() }) ?? undefined
+        widgetOutputs: loadWidgetOutputs({ sessionId: data.session_id, settings, now: Date.now(), transcriptPath: data.transcript_path }) ?? undefined
     };
 
     markPhase('context');

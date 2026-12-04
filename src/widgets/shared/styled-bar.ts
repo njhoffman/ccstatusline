@@ -12,6 +12,7 @@ import {
     resolveBarConfig,
     type BarStyle
 } from '../../utils/bar-style';
+import { getPreviewWidgetTicks } from '../../utils/widget-refresh';
 
 // What a widget passes along so its bar can follow the bar settings
 export interface BarEnvironment {
@@ -74,7 +75,9 @@ export function renderStyledBar(percent: number, env: BarEnvironment, options: S
     const config = resolveBarConfig(env.item, env.settings, options.modeStyle);
     // The editor's preview animates only on the draws it counts and passes
     // in, as if the bar were moving; otherwise it stays still
-    const previewTicks = env.context.isPreview ? env.context.previewTicks : undefined;
+    const draws = env.context.isPreview ? env.context.previewTicks : undefined;
+    // A widget renders, and its bar moves, only as often as its refresh interval
+    const previewTicks = draws === undefined ? undefined : getPreviewWidgetTicks(draws, env.context.previewDrawSeconds, env.item, env.settings);
     const now = Date.now();
     const animate = config.animation !== null && (env.context.isPreview
         ? previewTicks !== undefined

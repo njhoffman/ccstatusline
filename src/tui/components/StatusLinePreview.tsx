@@ -26,7 +26,10 @@ import { advanceGlobalSeparatorIndex } from '../../utils/separator-index';
 import { sanitizeTerminalText } from '../../utils/terminal-sanitize';
 import { applyThresholdColors } from '../../utils/threshold-colors';
 import { applyWidgetWidths } from '../../utils/widget-width';
-import { usePreviewTicks } from '../preview-refresh';
+import {
+    PreviewRefreshContext,
+    usePreviewTicks
+} from '../preview-refresh';
 
 export interface StatusLinePreviewProps {
     lines: WidgetItem[][];
@@ -75,6 +78,7 @@ export function preparePreviewLineForTerminal(line: string, terminalWidth: numbe
 
 export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, terminalWidth, settings }) => {
     const previewTicks = usePreviewTicks(settings ? hasAnimatedBars(lines, settings) : false);
+    const previewDrawSeconds = React.useContext(PreviewRefreshContext);
     // Render each configured line
     // Pass the full terminal width - the renderer will handle preview adjustments
     const renderedLines = React.useMemo(() => {
@@ -85,6 +89,7 @@ export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, ter
             terminalWidth,
             isPreview: true,
             previewTicks,
+            previewDrawSeconds,
             minimalist: settings.minimalistMode,
             gitCacheTtlSeconds: settings.gitCacheTtlSeconds,
             customCommandCacheTtlSeconds: settings.customCommandCacheTtlSeconds
@@ -132,7 +137,7 @@ export const StatusLinePreview: React.FC<StatusLinePreviewProps> = ({ lines, ter
         }
 
         return result;
-    }, [lines, terminalWidth, settings, previewTicks]);
+    }, [lines, terminalWidth, settings, previewTicks, previewDrawSeconds]);
 
     return (
         <Box flexDirection='column'>

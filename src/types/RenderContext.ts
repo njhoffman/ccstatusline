@@ -87,6 +87,9 @@ export interface RenderContext {
     // while one animates, so the preview moves as the status line would;
     // without it a preview bar stays still
     previewTicks?: number;
+    // Seconds between those draws: a widget on a longer refresh interval of its
+    // own renders, and so moves its bar, only every so many of them
+    previewDrawSeconds?: number;
     // A width for every bar in the preview, to try one; unset, each keeps its own
     previewBarWidth?: number;
     // Widgets' last outputs, reused until each widget's refresh interval passes
