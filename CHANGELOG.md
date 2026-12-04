@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.28.1] - 2026-12-03
+
+### Changed
+
+- SSH Connection's Nerd Font icon is U+F1616 (󱘖) instead of nf-md-ssh; `g` still sets another.
+
 ## [2.28.0] - 2026-12-03
 
 ### Added
