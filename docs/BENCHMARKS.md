@@ -12,17 +12,173 @@ Each run below is a section, newest first.
 
 ## What the numbers say
 
-- **Starting the process is most of the cost.** Node starting and loading the bundle takes
-  120-200 ms of the 170-260 ms a draw costs in CPU; `--version`, which renders nothing, costs
-  nearly as much as a draw. Every widget together takes about 25 ms, and the data the widgets
-  share (the transcript scan, usage, settings) under 15 ms.
-- **So the refresh interval sets the cost**, at roughly 0.2 s of CPU a draw: about 20% of a core
-  for one session at 1 second, 10% at 2, 5% at 5, 2% at 10. Each open session pays it.
-- **Caching widgets would save little.** Rendering only some widgets on a draw saves at most the
-  widgets' 25 ms of the draw's ~200 ms; the process still starts every time.
-- **The widgets that cost most** are Test Progress (about 10 ms: it reads the latest run's events)
-  and, when the git cache expires, the git widgets and Project Version (up to 15-20 ms for a
-  `git` call).
+- **Starting the process is most of the cost.** Before 2.29.0, Node starting and loading the
+  bundle took about 185 ms of a 260 ms draw; `--version`, which renders nothing, cost nearly as
+  much as a draw. 2.29.0 brings that to about 100 ms of 165 ms (see the comparison below). Bare
+  Node takes about 40 ms, so roughly 60 ms is still the bundle: compiling it, and running its
+  top-level code (zod building its schemas is about 25 ms of that).
+- **So the refresh interval sets the cost**: about 15% of a core for one session at 1 second,
+  8% at 2, 3-4% at 5, 2% at 10 (2.29.0). Each open session pays it.
+- **Loading only the configured widgets would save little**: a build with only the 15 widgets of
+  these settings started about 5 ms faster. Most of what loads is shared code.
+- **Caching widgets saves at most their render**: every widget together takes about 30 ms of the
+  165 ms; the process still starts every time.
+- **The widgets that cost most** are Test Progress (about 10-15 ms: it reads the latest run's
+  events) and, when the git cache expires, the git widgets and Project Version (up to 15-20 ms for
+  a `git` call).
+
+## 2.28.1 to 2.29.0: startup
+
+Medians from the two runs below (same settings, transcript and machine).
+
+| | 2.28.1 | 2.29.0 |
+| --- | --- | --- |
+| `--version`, CPU | 220 ms | 130 ms |
+| Reaching main | 185 ms | 98 ms |
+| Total to the last line | 260 ms | 164 ms |
+| CPU a draw, back to back | 320 ms | 200 ms |
+
+What changed: `node:https` and `https-proxy-agent` load only for a request (an ES import of
+`node:http(s)` loads undici, about 20 ms); the build minifies whitespace and syntax and leaves out
+zod's 270 KB of locales; Node's compile cache keeps the compiled bundle between draws. Tried and
+dropped: shortening identifiers (no faster than the minification kept), loading only the
+configured widgets (about 5 ms).
+
+## 2026-12-04: ccstatusline 2.29.0
+
+11th Gen Intel(R) Core(TM) i7-1195G7 @ 2.90GHz (8 threads), Node v24.22.0, linux 7.0.0-44-generic. 20 runs a scenario, 8 draws an interval; transcript 6.2 MB.
+
+### What a process costs
+
+| Scenario | Wall (median) | CPU (median) | CPU (p90) | Reaching main |
+| --- | --- | --- | --- | --- |
+| `--version` (Node and the bundle starting) | 120 ms | 130 ms | 130 ms | - |
+| First draw, cold session caches | 200 ms | 220 ms | 220 ms | 116 ms |
+| Draws back to back | 185 ms | 200 ms | 250 ms | 116 ms |
+| A draw every 1s | 140 ms | 150 ms | 180 ms | 84 ms |
+| A draw every 2s | 140 ms | 155 ms | 190 ms | 86 ms |
+| A draw every 5s | 170 ms | 185 ms | 190 ms | 81 ms |
+| A draw every 10s | 165 ms | 185 ms | 210 ms | 105 ms |
+
+### What a refresh interval costs
+
+CPU per draw at that interval, times the draws a minute; one open session.
+
+| Refresh interval | CPU a draw | CPU a minute | One core |
+| --- | --- | --- | --- |
+| 1s | 150 ms | 9.0 s | 15.0% |
+| 2s | 155 ms | 4.7 s | 7.8% |
+| 5s | 185 ms | 2.2 s | 3.7% |
+| 10s | 185 ms | 1.1 s | 1.9% |
+
+### Where a draw's time goes
+
+Medians over the draws after the first; the first draw's in the last column.
+
+| Phase | Median | First draw |
+| --- | --- | --- |
+| Reaching main (Node, bundle) | 98 ms | 116 ms |
+| stdin | 3.9 ms | 4.2 ms |
+| parse | 4.6 ms | 5.1 ms |
+| settings | 6.5 ms | 7.1 ms |
+| data | 6.1 ms | 6.6 ms |
+| context | 0.3 ms | 0.3 ms |
+| widgets | 29 ms | 46 ms |
+| layout | 2.9 ms | 3.3 ms |
+| Total to the last line | 164 ms | 189 ms |
+
+### Widgets
+
+Each widget's render (data the whole draw shares, such as the transcript scan and usage, is in the data phase). Slowest first.
+
+| Widget | Median | p90 | Max | First draw |
+| --- | --- | --- | --- | --- |
+| test-progress | 13 ms | 19 ms | 23 ms | 22 ms |
+| git-root-dir | 1.7 ms | 10 ms | 12 ms | 1.7 ms |
+| project-version | 1.5 ms | 16 ms | 22 ms | 2.0 ms |
+| context-bar | 1.2 ms | 1.4 ms | 1.5 ms | 1.2 ms |
+| remote-control-status | 0.9 ms | 1.1 ms | 1.3 ms | 1.0 ms |
+| git-ahead-behind | 0.5 ms | 6.0 ms | 8.3 ms | 7.7 ms |
+| git-branch | 0.5 ms | 4.1 ms | 7.2 ms | 0.5 ms |
+| session-usage | 0.4 ms | 0.5 ms | 0.6 ms | 0.4 ms |
+| reset-timer | 0.4 ms | 0.4 ms | 0.5 ms | 0.4 ms |
+| cache-hit-rate | 0.2 ms | 0.3 ms | 0.4 ms | 0.3 ms |
+| ssh-status | 0.2 ms | 0.2 ms | 0.4 ms | 0.2 ms |
+| current-working-dir | 0.2 ms | 0.2 ms | 0.3 ms | 0.3 ms |
+| total-speed | 0.1 ms | 0.2 ms | 0.2 ms | 0.2 ms |
+| model | 0.1 ms | 0.1 ms | 0.2 ms | 0.1 ms |
+| ssh-status | 0.0 ms | 0.0 ms | 0.1 ms | 0.0 ms |
+| session-name | 0.0 ms | 0.0 ms | 0.1 ms | 0.1 ms |
+
+After the startup work. Load average fell from about 8 to 1.3 during this run, so single interval rows are noisy; the phase medians are steadier.
+
+## 2026-12-04: ccstatusline 2.28.1
+
+11th Gen Intel(R) Core(TM) i7-1195G7 @ 2.90GHz (8 threads), Node v24.22.0, linux 7.0.0-44-generic. 20 runs a scenario, 8 draws an interval; transcript 4.1 MB.
+
+### What a process costs
+
+| Scenario | Wall (median) | CPU (median) | CPU (p90) | Reaching main |
+| --- | --- | --- | --- | --- |
+| `--version` (Node and the bundle starting) | 200 ms | 220 ms | 240 ms | - |
+| First draw, cold session caches | 360 ms | 410 ms | 410 ms | 217 ms |
+| Draws back to back | 290 ms | 320 ms | 350 ms | 209 ms |
+| A draw every 1s | 230 ms | 265 ms | 300 ms | 160 ms |
+| A draw every 2s | 375 ms | 380 ms | 680 ms | 258 ms |
+| A draw every 5s | 275 ms | 315 ms | 360 ms | 160 ms |
+| A draw every 10s | 230 ms | 260 ms | 340 ms | 140 ms |
+
+### What a refresh interval costs
+
+CPU per draw at that interval, times the draws a minute; one open session.
+
+| Refresh interval | CPU a draw | CPU a minute | One core |
+| --- | --- | --- | --- |
+| 1s | 265 ms | 15.9 s | 26.5% |
+| 2s | 380 ms | 11.4 s | 19.0% |
+| 5s | 315 ms | 3.8 s | 6.3% |
+| 10s | 260 ms | 1.6 s | 2.6% |
+
+### Where a draw's time goes
+
+Medians over the draws after the first; the first draw's in the last column.
+
+| Phase | Median | First draw |
+| --- | --- | --- |
+| Reaching main (Node, bundle) | 185 ms | 217 ms |
+| stdin | 3.0 ms | 3.2 ms |
+| parse | 5.2 ms | 5.9 ms |
+| settings | 6.9 ms | 7.4 ms |
+| data | 5.5 ms | 7.4 ms |
+| context | 0.3 ms | 0.6 ms |
+| widgets | 35 ms | 99 ms |
+| layout | 3.4 ms | 5.2 ms |
+| Total to the last line | 260 ms | 346 ms |
+
+### Widgets
+
+Each widget's render (data the whole draw shares, such as the transcript scan and usage, is in the data phase). Slowest first.
+
+| Widget | Median | p90 | Max | First draw |
+| --- | --- | --- | --- | --- |
+| test-progress | 14 ms | 26 ms | 51 ms | 30 ms |
+| git-root-dir | 2.1 ms | 12 ms | 18 ms | 9.4 ms |
+| project-version | 2.0 ms | 20 ms | 35 ms | 26 ms |
+| context-bar | 1.4 ms | 1.8 ms | 2.4 ms | 1.7 ms |
+| remote-control-status | 1.0 ms | 1.3 ms | 2.1 ms | 1.4 ms |
+| git-ahead-behind | 0.6 ms | 6.7 ms | 11 ms | 8.3 ms |
+| git-branch | 0.6 ms | 5.7 ms | 10 ms | 7.0 ms |
+| session-usage | 0.5 ms | 0.6 ms | 1.1 ms | 0.8 ms |
+| reset-timer | 0.4 ms | 0.6 ms | 1.2 ms | 0.6 ms |
+| cache-hit-rate | 0.3 ms | 0.4 ms | 0.5 ms | 0.4 ms |
+| ssh-status | 0.2 ms | 0.3 ms | 1.2 ms | 0.3 ms |
+| current-working-dir | 0.2 ms | 0.3 ms | 0.4 ms | 0.4 ms |
+| total-speed | 0.2 ms | 0.2 ms | 0.3 ms | 0.2 ms |
+| model | 0.1 ms | 0.2 ms | 0.3 ms | 0.2 ms |
+| ssh-status | 0.0 ms | 0.1 ms | 0.1 ms | 0.1 ms |
+| session-name | 0.0 ms | 0.1 ms | 0.1 ms | 0.1 ms |
+
+Baseline before the startup work. Load average about 1.4 during this run.
 
 ## 2026-12-03: ccstatusline 2.27.1
 
