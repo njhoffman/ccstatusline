@@ -32,6 +32,32 @@ const IDLE_MS = 10 * 60 * 1000;
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 // A client that connects and never finishes its request
 const REQUEST_TIMEOUT_MS = 10 * 1000;
+// A start lock older than this was left by a server that died while starting
+const START_LOCK_STALE_MS = 10 * 1000;
+
+/**
+ * Lets one server at a time check for a stale socket and bind: two first
+ * draws starting servers together could otherwise both find the file stale,
+ * and the later one remove the socket the earlier one had just bound.
+ */
+function takeStartLock(lockPath: string): boolean {
+    try {
+        fs.mkdirSync(lockPath);
+        return true;
+    } catch {
+        // Held, or left behind
+    }
+    try {
+        if (Date.now() - fs.statSync(lockPath).mtimeMs > START_LOCK_STALE_MS) {
+            fs.rmSync(lockPath, { recursive: true, force: true });
+            fs.mkdirSync(lockPath);
+            return true;
+        }
+    } catch {
+        // Another server took it over first
+    }
+    return false;
+}
 
 export function getSocketPath(env: NodeJS.ProcessEnv = process.env): string {
     const configured = env[SOCKET_ENV];
@@ -146,8 +172,15 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }:
     const socketDir = path.dirname(socketPath);
     fs.mkdirSync(socketDir, { recursive: true, mode: 0o700 });
     fs.chmodSync(socketDir, 0o700);
+    // Another server is starting: the next draw uses that one
+    const startLock = `${socketPath}.starting`;
+    if (!takeStartLock(startLock)) {
+        return;
+    }
+    const releaseStartLock = () => { fs.rmSync(startLock, { recursive: true, force: true }); };
     if (fs.existsSync(socketPath)) {
         if (await isAnswering(socketPath)) {
+            releaseStartLock();
             return;
         }
         fs.rmSync(socketPath, { force: true });
@@ -223,13 +256,17 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }:
         };
 
         // Another server bound the socket first
-        server.once('error', () => { resolve(); });
+        server.once('error', () => {
+            releaseStartLock();
+            resolve();
+        });
         server.listen(socketPath, () => {
             try {
                 socketInode = fs.statSync(socketPath).ino;
             } catch {
                 // Not on disk yet (Bun); close() then removes whatever is there
             }
+            releaseStartLock();
             restartIdleTimer();
         });
     });

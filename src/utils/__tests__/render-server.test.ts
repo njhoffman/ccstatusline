@@ -163,6 +163,34 @@ describe('serve', () => {
         await replaced;
     });
 
+    it('starts one server when two start together beside a stale socket', async () => {
+        fs.mkdirSync(path.dirname(socketPath), { recursive: true });
+        fs.writeFileSync(socketPath, '');
+        const done: string[] = [];
+        const first = serve({ socketPath, entryFile: null, idleMs: 600, render: () => Promise.resolve(ok('first\n')) }).then(() => { done.push('first'); });
+        const second = serve({ socketPath, entryFile: null, idleMs: 600, render: () => Promise.resolve(ok('second\n')) }).then(() => { done.push('second'); });
+        await waitFor(() => fs.existsSync(socketPath) && fs.statSync(socketPath).isSocket());
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        // One gave way at once; the other serves, and nothing is left listening unreachable
+        expect(done).toHaveLength(1);
+        expect(await send(socketPath, request({ cwd: dir, env, input: '' }))).toBe(done[0] === 'first' ? 'ok\nsecond\n' : 'ok\nfirst\n');
+        expect(fs.existsSync(`${socketPath}.starting`)).toBe(false);
+        await Promise.all([first, second]);
+    });
+
+    it('takes over a start lock left by a server that died while starting', async () => {
+        const lock = `${socketPath}.starting`;
+        fs.mkdirSync(lock, { recursive: true });
+        const old = new Date(Date.now() - 60_000);
+        fs.utimesSync(lock, old, old);
+
+        const served = serve({ socketPath, entryFile: null, idleMs: 200, render: () => Promise.resolve(ok('line\n')) });
+        await waitFor(() => fs.existsSync(socketPath));
+        expect(await send(socketPath, request({ cwd: dir, env, input: '' }))).toBe('ok\nline\n');
+        await served;
+    });
+
     it('answers, then exits, once its entry has been rebuilt', async () => {
         const entry = path.join(dir, 'ccstatusline.js');
         fs.writeFileSync(entry, 'old');
