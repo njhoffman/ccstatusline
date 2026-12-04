@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.32.1] - 2026-12-04
+
 ### Changed
 
 - The line editor notes a widget's own refresh settings, as `(refresh: 60s, activity)`, and the Shift+R editor says when "also on activity" can't change anything (no interval of the widget's own or a global one).
