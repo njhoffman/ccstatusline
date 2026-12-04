@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.31.0] - 2026-12-04
+
 ### Added
 
 - Refresh intervals per widget: `R` in the line editor sets how often a widget renders, and the Refresh Interval in Configure Status Line becomes the interval the other widgets follow. Claude Code draws as often as the shortest asks; a widget whose interval hasn't passed shows its last output. See Refresh Intervals in docs/USAGE.md.
