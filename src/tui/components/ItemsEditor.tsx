@@ -59,6 +59,11 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { HideStatesEditor } from './HideStatesEditor';
 import { LabelEditor } from './LabelEditor';
 import {
+    EDIT_REFRESH_ACTION,
+    RefreshEditor,
+    getRefreshKeybind
+} from './RefreshEditor';
+import {
     EDIT_THRESHOLDS_ACTION,
     ThresholdEditor,
     getThresholdKeybind
@@ -253,6 +258,9 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
 
         // Every widget can be given a width; like 'h', widgets leave 'W' unbound
         keybinds.push(getWidthKeybind());
+
+        // Every widget can be given its own refresh interval; 'R' stays unbound too
+        keybinds.push(getRefreshKeybind());
 
         // Numeric widgets that opt in get the threshold color editor; like 'W',
         // 'T' stays unbound
@@ -537,6 +545,17 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                 widget={customEditorWidget.widget}
                 preset={customEditorWidget.impl.getThresholdPreset?.(customEditorWidget.widget) ?? []}
                 colorLevel={getColorLevelString(settings.colorLevel)}
+                onComplete={handleEditorComplete}
+                onCancel={handleEditorCancel}
+            />
+        );
+    }
+
+    if (customEditorWidget?.action === EDIT_REFRESH_ACTION) {
+        return (
+            <RefreshEditor
+                widget={customEditorWidget.widget}
+                globalSeconds={settings.refreshSeconds}
                 onComplete={handleEditorComplete}
                 onCancel={handleEditorCancel}
             />

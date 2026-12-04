@@ -125,6 +125,11 @@ import {
     PreviewRefreshContext,
     getPreviewRefreshSeconds
 } from './preview-refresh';
+import {
+    applyGlobalRefresh,
+    getClaudeRefreshUpdate,
+    withRefreshBase
+} from './refresh-sync';
 
 const GITHUB_REPO_URL = 'https://github.com/sirmalloc/ccstatusline';
 
@@ -582,6 +587,18 @@ export const App: React.FC = () => {
     const [flashMessage, setFlashMessage] = useState<FlashMessage | null>(null);
     const [currentRefreshInterval, setCurrentRefreshInterval] = useState<number | null>(null);
     const [supportsRefreshInterval] = useState(() => isClaudeCodeVersionAtLeast('2.1.97'));
+
+    // After a save: Claude Code draws as often as the shortest refresh interval asks
+    const syncClaudeRefresh = (saved: Settings): Promise<void> => {
+        const update = supportsRefreshInterval && isClaudeInstalled ? getClaudeRefreshUpdate(saved, currentRefreshInterval) : undefined;
+        if (update === undefined) {
+            return Promise.resolve();
+        }
+        setCurrentRefreshInterval(update);
+        return setRefreshInterval(update).catch(() => {
+            setFlashMessage({ text: '✗ Could not set Claude Code\'s refresh interval', color: 'red' });
+        });
+    };
     const [commandAvailability] = useState(() => getPackageCommandAvailability());
     const [localCommandAvailable] = useState(() => isLocalCommandAvailable());
     const [updateCheckerState, setUpdateCheckerState] = useState<UpdateCheckerState>({ status: 'checking' });
@@ -731,9 +748,12 @@ export const App: React.FC = () => {
             const performSave = () => {
                 void (async () => {
                     try {
-                        const skippedHooks = await saveSettings(settings);
-                        setOriginalSettings(cloneSettings(settings));
+                        const toSave = withRefreshBase(settings, currentRefreshInterval);
+                        const skippedHooks = await saveSettings(toSave);
+                        setSettings(toSave);
+                        setOriginalSettings(cloneSettings(toSave));
                         setHasChanges(false);
+                        void syncClaudeRefresh(toSave);
                         // File is valid and current again after an explicit save → clear the banners + guard.
                         setConfigLoadError(null);
                         setConfigLoadNotice(null);
@@ -1265,9 +1285,11 @@ export const App: React.FC = () => {
             case 'save': {
                 const saveAndExit = async () => {
                     try {
-                        const skippedHooks = await saveSettings(settings);
-                        setOriginalSettings(cloneSettings(settings));
+                        const toSave = withRefreshBase(settings, currentRefreshInterval);
+                        const skippedHooks = await saveSettings(toSave);
+                        setOriginalSettings(cloneSettings(toSave));
                         setHasChanges(false);
+                        await syncClaudeRefresh(toSave);
                         if (skippedHooks) {
                             setFlowNotice(buildSkippedHooksNotice(skippedHooks, 'exit'));
                             setScreen('flowNotice');
@@ -1616,7 +1638,7 @@ export const App: React.FC = () => {
                     )}
                     {screen === 'refreshInterval' && (
                         <RefreshIntervalMenu
-                            currentInterval={currentRefreshInterval}
+                            currentInterval={settings.refreshSeconds ?? currentRefreshInterval}
                             supportsRefreshInterval={supportsRefreshInterval}
                             isClaudeInstalled={isClaudeInstalled}
                             gitCacheTtlSeconds={settings.gitCacheTtlSeconds}
@@ -1625,8 +1647,13 @@ export const App: React.FC = () => {
                             customCommandCacheTtlSeconds={settings.customCommandCacheTtlSeconds}
                             onUpdate={(interval) => {
                                 const previous = currentRefreshInterval;
-                                setCurrentRefreshInterval(interval);
-                                void setRefreshInterval(interval)
+                                // The interval is ccstatusline's; Claude Code draws as often as
+                                // the shortest of it and the widgets' own asks
+                                const refresh = applyGlobalRefresh(settings, interval);
+                                setSettings(refresh.settings);
+                                const claudeInterval = refresh.claudeInterval ?? interval;
+                                setCurrentRefreshInterval(claudeInterval);
+                                void setRefreshInterval(claudeInterval)
                                     .then(() => {
                                         setFlashMessage({
                                             text: '✓ Refresh interval updated',

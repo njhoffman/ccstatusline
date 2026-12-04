@@ -102,6 +102,9 @@ export const SettingsSchema = z.object({
     barReverse: z.boolean().optional(),
     barHighlight: z.string().optional(),
     barSpeed: BarSpeedSchema.optional(),
+    // How often widgets render again, in seconds; a widget may set its own
+    // (metadata.refreshSeconds). See utils/widget-refresh.ts
+    refreshSeconds: z.number().int().min(1).max(3600).optional(),
     customCommandCacheTtlSeconds: z.number().min(0).max(60).default(0),
     minimalistMode: z.boolean().default(false),
     powerline: PowerlineConfigSchema.default({

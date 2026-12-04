@@ -65,7 +65,7 @@ export function buildConfigureStatusLineItems(
             value: 'refreshInterval',
             disabled: !supportsRefreshInterval || !isClaudeInstalled,
             description: supportsRefreshInterval
-                ? 'How often Claude Code refreshes the status line by re-running the command. Enter value in seconds (1-60), or leave empty to remove.'
+                ? 'How often the status line refreshes. Enter value in seconds (1-60), or leave empty to remove.\nA widget can refresh on its own interval (R in Edit Lines); Claude Code then draws as often as the shortest one asks, and the rest keep their output until this interval passes.'
                 : 'This setting requires Claude Code version 2.1.97 or later. Please update Claude Code to use this feature.'
         },
         {

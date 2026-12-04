@@ -254,6 +254,12 @@ If `ccstatusline` is already on your `PATH`, for example a local build, choose *
 
 The main menu's **Configure Status Line** sets Claude Code's refresh interval and ccstatusline's cache settings. The refresh interval is part of Claude Code's `statusLine` setting, so it needs ccstatusline installed in Claude Code; until then its row reads `(install first)`. Claude Code versions >=2.1.97 support `statusLine.refreshInterval`; ccstatusline can set it to `1-60` seconds, defaults fresh supported installs to `10` seconds, and removes the setting when the input is left empty. Reinstalling preserves an existing refresh interval even if the Claude Code version check fails.
 
+### Refresh Intervals
+
+The refresh interval above is ccstatusline's own (`refreshSeconds`), and a widget can have one of its own: `R` in the line editor, in seconds, or empty to follow the global one. Claude Code then draws as often as the shortest interval asks (ccstatusline writes its `refreshInterval` when you save), and on each draw a widget whose interval hasn't passed shows its last output instead of rendering again. So a clock can tick every second while git and usage widgets render every five, or a slow custom command every minute. A widget's last output is kept per session in `~/.cache/ccstatusline/widget-output/`; editing the widget or a new terminal width renders it again at once. Without any interval of a widget's own, every widget renders on every draw, as before.
+
+Drawing every second still starts ccstatusline every second; the [render server](#render-server) is what makes that cheap.
+
 The same menu controls these ccstatusline cache settings, saved with **Save & Exit** or `Ctrl+S`. They're ccstatusline's own settings, so they can be set before an install, or when Claude Code runs ccstatusline some other way, such as through a wrapper script:
 
 | Setting | JSON key | Default | Range | Meaning of `0` |
@@ -441,6 +447,7 @@ Common controls in the line editor:
 - `m` cycle merge mode (`off` → `merge` → `merge no padding`); on the last widget, clear an existing merge. A merge joins the widget to the next one. When the next one renders nothing (a widget hidden at zero or without data), the merge carries on past it only if that widget is merged onward too; otherwise it ends there, and the usual separator follows
 - `x` exclude the selected widget and the rest of its line from shared Powerline column widths (shown only when Powerline auto-alignment is enabled)
 - `W` (Shift+W) set the widget's width options; see [Widget Width](#widget-width)
+- `R` (Shift+R) set how often the widget refreshes; see [Refresh Intervals](#refresh-intervals)
 - `B` (Shift+B) on a widget with a bar, set its bar style, gradient and animation; see [Progress Bars](#progress-bars)
 - `T` (Shift+T) on a numeric widget, set threshold colors that follow its number; see [Threshold Colors](#threshold-colors)
 - `Esc` go back

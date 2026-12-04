@@ -975,9 +975,14 @@ export function preRenderAllWidgets(
             }
 
             const effectiveWidget = context.minimalist ? { ...widget, rawValue: true } : widget;
+            // A widget whose refresh interval hasn't passed shows its last output
+            const reused = context.widgetOutputs?.reuse(widget, effectiveWidget, context.terminalWidth) ?? null;
             // Widget text can come from the repository, the session or imported
             // settings: only colors and safe links may reach the terminal
-            const widgetText = sanitizeTerminalText(timeWidget(widget, () => widgetImpl.render(effectiveWidget, context, settings)) ?? '');
+            const widgetText = reused ?? sanitizeTerminalText(timeWidget(widget, () => widgetImpl.render(effectiveWidget, context, settings)) ?? '');
+            if (reused === null) {
+                context.widgetOutputs?.remember(widget, effectiveWidget, context.terminalWidth, widgetText);
+            }
 
             // Store the rendered content without padding (padding is applied later)
             // Use stringWidth to properly calculate Unicode character display width

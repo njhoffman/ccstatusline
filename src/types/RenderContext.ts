@@ -3,6 +3,7 @@ import type {
     SkillsMetrics
 } from '../types';
 import type { TurnCostResult } from '../utils/turn-cost';
+import type { WidgetOutputs } from '../utils/widget-refresh';
 
 import type { AccountEmailResult } from './AccountEmail';
 import type { SessionForecast } from './SessionForecast';
@@ -88,6 +89,9 @@ export interface RenderContext {
     previewTicks?: number;
     // A width for every bar in the preview, to try one; unset, each keeps its own
     previewBarWidth?: number;
+    // Widgets' last outputs, reused until each widget's refresh interval passes
+    // (utils/widget-refresh.ts); absent in previews, where every widget renders
+    widgetOutputs?: WidgetOutputs;
     minimalist?: boolean;
     gitCacheTtlSeconds?: number;
     customCommandCacheTtlSeconds?: number;

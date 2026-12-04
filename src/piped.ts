@@ -42,6 +42,7 @@ import { applyThresholdColors } from './utils/threshold-colors';
 import { updateTurnCost } from './utils/turn-cost';
 import { fetchAccountEmail } from './utils/usage';
 import { prefetchUsageDataIfNeeded } from './utils/usage-prefetch';
+import { loadWidgetOutputs } from './utils/widget-refresh';
 import { applyWidgetWidths } from './utils/widget-width';
 
 // Piped mode: the status line for one status JSON from Claude Code. The
@@ -184,7 +185,8 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
         minimalist: settings.minimalistMode,
         gitCacheTtlSeconds: settings.gitCacheTtlSeconds,
         customCommandCacheTtlSeconds: settings.customCommandCacheTtlSeconds,
-        gitReviewNeedsChecks: lines.some(line => line.some(item => item.type === 'git-ci-status'))
+        gitReviewNeedsChecks: lines.some(line => line.some(item => item.type === 'git-ci-status')),
+        widgetOutputs: loadWidgetOutputs({ sessionId: data.session_id, settings, now: Date.now() }) ?? undefined
     };
 
     markPhase('context');
@@ -193,6 +195,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
 
     // Always pre-render all widgets once (for efficiency)
     const preRenderedLines = preRenderAllWidgets(renderLines, settings, context);
+    context.widgetOutputs?.save();
     applyWidgetWidths(preRenderedLines, { sessionId: data.session_id, holdMs: settings.stickyWidthSeconds * 1000 });
     const preCalculatedMaxWidths = calculateMaxWidthsFromPreRendered(preRenderedLines, settings);
     markPhase('widgets');

@@ -1,0 +1,152 @@
+import { createHash } from 'node:crypto';
+
+import type { Settings } from '../types/Settings';
+import type { WidgetItem } from '../types/Widget';
+
+import {
+    getSessionCacheDir,
+    readSessionCache,
+    writeSessionCache
+} from './session-cache';
+
+// Refresh intervals: how often a widget is rendered again. Claude Code redraws
+// the status line every refreshInterval seconds; ccstatusline's own interval
+// (settings.refreshSeconds) says how often its widgets actually render, and a
+// widget may set a shorter or longer one of its own (metadata.refreshSeconds).
+// Claude Code then draws as often as the shortest asks, and on each draw a
+// widget whose interval hasn't passed shows what it showed last time. The
+// last output of each widget is kept per session, so this works the same with
+// a process per draw or through the render server.
+
+export const REFRESH_SECONDS_KEY = 'refreshSeconds';
+export const MIN_REFRESH_SECONDS = 1;
+export const MAX_REFRESH_SECONDS = 3600;
+// Draws don't land exactly on the interval: one a little early still counts
+const DUE_SLACK_MS = 500;
+const CACHE_VERSION = 1;
+
+export function parseRefreshSeconds(value: string | undefined): number | null {
+    if (value === undefined || !/^\d+$/.test(value)) {
+        return null;
+    }
+    const seconds = Number(value);
+    return seconds >= MIN_REFRESH_SECONDS && seconds <= MAX_REFRESH_SECONDS ? seconds : null;
+}
+
+/** The widget's own refresh interval, or null when it follows the global one. */
+export function getWidgetRefreshSeconds(item: WidgetItem): number | null {
+    return parseRefreshSeconds(item.metadata?.[REFRESH_SECONDS_KEY]);
+}
+
+/** Sets (or, with null, removes) the widget's own refresh interval. */
+export function setWidgetRefreshSeconds(item: WidgetItem, seconds: number | null): WidgetItem {
+    const { [REFRESH_SECONDS_KEY]: _previous, ...metadata } = item.metadata ?? {};
+    const next = seconds === null ? metadata : { ...metadata, [REFRESH_SECONDS_KEY]: String(seconds) };
+    const { metadata: _metadata, ...rest } = item;
+    return Object.keys(next).length > 0 ? { ...rest, metadata: next } : rest;
+}
+
+/** The intervals widgets set for themselves, shortest first. */
+export function getWidgetRefreshOverrides(settings: Pick<Settings, 'lines'>): number[] {
+    return settings.lines
+        .flat()
+        .map(getWidgetRefreshSeconds)
+        .filter((seconds): seconds is number => seconds !== null)
+        .sort((a, b) => a - b);
+}
+
+/**
+ * How often Claude Code must draw: the shortest of the global interval and
+ * every widget's own. Null when neither is set, which leaves Claude Code's
+ * interval to the user.
+ */
+export function getDrawIntervalSeconds(settings: Pick<Settings, 'lines' | 'refreshSeconds'>): number | null {
+    const intervals = [...getWidgetRefreshOverrides(settings), ...(settings.refreshSeconds ? [settings.refreshSeconds] : [])];
+    return intervals.length > 0 ? Math.min(...intervals) : null;
+}
+
+interface CachedOutput {
+    key: string;
+    content: string;
+    renderedAt: number;
+}
+
+interface SessionWidgetOutputs {
+    version: number;
+    widgets: Record<string, CachedOutput>;
+}
+
+export interface WidgetOutputs {
+    /** The widget's last output while its interval runs, else null: render it. */
+    reuse(item: WidgetItem, renderedFor: WidgetItem, terminalWidth: number | null | undefined): string | null;
+    remember(item: WidgetItem, renderedFor: WidgetItem, terminalWidth: number | null | undefined, content: string): void;
+    /** Writes what changed; widgets no longer in the settings are dropped. */
+    save(): void;
+}
+
+export function getWidgetOutputCacheDir(): string {
+    return getSessionCacheDir('widget-output');
+}
+
+// What the output depends on besides time: the widget's settings, as rendered,
+// and the width it was laid out for
+function outputKey(renderedFor: WidgetItem, terminalWidth: number | null | undefined): string {
+    return createHash('sha1').update(JSON.stringify(renderedFor)).update(`\0${terminalWidth ?? ''}`).digest('hex');
+}
+
+export interface WidgetOutputsOptions {
+    sessionId: string | undefined;
+    settings: Pick<Settings, 'lines' | 'refreshSeconds'>;
+    now: number;
+    cacheDir?: string;
+}
+
+/**
+ * The session's widget outputs, when any widget renders less often than every
+ * draw; null otherwise (and without a session), so every widget renders.
+ */
+export function loadWidgetOutputs({ sessionId, settings, now, cacheDir }: WidgetOutputsOptions): WidgetOutputs | null {
+    if (!sessionId || getDrawIntervalSeconds(settings) === null) {
+        return null;
+    }
+    const dir = cacheDir ?? getWidgetOutputCacheDir();
+    const stored = readSessionCache(dir, sessionId) as Partial<SessionWidgetOutputs> | null;
+    const widgets: Record<string, CachedOutput> = stored?.version === CACHE_VERSION && typeof stored.widgets === 'object'
+        ? { ...stored.widgets }
+        : {};
+    let changed = false;
+
+    const intervalMs = (item: WidgetItem): number => (getWidgetRefreshSeconds(item) ?? settings.refreshSeconds ?? 0) * 1000;
+
+    return {
+        reuse(item, renderedFor, terminalWidth) {
+            const interval = intervalMs(item);
+            const cached = widgets[item.id];
+            if (interval === 0 || cached?.key !== outputKey(renderedFor, terminalWidth)) {
+                return null;
+            }
+            const age = now - cached.renderedAt;
+            return age >= 0 && age < interval - DUE_SLACK_MS ? cached.content : null;
+        },
+        remember(item, renderedFor, terminalWidth, content) {
+            if (intervalMs(item) === 0) {
+                return;
+            }
+            widgets[item.id] = { key: outputKey(renderedFor, terminalWidth), content, renderedAt: now };
+            changed = true;
+        },
+        save() {
+            const ids = new Set(settings.lines.flat().map(item => item.id));
+            for (const id of Object.keys(widgets)) {
+                if (!ids.has(id)) {
+                    Reflect.deleteProperty(widgets, id);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                writeSessionCache(dir, sessionId, { version: CACHE_VERSION, widgets }, now);
+                changed = false;
+            }
+        }
+    };
+}
