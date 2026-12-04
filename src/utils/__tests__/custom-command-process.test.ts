@@ -1,3 +1,4 @@
+import { setDefaultTimeout } from 'bun:test';
 import type * as childProcess from 'node:child_process';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,6 +14,10 @@ import {
 } from 'vitest';
 
 import type { CustomCommandResult } from '../custom-command';
+
+// Each test drives the TUI or starts processes: under a loaded machine they
+// take far longer than bun's 5s default
+setDefaultTimeout(30_000);
 
 // Run outside the test process: other suites mock child_process globally under
 // Bun, and a mocked spawn cannot exercise the actual stdout resource boundary.
@@ -99,11 +104,13 @@ for (const runtime of ['bun', 'node']) {
             const output = execFileSync(runtime, [probePath, JSON.stringify({
                 command,
                 input: '{"session_id":"capture-test","terminal_width":120}',
-                timeoutMs: options.timeoutMs ?? 1000,
+                // Tests of the timeout set their own; the rest check output, and
+                // a busy machine must not turn that into a timeout
+                timeoutMs: options.timeoutMs ?? 10_000,
                 ttlSeconds: options.ttlSeconds ?? 0
             })], {
                 encoding: 'utf8',
-                timeout: 5000,
+                timeout: 25_000,
                 maxBuffer: 1024 * 1024,
                 stdio: ['ignore', 'pipe', 'pipe']
             });

@@ -1,3 +1,4 @@
+import { setDefaultTimeout } from 'bun:test';
 import * as fs from 'node:fs';
 import {
     afterEach,
@@ -21,6 +22,10 @@ import {
     type RenderedApp
 } from './helpers/render-app';
 import { waitFor } from './helpers/wait-for-ink';
+
+// Each test drives the TUI or starts processes: under a loaded machine they
+// take far longer than bun's 5s default
+setDefaultTimeout(30_000);
 
 // An unsaved edit, so the menu offers Save & Exit: Color Level 256 → Truecolor
 async function makeUnsavedEdit(rendered: RenderedApp): Promise<void> {

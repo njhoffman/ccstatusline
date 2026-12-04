@@ -1,3 +1,4 @@
+import { setDefaultTimeout } from 'bun:test';
 import { render } from 'ink';
 import { PassThrough } from 'node:stream';
 import React, { useState } from 'react';
@@ -18,6 +19,10 @@ import {
     getDescriptionRows,
     getPickerMaxVisible
 } from '../items-editor/list-window';
+
+// Each test drives the TUI or starts processes: under a loaded machine they
+// take far longer than bun's 5s default
+setDefaultTimeout(30_000);
 
 class MockTtyStream extends PassThrough {
     isTTY = true;

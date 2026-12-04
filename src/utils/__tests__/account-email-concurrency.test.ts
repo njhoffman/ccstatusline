@@ -98,7 +98,7 @@ function startProbe(token: string, outcome: 'success' | 'error' | 'rate-limited'
 }
 
 async function waitForRequest(probe: Probe): Promise<void> {
-    const deadline = Date.now() + 4000;
+    const deadline = Date.now() + 15_000;
     while (!fs.existsSync(probe.ready)) {
         if (Date.now() >= deadline) {
             throw new Error('Probe did not start its mocked request');

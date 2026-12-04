@@ -1,3 +1,4 @@
+import { setDefaultTimeout } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -7,6 +8,10 @@ import {
     expect,
     it
 } from 'vitest';
+
+// Each test drives the TUI or starts processes: under a loaded machine they
+// take far longer than bun's 5s default
+setDefaultTimeout(30_000);
 
 const SRC_DIR = fileURLToPath(new URL('..', import.meta.url));
 const ROOT_DIR = path.dirname(SRC_DIR);

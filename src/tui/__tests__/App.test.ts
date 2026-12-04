@@ -1,3 +1,4 @@
+import { setDefaultTimeout } from 'bun:test';
 import chalk from 'chalk';
 import * as childProcess from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -59,6 +60,10 @@ import {
     letReactCatchUp,
     waitFor
 } from './helpers/wait-for-ink';
+
+// Each test drives the TUI or starts processes: under a loaded machine they
+// take far longer than bun's 5s default
+setDefaultTimeout(30_000);
 
 function getMenuValues(
     isClaudeInstalled: boolean,

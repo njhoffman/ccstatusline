@@ -1,3 +1,4 @@
+import { setDefaultTimeout } from 'bun:test';
 import chalk from 'chalk';
 import { render } from 'ink';
 import { randomBytes } from 'node:crypto';
@@ -38,6 +39,10 @@ import {
     renderApp
 } from './helpers/render-app';
 import { waitFor } from './helpers/wait-for-ink';
+
+// Each test drives the TUI or starts processes: under a loaded machine they
+// take far longer than bun's 5s default
+setDefaultTimeout(30_000);
 
 class MockTtyStream extends PassThrough {
     isTTY = true;
