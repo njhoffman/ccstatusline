@@ -1,5 +1,6 @@
 import {
     spawn,
+    spawnSync,
     type ChildProcess
 } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -29,6 +30,17 @@ interface Session {
     cwd: string;
     env: Record<string, string>;
     input: string;
+}
+
+// What the git-branch widget shows for the repository: its branch, or the
+// short commit when HEAD is detached, as in CI's checkout of a pushed tag
+function headLabel(): string {
+    const git = (...args: string[]) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+    const branch = git('symbolic-ref', '--short', '-q', 'HEAD');
+    if (branch.status === 0 && branch.stdout.trim() !== '') {
+        return branch.stdout.trim();
+    }
+    return git('rev-parse', '--short', 'HEAD').stdout.trim();
 }
 
 function collect(child: ChildProcess, input: string): Promise<string> {
@@ -120,7 +132,7 @@ describe('the render server draws what a new process draws', () => {
         const expected = await Promise.all(sessions.map(fresh));
         // The two lines differ, or the comparison would prove little
         expect(expected[0]).not.toBe(expected[1]);
-        expect(expected[0]).toContain('main');
+        expect(expected[0]).toContain(headLabel());
 
         for (const index of [0, 1, 0, 1]) {
             const session = sessions[index];
