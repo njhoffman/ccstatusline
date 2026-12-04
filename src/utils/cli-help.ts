@@ -50,6 +50,7 @@ export const CLI_ENVIRONMENT: CliVariable[] = [
     { name: 'CCSTATUSLINE_STDIN_TIMEOUT_MS', description: 'How long to wait for the status JSON on stdin (default 5000).' },
     { name: 'CCSTATUSLINE_PROFILE', description: 'A file each render appends its timings to, one JSON line: startup, phases, each widget (bun run bench reads them).' },
     { name: 'CCSTATUSLINE_SOCKET', description: 'The render server\'s socket (default ~/.cache/ccstatusline/render/server.sock).' },
+    { name: 'CCSTATUSLINE_CLIENT_TIMEOUT', description: 'Seconds ccstatusline-client waits for a busy render server before drawing on its own (default 2).' },
     { name: 'CLAUDE_CONFIG_DIR', description: 'Claude Code\'s configuration directory (default ~/.claude).' }
 ];
 
