@@ -29,7 +29,7 @@ import {
 } from './shared/symbol-override';
 
 const KEY_EMOJI = '🔐';
-const SSH_NERD_FONT = '\u{f08c0}'; // nf-md-ssh
+const SSH_NERD_FONT = '\u{f1616}';
 
 const ICON_SLOT: SymbolSlot = { id: 'character', label: 'SSH', defaultSymbol: SSH_NERD_FONT };
 

@@ -17,7 +17,7 @@ import { SshStatusWidget } from '../SshStatus';
 
 const ITEM: WidgetItem = { id: 'ssh-status', type: 'ssh-status' };
 const CONNECTION: ssh.SshConnection = { clientIp: '203.0.113.7', host: 'devbox', user: 'alice' };
-const SSH_GLYPH = '\u{f08c0}';
+const SSH_GLYPH = '\u{f1616}';
 
 function render(item: WidgetItem, context: RenderContext = {}): string | null {
     return new SshStatusWidget().render(item, context, DEFAULT_SETTINGS);
