@@ -120,6 +120,15 @@ Reviewed: 2026-12-10
 
 ## Completed
 
+### 6. Status line CPU (completed 2026-12-11)
+
+- [x] **Git runs about 4 times a second with six sessions open.** (p1) [perf] (added 2026-12-11) (done 2026-12-11 00:34) Measured 247 calls in 60 s: seven commands per repository, repeated whenever the 5 s cache expires.
+  `gitCacheTtlSeconds` equals Claude Code's refreshInterval, so about every second draw misses. Commands that read only refs (src/utils/git.ts `runCachedGit`) could stay cached until the refs change.
+  `rev-parse --show-toplevel` also runs twice: src/utils/project-version.ts passes it as an argument list, so its cache key differs from the widgets'.
+- [x] **Test Progress rereads the whole event log each draw.** (p1) [perf] (added 2026-12-11) (done 2026-12-11 00:34) About 10 ms of a draw; `readLatestTestRun` (src/utils/test-progress.ts) reads and splits up to 1.2 MB even for a finished run. Keep the summary while the file's identity, size and mtime hold.
+- [x] **tmux queries rerun every 5 s.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 00:34) About 80 cache writes a minute, one per tmux call: `TMUX_CACHE_TTL_MS` (src/utils/tmux-cache.ts) has the same 5 s expiry problem as git.
+- [x] **The benchmark misses the live server's load.** (p3) [perf] (added 2026-12-11) (done 2026-12-11 00:34) `bun run bench` reports 0.0 ms client CPU (GNU time counts in 10 ms steps), one session and no git or tmux call counts (scripts/bench.ts).
+
 ### 5. Render server and refresh follow-ups (2026-12-04) (completed 2026-12-10)
 
 - [x] **Client deadline for a busy server.** (p1) [bug] (done 2026-12-04 03:02) The server draws one request at a time, so one session's slow draw (a custom command near its timeout, a usage request on a slow network) held every other session's status line for up to 20s. The client now waits `CCSTATUSLINE_CLIENT_TIMEOUT` seconds (default 2), then draws on its own; it starts a server only when nothing listens, and the server skips draws whose client gave up.
