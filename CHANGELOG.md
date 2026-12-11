@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.35.1] - 2026-12-11
+
+### Changed
+
+- The render server spends about 2 ms less CPU on each draw: it parses a request once, and changes only the environment variables that differ from the last draw's.
+
 ## [2.35.0] - 2026-12-11
 
 ### Changed
