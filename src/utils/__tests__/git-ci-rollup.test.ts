@@ -27,7 +27,8 @@ describe('computeCiRollup', () => {
         ['StatusContext pending counts as pending', [statusPass, statusPending], { state: 'pending', failing: 0, pending: 1, success: 1 }],
         ['the screenshot mix (1 fail, 1 neutral, 1 pending, 2 skipped, 4 success)', [fail, neutral, running, skipped, skipped, pass, pass, pass, pass], { state: 'failing', failing: 1, pending: 1, success: 4 }]
     ])('%s', (_label, rollup, expected) => {
-        expect(computeCiRollup(rollup)).toEqual(expected);
+        // These checks have no names to list
+        expect(computeCiRollup(rollup)).toEqual({ ...expected, jobs: [] });
     });
 
     it.each([

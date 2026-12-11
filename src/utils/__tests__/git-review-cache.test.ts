@@ -8,7 +8,9 @@ import {
 import * as executablePath from '../executable-path';
 import { GIT_HARDENING_ARGS } from '../git-hardening';
 import {
+    computeCiRollup,
     fetchGitReviewData,
+    getCachedGitCiChecks,
     getCachedGitReviewData,
     refreshGitReviewCacheFromCli,
     type GitReviewCacheDeps
@@ -28,6 +30,8 @@ interface PrCacheHarness {
     execCalls: { args: string[]; cmd: string; cwd?: string; env?: NodeJS.ProcessEnv }[];
     ghDurations: number[];
     ghResponses: (Error | string)[];
+    commitResponses: (Error | string)[];
+    setPushedCommit: (commit: string) => void;
     glabResponses: (Error | string)[];
     spawnCalls: { args: string[]; command: string }[];
     advanceNow: (milliseconds: number) => void;
@@ -45,6 +49,8 @@ function createHarness(): PrCacheHarness {
     const ghDurations: number[] = [];
     const ghResponses: (Error | string)[] = [];
     const glabResponses: (Error | string)[] = [];
+    const commitResponses: (Error | string)[] = [];
+    let pushedCommit: string | null = null;
     const spawnCalls: { args: string[]; command: string }[] = [];
     let now = 1_700_000_000_000;
     let currentRef = 'feature/cache-a';
@@ -104,6 +110,17 @@ function createHarness(): PrCacheHarness {
                 if (!host || !authedHosts.gh.has(host))
                     throw new Error(`gh not authed for ${host ?? '<unspecified>'}`);
                 return '';
+            }
+            if (cmd === 'git' && gitArgs[0] === 'merge-base') {
+                if (pushedCommit === null)
+                    throw new Error('no upstream configured');
+                return `${pushedCommit}\n`;
+            }
+            if (cmd === 'gh' && commandArgs[0] === 'api') {
+                const response = commitResponses.shift();
+                if (response instanceof Error)
+                    throw response;
+                return response ?? '{}';
             }
             if (cmd === 'gh' && commandArgs[0] === 'pr') {
                 now += ghDurations.shift() ?? 0;
@@ -183,7 +200,11 @@ function createHarness(): PrCacheHarness {
         ghDurations,
         ghResponses,
         glabResponses,
+        commitResponses,
         spawnCalls,
+        setPushedCommit: (commit: string) => {
+            pushedCommit = commit;
+        },
         advanceNow: (milliseconds) => {
             now += milliseconds;
         },
@@ -642,6 +663,7 @@ describe('git-review-cache', () => {
         expect(fetchGitReviewData('/tmp/repo', harness.deps, { includeChecks: true })).toEqual({
             checks: {
                 failing: 0,
+                jobs: [],
                 pending: 1,
                 state: 'pending',
                 success: 1
@@ -1178,5 +1200,142 @@ describe('git-review-cache', () => {
         getCachedGitReviewData('/tmp/repo', { context: { data: { cwd: '/tmp/repo' } } }, deps);
 
         expect(harness.cacheFiles.has(lockPathFromSpawn)).toBe(true);
+    });
+});
+
+describe('computeCiRollup jobs', () => {
+    it('names the jobs, worst first, each once, without skipped ones', () => {
+        expect(computeCiRollup([
+            { name: 'Lint', status: 'COMPLETED', conclusion: 'SUCCESS' },
+            { name: 'Test', status: 'COMPLETED', conclusion: 'SUCCESS' },
+            { name: 'Test', status: 'IN_PROGRESS', conclusion: '' },
+            { name: 'Publish', status: 'COMPLETED', conclusion: 'SKIPPED' },
+            { context: 'ci/legacy', state: 'FAILURE' }
+        ])).toEqual({
+            state: 'failing',
+            failing: 1,
+            pending: 1,
+            success: 2,
+            jobs: [
+                { name: 'ci/legacy', state: 'failing' },
+                { name: 'Test', state: 'pending' },
+                { name: 'Lint', state: 'passing' }
+            ]
+        });
+    });
+
+    it('keeps control characters out of a name', () => {
+        expect(computeCiRollup([{ name: 'Te\u001b[31mst\n', status: 'COMPLETED', conclusion: 'SUCCESS' }])?.jobs)
+            .toEqual([{ name: 'Te [31mst', state: 'passing' }]);
+    });
+});
+
+describe('CI checks of a pushed commit', () => {
+    const COMMIT = 'a'.repeat(40);
+    const NO_PR = [new Error('no pull requests found'), new Error('no pull requests found')];
+    const commitResponse = (nodes: unknown[] | null) => JSON.stringify({ data: { repository: { object: { statusCheckRollup: nodes === null ? null : { contexts: { nodes } } } } } });
+    const passing = { name: 'Test', status: 'COMPLETED', conclusion: 'SUCCESS' };
+    const failing = { name: 'Test', status: 'COMPLETED', conclusion: 'FAILURE' };
+    const pullRequest = (state: string) => JSON.stringify({ number: 42, url: 'https://github.com/o/r/pull/42', title: 't', state, reviewDecision: '', statusCheckRollup: [failing] });
+
+    function createPushedHarness(): PrCacheHarness {
+        const harness = createHarness();
+        harness.setOriginRemoteUrl('git@github.com:example-owner/example-repo.git');
+        harness.setPushedCommit(COMMIT);
+        return harness;
+    }
+
+    const refresh = (harness: PrCacheHarness) => fetchGitReviewData('/tmp/repo', harness.deps, { includeChecks: true });
+    const checks = (harness: PrCacheHarness) => getCachedGitCiChecks('/tmp/repo', {}, harness.deps);
+    const apiCalls = (harness: PrCacheHarness) => harness.execCalls.filter(call => call.cmd === 'gh' && call.args[0] === 'api');
+
+    it('shows them when the branch has no pull request', () => {
+        const harness = createPushedHarness();
+        harness.ghResponses.push(...NO_PR);
+        harness.commitResponses.push(commitResponse([passing]));
+
+        expect(refresh(harness)).toBeNull();
+
+        expect(checks(harness)).toEqual({ state: 'passing', failing: 0, pending: 0, success: 1, jobs: [{ name: 'Test', state: 'passing' }] });
+        expect(harness.spawnCalls).toHaveLength(0);
+        const [call] = apiCalls(harness);
+        expect(call?.args.slice(0, 4)).toEqual(['api', 'graphql', '--hostname', 'github.com']);
+        expect(call?.args).toEqual(expect.arrayContaining(['owner=example-owner', 'name=example-repo', `oid=${COMMIT}`]));
+        expect(gitConfigFromEnv(call?.env).length).toBeGreaterThan(0);
+    });
+
+    it('leaves them out for an open pull request, whose checks count', () => {
+        const harness = createPushedHarness();
+        harness.ghResponses.push(pullRequest('OPEN'));
+
+        refresh(harness);
+
+        expect(checks(harness)?.state).toBe('failing');
+        expect(apiCalls(harness)).toHaveLength(0);
+        expect(harness.spawnCalls).toHaveLength(0);
+    });
+
+    it('prefers them to a merged pull request\'s, which stand in when the commit has none', () => {
+        const harness = createPushedHarness();
+        harness.ghResponses.push(pullRequest('MERGED'));
+        harness.commitResponses.push(commitResponse([passing]));
+        refresh(harness);
+        expect(checks(harness)?.state).toBe('passing');
+
+        const without = createPushedHarness();
+        without.ghResponses.push(pullRequest('MERGED'));
+        without.commitResponses.push(commitResponse(null));
+        refresh(without);
+        expect(checks(without)?.state).toBe('failing');
+    });
+
+    it('is null for a commit GitHub ran nothing on, or doesn\'t know', () => {
+        for (const response of [commitResponse(null), commitResponse([]), JSON.stringify({ data: { repository: { object: null } } })]) {
+            const harness = createPushedHarness();
+            harness.ghResponses.push(...NO_PR);
+            harness.commitResponses.push(response);
+            refresh(harness);
+            expect(checks(harness)).toBeNull();
+            expect(harness.spawnCalls).toHaveLength(0);
+        }
+    });
+
+    it('keeps the last ones when a lookup fails', () => {
+        const harness = createPushedHarness();
+        harness.ghResponses.push(...NO_PR);
+        harness.commitResponses.push(commitResponse([passing]));
+        refresh(harness);
+
+        harness.advanceNow(31_000);
+        harness.ghResponses.push(...NO_PR);
+        harness.commitResponses.push(new Error('HTTP 502'));
+        refresh(harness);
+
+        expect(checks(harness)?.state).toBe('passing');
+    });
+
+    it('isn\'t looked up for Git PR alone, and is once Git CI Status asks', () => {
+        const harness = createPushedHarness();
+        harness.ghResponses.push(...NO_PR);
+        fetchGitReviewData('/tmp/repo', harness.deps);
+        expect(apiCalls(harness)).toHaveLength(0);
+
+        expect(checks(harness)).toBeNull();
+        expect(harness.spawnCalls).toHaveLength(1);
+    });
+
+    it('isn\'t looked up without a pushed commit or on GitLab', () => {
+        const unpushed = createHarness();
+        unpushed.setOriginRemoteUrl('https://github.com/example-owner/example-repo.git');
+        unpushed.ghResponses.push(...NO_PR);
+        refresh(unpushed);
+
+        const gitlab = createPushedHarness();
+        gitlab.setOriginRemoteUrl('https://gitlab.com/example-owner/example-repo.git');
+        gitlab.setGlabAvailable(true);
+        refresh(gitlab);
+
+        expect(apiCalls(unpushed)).toHaveLength(0);
+        expect(apiCalls(gitlab)).toHaveLength(0);
     });
 });

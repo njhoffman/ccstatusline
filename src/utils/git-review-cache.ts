@@ -34,8 +34,15 @@ export type GitReviewProvider = 'gh' | 'glab';
 
 export type GitCiState = 'passing' | 'failing' | 'pending';
 
+export interface GitCiJob {
+    name: string;
+    state: GitCiState;
+}
+
 export interface GitCiChecks {
     state: GitCiState;
+    // The jobs by name, without skipped ones; not in a cache from before 2.34.0
+    jobs?: GitCiJob[];
     failing: number;
     pending: number;
     success: number;
@@ -64,11 +71,15 @@ interface StoredGitReviewCache {
     version: 1;
     data: GitReviewData | null;
     checksQueried: boolean;
+    // The pushed commit's checks, looked up when no pull request is open: null
+    // when it has none, left out when they were not looked up
+    commitChecks?: GitCiChecks | null;
 }
 
 interface CachedGitReviewData {
     data: GitReviewData | null;
     checksQueried: boolean;
+    commitChecks?: GitCiChecks | null;
     stale: boolean;
 }
 
@@ -102,6 +113,31 @@ function classifyCheck(entry: Record<string, unknown>): CiCheckKind {
     return 'failed';
 }
 
+const JOB_STATES: Record<Exclude<CiCheckKind, 'ignored'>, GitCiState> = {
+    failed: 'failing',
+    pending: 'pending',
+    success: 'passing'
+};
+const JOB_STATE_ORDER: readonly GitCiState[] = ['failing', 'pending', 'passing'];
+
+// A check's name (a StatusContext has a context instead), in printable
+// characters only: whoever can edit a workflow picks it
+function getJobName(entry: Record<string, unknown>): string {
+    const name = [entry.name, entry.context].find(value => typeof value === 'string' && value !== '');
+    return typeof name === 'string' ? name.replace(/\p{C}+/gu, ' ').trim() : '';
+}
+
+// One job per name, in its worst state: a commit pushed to a branch and a tag
+// has run the same jobs twice
+function addJob(jobs: GitCiJob[], name: string, state: GitCiState): void {
+    const known = jobs.find(job => job.name === name);
+    if (!known) {
+        jobs.push({ name, state });
+    } else if (JOB_STATE_ORDER.indexOf(state) < JOB_STATE_ORDER.indexOf(known.state)) {
+        known.state = state;
+    }
+}
+
 export function computeCiRollup(rollup: unknown): GitCiChecks | null {
     if (!Array.isArray(rollup) || rollup.length === 0)
         return null;
@@ -110,6 +146,7 @@ export function computeCiRollup(rollup: unknown): GitCiChecks | null {
     let pending = 0;
     let success = 0;
     let seen = 0;
+    const jobs: GitCiJob[] = [];
     for (const entry of rollup) {
         if (typeof entry !== 'object' || entry === null)
             continue;
@@ -121,13 +158,18 @@ export function computeCiRollup(rollup: unknown): GitCiChecks | null {
             pending++;
         else if (kind === 'success')
             success++;
+
+        const name = getJobName(entry as Record<string, unknown>);
+        if (kind !== 'ignored' && name !== '')
+            addJob(jobs, name, JOB_STATES[kind]);
     }
 
     if (seen === 0)
         return null;
 
     const state: GitCiState = failing > 0 ? 'failing' : pending > 0 ? 'pending' : 'passing';
-    return { state, failing, pending, success };
+    jobs.sort((a, b) => JOB_STATE_ORDER.indexOf(a.state) - JOB_STATE_ORDER.indexOf(b.state));
+    return { state, failing, pending, success, jobs };
 }
 
 const GIT_REVIEW_CACHE_TTL = 30_000;
@@ -265,7 +307,7 @@ function decodeCache(content: string): Omit<CachedGitReviewData, 'stale'> | 'mis
     if (content.length === 0) {
         // v2.2.24 and earlier represented a cached "no PR" result as an
         // empty file. A missing PR also implies that no CI checks can exist.
-        return { data: null, checksQueried: true };
+        return { data: null, checksQueried: true, commitChecks: null };
     }
 
     const parsed = JSON.parse(content) as unknown;
@@ -276,7 +318,8 @@ function decodeCache(content: string): Omit<CachedGitReviewData, 'stale'> | 'mis
             && (stored.data === null || isGitReviewData(stored.data))) {
             return {
                 data: stored.data,
-                checksQueried: stored.data === null || stored.checksQueried
+                checksQueried: stored.data === null || stored.checksQueried,
+                commitChecks: stored.commitChecks
             };
         }
     }
@@ -318,7 +361,8 @@ function writeCache(
     cachePath: string,
     data: GitReviewData | null,
     checksQueried: boolean,
-    deps: GitReviewCacheDeps
+    deps: GitReviewCacheDeps,
+    commitChecks?: GitCiChecks | null
 ): void {
     try {
         const cacheDir = getGitReviewCacheDir(deps);
@@ -328,7 +372,8 @@ function writeCache(
         const stored: StoredGitReviewCache = {
             version: 1,
             data,
-            checksQueried: data === null || checksQueried
+            checksQueried: data === null || checksQueried,
+            commitChecks
         };
         deps.writeFileSync(cachePath, JSON.stringify(stored), 'utf-8');
     } catch {
@@ -654,6 +699,75 @@ function fetchFromProvider(
     return null;
 }
 
+// The newest commit of this branch that is pushed: the last one it shares with
+// its upstream branch, or HEAD when it has none (a detached tag)
+function getPushedCommit(cwd: string, deps: GitReviewCacheDeps): string | null {
+    const commit = runGitForCache(['merge-base', 'HEAD', '@{upstream}'], cwd, deps)
+        || runGitForCache(['rev-parse', 'HEAD'], cwd, deps);
+    return /^[0-9a-f]{40,64}$/.test(commit) ? commit : null;
+}
+
+const COMMIT_CHECKS_QUERY = `query($owner: String!, $name: String!, $oid: GitObjectID!) {
+  repository(owner: $owner, name: $name) {
+    object(oid: $oid) {
+      ... on Commit {
+        statusCheckRollup {
+          contexts(first: 100) {
+            nodes {
+              ... on CheckRun { name status conclusion }
+              ... on StatusContext { context state }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+interface CommitChecksResponse { data?: { repository?: { object?: { statusCheckRollup?: { contexts?: { nodes?: unknown } } | null } | null } | null } }
+
+/** The checks GitHub ran on origin's copy of the pushed commit, or null when it has none. Throws when gh fails. */
+function fetchCommitChecks(cwd: string, deps: GitReviewCacheDeps): GitCiChecks | null {
+    const url = getOriginUrl(cwd, deps);
+    const remote = url ? parseRemoteUrl(url) : null;
+    const commit = getPushedCommit(cwd, deps);
+    if (!url || !remote || !commit) {
+        return null;
+    }
+
+    const output = deps.execFileSync(
+        resolveExecutable('gh'),
+        [
+            'api', 'graphql',
+            '--hostname', getEffectiveRemoteHost(url, remote.host, deps),
+            '-f', `query=${COMMIT_CHECKS_QUERY}`,
+            '-f', `owner=${remote.owner}`,
+            '-f', `name=${remote.repo}`,
+            '-f', `oid=${commit}`
+        ],
+        {
+            encoding: 'utf8',
+            stdio: ['pipe', 'pipe', 'pipe'],
+            cwd,
+            env: withGitHardeningEnv(process.env),
+            timeout: CLI_TIMEOUT,
+            windowsHide: true
+        }
+    );
+    const response = JSON.parse(output) as CommitChecksResponse;
+    return computeCiRollup(response.data?.repository?.object?.statusCheckRollup?.contexts?.nodes);
+}
+
+// An open pull request's checks are the branch's; once it is merged or closed,
+// or without one, the pushed commit's are
+function usesPullRequestChecks(data: GitReviewData | null): boolean {
+    return data?.state === 'OPEN';
+}
+
+function hasQueriedChecks(cached: CachedGitReviewData): boolean {
+    return cached.checksQueried && (usesPullRequestChecks(cached.data) || cached.commitChecks !== undefined);
+}
+
 export function fetchGitReviewData(
     cwd: string,
     deps: GitReviewCacheDeps = DEFAULT_GIT_REVIEW_CACHE_DEPS,
@@ -664,20 +778,37 @@ export function fetchGitReviewData(
     const cached = readCache(cachePath, deps);
     if (cached !== 'miss'
         && !cached.stale
-        && (!includeChecks || cached.checksQueried)) {
+        && (!includeChecks || hasQueriedChecks(cached))) {
         return cached.data;
     }
     const repoRef = getOriginRepoRef(cwd, deps);
     const deadline = deps.now() + CLI_TIMEOUT;
 
-    for (const provider of getProviderCandidates(cwd, deps)) {
+    const providers = getProviderCandidates(cwd, deps);
+    let ghAvailable = false;
+
+    // Undefined when the checks weren't asked for or the pull request's count
+    const lookUpCommitChecks = (data: GitReviewData | null): GitCiChecks | null | undefined => {
+        if (!includeChecks || usesPullRequestChecks(data)) {
+            return undefined;
+        }
+        try {
+            return ghAvailable ? fetchCommitChecks(cwd, deps) : null;
+        } catch {
+            // Keep the last ones through a failed lookup
+            return cached === 'miss' ? null : cached.commitChecks ?? null;
+        }
+    };
+
+    for (const provider of providers) {
         if (!isCliAvailable(provider, deadline, deps)) {
             continue;
         }
+        ghAvailable ||= provider === 'gh';
         try {
             const data = fetchFromProvider(provider, cwd, repoRef, includeChecks, deadline, deps);
             if (data) {
-                writeCache(cachePath, data, includeChecks, deps);
+                writeCache(cachePath, data, includeChecks, deps, lookUpCommitChecks(data));
                 return data;
             }
         } catch { /* try next provider */ }
@@ -689,7 +820,7 @@ export function fetchGitReviewData(
         return cached.data;
     }
 
-    writeCache(cachePath, null, true, deps);
+    writeCache(cachePath, null, true, deps, lookUpCommitChecks(null));
     return null;
 }
 
@@ -774,11 +905,11 @@ function scheduleRefresh(
     }
 }
 
-export function getCachedGitReviewData(
+function getCachedEntry(
     cwd: string,
-    options: GitReviewCachedOptions = {},
-    deps: GitReviewCacheDeps = DEFAULT_GIT_REVIEW_CACHE_DEPS
-): GitReviewData | null {
+    options: GitReviewCachedOptions,
+    deps: GitReviewCacheDeps
+): CachedGitReviewData | null {
     const includeChecks = options.includeChecks ?? false;
     const ref = options.context
         ? getCacheRefFromContext(options.context, cwd, deps)
@@ -787,13 +918,34 @@ export function getCachedGitReviewData(
     const cached = readCache(cachePath, deps);
     const needsRefresh = cached === 'miss'
         || cached.stale
-        || (includeChecks && !cached.checksQueried);
+        || (includeChecks && !hasQueriedChecks(cached));
 
     if (needsRefresh) {
         scheduleRefresh(cwd, cachePath, includeChecks, deps);
     }
 
-    return cached === 'miss' ? null : cached.data;
+    return cached === 'miss' ? null : cached;
+}
+
+export function getCachedGitReviewData(
+    cwd: string,
+    options: GitReviewCachedOptions = {},
+    deps: GitReviewCacheDeps = DEFAULT_GIT_REVIEW_CACHE_DEPS
+): GitReviewData | null {
+    return getCachedEntry(cwd, options, deps)?.data ?? null;
+}
+
+/** The branch's CI checks: its open pull request's, else its newest pushed commit's. */
+export function getCachedGitCiChecks(
+    cwd: string,
+    options: Omit<GitReviewCachedOptions, 'includeChecks'> = {},
+    deps: GitReviewCacheDeps = DEFAULT_GIT_REVIEW_CACHE_DEPS
+): GitCiChecks | null {
+    const entry = getCachedEntry(cwd, { ...options, includeChecks: true }, deps);
+    const pullRequestChecks = entry?.data?.checks ?? null;
+    return usesPullRequestChecks(entry?.data ?? null)
+        ? pullRequestChecks
+        : entry?.commitChecks ?? pullRequestChecks;
 }
 
 export function refreshGitReviewCacheFromCli(

@@ -8,7 +8,11 @@ import {
 import type { RenderContext } from '../../types/RenderContext';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
-import type { GitCiState } from '../../utils/git-review-cache';
+import type {
+    GitCiChecks,
+    GitCiJob,
+    GitCiState
+} from '../../utils/git-review-cache';
 import {
     GitCiStatusWidget,
     type GitCiStatusWidgetDeps
@@ -29,7 +33,7 @@ const PASSING_PR = prWithChecks('passing', 0, 0, 5);
 
 function createDeps(overrides: Partial<GitCiStatusWidgetDeps> = {}): GitCiStatusWidgetDeps {
     return {
-        getCachedGitReviewData: () => PASSING_PR,
+        getCachedGitCiChecks: () => PASSING_PR.checks,
         getProcessCwd: () => '/tmp/process-cwd',
         isInsideGitWorkTree: () => true,
         resolveGitCwd: context => context.data?.cwd,
@@ -71,12 +75,12 @@ describe('GitCiStatusWidget', () => {
         ['mixed', prWithChecks('failing', 1, 1, 97), '✗1 ●1 ✓97'],
         ['zeros are hidden', prWithChecks('failing', 2, 0, 0), '✗2']
     ])('renders %s as non-zero glyph + count', (_label, pr, expected) => {
-        expect(render({ cwd: '/tmp/repo' }, { getCachedGitReviewData: () => pr })).toBe(expected);
+        expect(render({ cwd: '/tmp/repo' }, { getCachedGitCiChecks: () => pr.checks })).toBe(expected);
     });
 
     it('falls back to ✓0 when only skipped/neutral checks exist', () => {
         const allIgnored = prWithChecks('passing', 0, 0, 0);
-        expect(render({ cwd: '/tmp/repo' }, { getCachedGitReviewData: () => allIgnored })).toBe('✓0');
+        expect(render({ cwd: '/tmp/repo' }, { getCachedGitCiChecks: () => allIgnored.checks })).toBe('✓0');
     });
 
     it.each([
@@ -84,16 +88,11 @@ describe('GitCiStatusWidget', () => {
         ['failing', prWithChecks('failing', 1, 0, 4), 'failing'],
         ['pending', prWithChecks('pending', 0, 3, 2), 'pending']
     ])('renders rawValue %s as the state word', (_label, pr, expected) => {
-        expect(render({ cwd: '/tmp/repo', rawValue: true }, { getCachedGitReviewData: () => pr })).toBe(expected);
+        expect(render({ cwd: '/tmp/repo', rawValue: true }, { getCachedGitCiChecks: () => pr.checks })).toBe(expected);
     });
 
-    it('renders "-" when no PR exists', () => {
-        expect(render({ cwd: '/tmp/repo' }, { getCachedGitReviewData: () => null })).toBe('-');
-    });
-
-    it('renders "-" when the PR has no checks', () => {
-        const noChecks = { ...PASSING_PR, checks: undefined };
-        expect(render({ cwd: '/tmp/repo' }, { getCachedGitReviewData: () => noChecks })).toBe('-');
+    it('renders "-" when there are no checks', () => {
+        expect(render({ cwd: '/tmp/repo' }, { getCachedGitCiChecks: () => null })).toBe('-');
     });
 
     it('returns (no git) when not in a git repo', () => {
@@ -109,17 +108,14 @@ describe('GitCiStatusWidget', () => {
             .toEqual(['no-git', 'no-data']);
     });
 
-    it.each([
-        ['no PR exists', null],
-        ['the PR has no checks', { ...PASSING_PR, checks: undefined }]
-    ])('returns null when the no-data state is enabled and %s', (_label, pr) => {
-        expect(render({ cwd: '/tmp/repo', hide: 'no-data' }, { getCachedGitReviewData: () => pr })).toBeNull();
+    it('returns null when the no-data state is enabled and there are no checks', () => {
+        expect(render({ cwd: '/tmp/repo', hide: 'no-data' }, { getCachedGitCiChecks: () => null })).toBeNull();
     });
 
     // The two gates cover different conditions, so neither may stand in for the
     // other.
     it('keeps rendering "-" when only the no-git state is enabled', () => {
-        expect(render({ cwd: '/tmp/repo', hide: 'no-git' }, { getCachedGitReviewData: () => null })).toBe('-');
+        expect(render({ cwd: '/tmp/repo', hide: 'no-git' }, { getCachedGitCiChecks: () => null })).toBe('-');
     });
 
     it('keeps rendering (no git) when only the no-data state is enabled', () => {
@@ -128,17 +124,48 @@ describe('GitCiStatusWidget', () => {
 
     it.each([
         ['outside a repo', { isInsideGitWorkTree: () => false }],
-        ['with no check data', { getCachedGitReviewData: () => null }]
+        ['with no check data', { getCachedGitCiChecks: () => null }]
     ])('returns null %s when both states are enabled', (_label, depOverrides) => {
         expect(render({ cwd: '/tmp/repo', hide: 'no-git,no-data' }, depOverrides)).toBeNull();
     });
 
     it('uses process cwd when repo path is omitted', () => {
-        const getCachedGitReviewData = vi.fn(() => PASSING_PR);
-        render({}, { getCachedGitReviewData, resolveGitCwd: () => undefined });
-        expect(getCachedGitReviewData).toHaveBeenCalledWith('/tmp/process-cwd', {
-            includeChecks: true,
-            context: expect.objectContaining({}) as unknown
+        const getCachedGitCiChecks = vi.fn(() => PASSING_PR.checks);
+        render({}, { getCachedGitCiChecks, resolveGitCwd: () => undefined });
+        expect(getCachedGitCiChecks).toHaveBeenCalledWith('/tmp/process-cwd', { context: expect.objectContaining({}) as unknown });
+    });
+
+    describe('job names', () => {
+        const namesItem: WidgetItem = { id: 'ci', type: 'git-ci-status', metadata: { jobs: 'names' } };
+        const renderNames = (checks: GitCiChecks, rawValue = false) => (
+            new GitCiStatusWidget(createDeps({ getCachedGitCiChecks: () => checks }))
+                .render({ ...namesItem, rawValue }, { data: { cwd: '/tmp/repo' } }, DEFAULT_SETTINGS)
+        );
+        const jobs: GitCiJob[] = [{ name: 'Build', state: 'failing' }, { name: 'Unit Tests', state: 'pending' }, { name: 'Lint', state: 'passing' }];
+
+        it('lists the jobs with their state', () => {
+            expect(renderNames({ state: 'failing', failing: 1, pending: 1, success: 1, jobs })).toBe('✗Build ●Unit Tests ✓Lint');
+        });
+
+        it('falls back to the counts without names', () => {
+            expect(renderNames({ state: 'passing', failing: 0, pending: 0, success: 3 })).toBe('✓3');
+            expect(renderNames({ state: 'passing', failing: 0, pending: 0, success: 0, jobs: [] })).toBe('✓0');
+        });
+
+        it('keeps the state word for the raw value', () => {
+            expect(renderNames({ state: 'failing', failing: 1, pending: 1, success: 1, jobs }, true)).toBe('failing');
+        });
+
+        it('toggles in the editor, and says so there', () => {
+            const widget = new GitCiStatusWidget(createDeps());
+            const plain: WidgetItem = { id: 'ci', type: 'git-ci-status', metadata: { hide: 'no-git' } };
+            const named = widget.handleEditorAction('toggle-jobs', plain);
+
+            expect(named?.metadata).toEqual({ hide: 'no-git', jobs: 'names' });
+            expect(named && widget.getEditorDisplay(named).modifierText).toBe('(job names)');
+            expect(named && widget.handleEditorAction('toggle-jobs', named)?.metadata).toEqual({ hide: 'no-git' });
+            expect(widget.getEditorDisplay(plain).modifierText).toBeUndefined();
+            expect(widget.handleEditorAction('other', plain)).toBeNull();
         });
     });
 });
