@@ -29,7 +29,7 @@ import { getPackageVersion } from './utils/terminal';
 import {
     TEST_VIEW_FLAG,
     runTestViewCommand
-} from './utils/test-progress';
+} from './utils/test-view';
 import { ensureWindowsUtf8CodePage } from './utils/windows-code-page';
 
 // Captured before --config is parsed out of process.argv, so the dev reload

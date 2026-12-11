@@ -25,8 +25,8 @@ export const CLI_OPTIONS: CliOption[] = [
     },
     {
         flags: ['--test-view'],
-        argument: '[MODE|next] [--global]',
-        description: `Show or set the test-progress view for this tmux pane; with --global, the default for every pane. MODE is one of ${TEST_PROGRESS_MODES.join(', ')}; next steps to the following one.`
+        argument: '[MODE|next|toggle] [--global] [-t PANE]',
+        description: `Show or set the test-progress view for this tmux pane; with --global, the default for every pane. MODE is one of ${TEST_PROGRESS_MODES.join(', ')}; next steps to the following one; toggle closes the open test pane, or opens it again. -t names another tmux pane.`
     },
     {
         flags: ['--version'],

@@ -7,7 +7,7 @@ _ccstatusline() {
   cur=${COMP_WORDS[COMP_CWORD]}
   prev=${COMP_WORDS[COMP_CWORD-1]}
   local options='--config --hook --serve --test-view --version --help -h'
-  local modes='off side bottom compact verbose notify default next'
+  local modes='off side bottom compact verbose notify default next toggle'
 
   case $prev in
     --config)
@@ -15,7 +15,7 @@ _ccstatusline() {
       return
       ;;
     --test-view)
-      mapfile -t COMPREPLY < <(compgen -W "$modes --global" -- "$cur")
+      mapfile -t COMPREPLY < <(compgen -W "$modes --global -t" -- "$cur")
       return
       ;;
   esac
@@ -23,7 +23,7 @@ _ccstatusline() {
   local word
   for word in "${COMP_WORDS[@]:1:COMP_CWORD-1}"; do
     if [[ $word == --test-view ]]; then
-      mapfile -t COMPREPLY < <(compgen -W "$modes --global" -- "$cur")
+      mapfile -t COMPREPLY < <(compgen -W "$modes --global -t" -- "$cur")
       return
     fi
   done

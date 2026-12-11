@@ -145,15 +145,25 @@ test-progress (from the `~/.shell` dotfiles) runs a project's tests and shows th
 | `off` | No pane |
 | `default` | Clears this pane's setting (falls back to the window, session and global values) |
 | `next` | The next of side, bottom, compact, notify and off |
+| `toggle` | Closes the open test pane, or opens it again on the project's latest run |
 
 ```bash
 ccstatusline --test-view             # the mode this pane uses, and whether it is set here or inherited
 ccstatusline --test-view compact     # this pane only
 ccstatusline --test-view off --global  # the default for every pane without its own setting
 ccstatusline --test-view next        # side, bottom, compact, off in turn
+ccstatusline --test-view toggle      # hide or show the test pane
 ```
 
 When test-progress is installed, setting a mode runs `test-progress layout`, which also lays a test pane already open in the window out again, still showing its run; without it, `--test-view` sets the tmux option itself and the next run uses it. The `~/.shell` dotfiles also have `/test-pane` commands that do the same without a model turn.
+
+To show and hide the test pane with a key, bind `toggle` in tmux.conf (here prefix + `T`):
+
+```tmux
+bind T run-shell -b 'tmux display-message "$(ccstatusline --test-view toggle -t #{pane_id} 2>&1)"'
+```
+
+It works from any pane of the window, the test pane included, and during a run or after one; the run goes on while its pane is hidden, and the Test Progress widget keeps showing it. The pane comes back in the layout it had. While hidden, later runs open no pane either.
 
 In Claude Code, the plugin's `/ccstatusline:tests [mode] [--global]` command does the same. The setting is a pane option, so each Claude session keeps its own, and tmux falls back to the window, session and global values. `TEST_PROGRESS_PANE` in test-progress's environment overrides the option. The Test Progress widget shows the mode a run would use and the project's latest run.
 

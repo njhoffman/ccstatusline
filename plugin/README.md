@@ -20,7 +20,7 @@ After installing the plugin, run the `/ccstatusline` command in Claude Code to l
 
 ## Test Progress Pane
 
-`/ccstatusline:tests [side|bottom|compact|verbose|notify|off|default|next] [--global]` shows or sets the layout of the pane test-progress (from the `~/.shell` dotfiles) opens for test runs from this Claude pane: `side` the live view beside it (the default), `bottom` the live view below at half the height, `compact` 4 rows below with the test, its file and the progress bar, `verbose` a half-width pane listing every test, `notify` no pane, a notification when the run ends, `next` the next of side, bottom, compact, notify and off. With test-progress installed it goes through `test-progress layout`, so an open test pane changes at once. Without a mode it shows the current one. It runs `ccstatusline --test-view`, so the local build has to be on your `PATH`.
+`/ccstatusline:tests [side|bottom|compact|verbose|notify|off|default|next|toggle] [--global]` shows or sets the layout of the pane test-progress (from the `~/.shell` dotfiles) opens for test runs from this Claude pane: `side` the live view beside it (the default), `bottom` the live view below at half the height, `compact` 4 rows below with the test, its file and the progress bar, `verbose` a half-width pane listing every test, `notify` no pane, a notification when the run ends, `next` the next of side, bottom, compact, notify and off. With test-progress installed it goes through `test-progress layout`, so an open test pane changes at once. Without a mode it shows the current one. It runs `ccstatusline --test-view`, so the local build has to be on your `PATH`.
 
 ## Reconfiguration
 

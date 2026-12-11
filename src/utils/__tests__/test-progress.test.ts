@@ -16,10 +16,10 @@ import {
     getTestProgressStateDir,
     readLatestTestRun,
     resolveTestProgressMode,
-    runTestViewCommand,
     type LayoutRunner,
     type TmuxRunner
 } from '../test-progress';
+import { runTestViewCommand } from '../test-view';
 
 const TMUX_ENV = { TMUX: '/tmp/tmux-1000/default,1,0', TMUX_PANE: '%5' };
 

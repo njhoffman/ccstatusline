@@ -13,11 +13,13 @@ test_view_modes=(
   'notify:no pane, a notification when the run ends'
   'default:remove the setting, back to the default'
   'next:step to the following view'
+  'toggle:close the test pane, or open it again'
 )
 
 if (( ${words[(I)--test-view]} )); then
   _arguments \
     '--global[set the default for every pane]' \
+    '-t[the tmux pane, as %N]:pane' \
     '1::view:(( ${test_view_modes} ))' \
     '*::view:(( ${test_view_modes} ))'
   return
