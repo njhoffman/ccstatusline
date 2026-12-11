@@ -16,6 +16,7 @@ import {
     formatUsageDuration,
     formatUsageResetAt,
     getUsageErrorMessage,
+    getUsageWindowFromResetAt,
     resolveUsageWindowWithFallback
 } from '../utils/usage';
 
@@ -58,6 +59,10 @@ const BAR_LABEL = 'Reset ';
 
 const BLOCK_RESET_PREVIEW_AT = '2026-03-12T08:30:00.000Z';
 const USAGE_TIMER_LOADING_MESSAGE = '[Loading]';
+const ESTIMATED_HIDEABLE_STATE: HideableState = {
+    key: 'estimated',
+    label: 'when the reset time is estimated from transcripts'
+};
 
 const MINUTE_MS = 60 * 1000;
 // The preview's sample: 4hr 30m left, the bars at 10% elapsed
@@ -106,7 +111,7 @@ export class BlockResetTimerWidget implements Widget {
     }
 
     getHideableStates(): HideableState[] {
-        return [USAGE_NO_DATA_HIDEABLE_STATE, SESSION_UNDER_LIMIT_HIDEABLE_STATE];
+        return [USAGE_NO_DATA_HIDEABLE_STATE, SESSION_UNDER_LIMIT_HIDEABLE_STATE, ESTIMATED_HIDEABLE_STATE];
     }
 
     handleEditorAction(action: string, item: WidgetItem): WidgetItem | null {
@@ -190,6 +195,11 @@ export class BlockResetTimerWidget implements Widget {
             }
 
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), USAGE_TIMER_LOADING_MESSAGE);
+        }
+
+        // No reported reset time that gives a window: it came from transcripts
+        if (isHidden(item, ESTIMATED_HIDEABLE_STATE.key) && !getUsageWindowFromResetAt(usageData.sessionResetAt, nowMs)) {
+            return null;
         }
 
         const bar = formatUsageBar(item, reading.barPercent, format, { item, settings, context });
