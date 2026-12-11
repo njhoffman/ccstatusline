@@ -6,11 +6,17 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.35.0] - 2026-12-11
+
+### Changed
+
+- A draw through the render server costs about a third of the CPU it did, the client included. On Linux with a C compiler, the build compiles `ccstatusline-client`, which takes under 1 ms instead of 14; the shell script stays beside it as `ccstatusline-client.sh`. Finished subagents' transcripts are no longer read again on every draw, and less of the session's own is.
+
 ## [2.34.1] - 2026-12-11
 
 ### Changed
 
-- The status line starts far fewer processes: with six sessions open, git runs about 0.4 times a second instead of 4, and the status line's CPU use falls from 3.8% to 1.5% of a core. The repository root, branch, ahead/behind counts and version tags are read again when a commit, push, fetch, tag or switch changes them, and at least once a minute, instead of every Git Cache TTL.
+- The status line starts far fewer processes: with six sessions open, git runs about 0.4 times a second instead of 4, and the CPU use of the render server and what it runs falls from 3.8% to 1.5% of a core (`ccstatusline-client` adds about 1.3% to both). The repository root, branch, ahead/behind counts and version tags are read again when a commit, push, fetch, tag or switch changes them, and at least once a minute, instead of every Git Cache TTL.
 - Under the render server, Test Progress reads a run's events again only when they change.
 - tmux is asked at most every 15 seconds instead of 5, so a changed test pane layout or an SSH attach can take that long to show.
 - `bun run bench` also measures several sessions sharing a render server, with the git and tmux calls they make (`--sessions`, `--seconds`), and times a draw's CPU finer than 10 ms.

@@ -118,6 +118,13 @@ Reviewed: 2026-12-10
 - [x] **Restore passing lint and tests after 78c41dd.** (done 2026-11-04 01:51)
 - [x] **Bump to 2.4.0 and push.** (done 2026-11-04 01:51)
 
+## 7. Status line CPU, round two
+
+- [x] **The render client costs as much as the server.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 02:03) About 11 ms of CPU a draw: `src/ccstatusline-client` runs sh, readlink, cat, env and socat, 12 forks in all. A small compiled client, or a script with fewer forks, would take most of that away.
+- [x] **Long transcripts slow every draw.** (p2) [perf] (added 2026-12-11) (done 2026-12-11 02:03) 20 ms of server CPU with a 43 MB transcript, 6-9 ms with small ones. The server reads and deserializes the saved scan each draw (src/utils/transcript-scan-cache.ts); it could keep it in memory.
+  Done differently: that state is small, and finishing a scan changes it, so it is still read each draw. The cost was subagent transcripts parsed again every draw (now kept while they hold still) and 1 MiB reads and buffers (now sized to the need).
+- [ ] **The server rebuilds unchanged state each draw.** (p3) [perf] (added 2026-12-11) Replacing the environment, parsing the request and validating settings are about 18% of its CPU. Skip what is the same as last time (`replaceEnvironment`, `loadSettings`).
+
 ## Completed
 
 ### 6. Status line CPU (completed 2026-12-11)
