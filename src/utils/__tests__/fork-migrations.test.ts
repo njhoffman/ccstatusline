@@ -10,7 +10,6 @@ import {
     SettingsSchema
 } from '../../types/Settings';
 import {
-    convertLegacyForkVersion,
     describeMigrationOrigin,
     forkMigrations,
     migrateConfig,
@@ -38,30 +37,8 @@ describe('fork migration numbering', () => {
     });
 });
 
-describe('convertLegacyForkVersion', () => {
-    it.each([
-        [5, 1],
-        [6, 2]
-    ])('reads the fork\'s legacy version %i as upstream 4 and fork version %i', (version, forkVersion) => {
-        expect(convertLegacyForkVersion({ version, lines: [] })).toEqual({ version: 4, forkVersion, lines: [] });
-    });
-
-    it.each([
-        ['an upstream version', { version: 4 }],
-        ['a config that already has forkVersion', { version: 5, forkVersion: 1 }],
-        ['a version past the legacy range', { version: 7 }],
-        ['a missing version', { lines: [] }],
-        ['a non-numeric version', { version: '6' }],
-        ['a non-object', 'settings']
-    ])('leaves %s as it is', (_label, data) => {
-        expect(convertLegacyForkVersion(data)).toBe(data);
-    });
-});
-
 describe('needsMigration', () => {
     it.each([
-        ['a legacy fork version 6, which only needs renumbering', { version: 6 }, true],
-        ['a legacy fork version 5', { version: 5 }, true],
         ['an upstream v4 config without forkVersion', { version: 4 }, true],
         ['an upstream v3 config', { version: 3 }, true],
         ['a v1 config', { lines: [[{ type: 'model', color: 'cyan' }]] }, true],
@@ -76,18 +53,8 @@ describe('needsMigration', () => {
 });
 
 describe('migrateConfig', () => {
-    it('renumbers a legacy version 6 config without changing anything else', () => {
-        const data = { version: 6, widgetStyle: 'rainbow', lines: [[{ id: '1', type: 'cache-read', metadata: { hide: 'zero' } }]] };
-
-        expect(migrateConfig(data)).toEqual({ ...data, version: 4, forkVersion: 2 });
-    });
-
-    it('runs only the cache widget migration on a legacy version 5 config', () => {
-        const migrated = migrateConfig({ version: 5, widgetStyle: 'bubble', lines: [[{ id: '1', type: 'tokens-cache-read' }]] }) as Record<string, unknown>;
-
-        expect(migrated).toEqual(expect.objectContaining({ version: 4, forkVersion: 2, widgetStyle: 'bubble' }));
-        expect((migrated.lines as Record<string, unknown>[][])[0]?.[0]?.type).toBe('cache-read');
-        expect((migrated.updatemessage as { message: string }).message).toContain('Cache Read/Write');
+    it('reads a higher upstream version as upstream\'s, not as the fork\'s old numbering', () => {
+        expect(migrateConfig({ version: 5, widgetStyle: 'bubble', lines: [] })).toEqual(expect.objectContaining({ version: 5, forkVersion: 2, widgetStyle: 'bubble' }));
     });
 
     it('runs upstream\'s migrations first, then the fork\'s', () => {
@@ -259,7 +226,6 @@ describe('describeMigrationOrigin', () => {
     it.each([
         ['a v1 config', { lines: [] }, '1'],
         ['an upstream v3 config', { version: 3 }, '3'],
-        ['a legacy fork version 6', { version: 6 }, '6'],
         ['a config with forkVersion', { version: 4, forkVersion: 1 }, '4-f1']
     ])('names %s %s', (_label, data, expected) => {
         expect(describeMigrationOrigin(data)).toBe(expected);

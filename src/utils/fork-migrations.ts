@@ -121,28 +121,6 @@ export const forkMigrations: ForkMigration[] = [
     }
 ];
 
-// Before forkVersion, the fork numbered its migrations after upstream's v4:
-// version 5 added widget styles and 6 replaced the cache widgets. A config at 5
-// or 6 without forkVersion is one of those. Once upstream has a version 5 of
-// its own, such a config can't be told apart from upstream's, so this goes at
-// the next upstream merge, by when every config has loaded once.
-const LEGACY_FORK_BASE_VERSION = 4;
-const LEGACY_FORK_VERSIONS = new Map<number, number>([
-    [5, 1],
-    [6, 2]
-]);
-
-export function convertLegacyForkVersion(data: unknown): unknown {
-    if (!isRecord(data) || 'forkVersion' in data || typeof data.version !== 'number') {
-        return data;
-    }
-
-    const forkVersion = LEGACY_FORK_VERSIONS.get(data.version);
-    return forkVersion === undefined
-        ? data
-        : { ...data, version: LEGACY_FORK_BASE_VERSION, forkVersion };
-}
-
 function detectForkVersion(data: Record<string, unknown>): number {
     return typeof data.forkVersion === 'number' ? data.forkVersion : 0;
 }
@@ -158,14 +136,12 @@ function needsForkMigration(data: unknown): boolean {
 }
 
 export function needsMigration(data: unknown, targetVersion = CURRENT_VERSION): boolean {
-    const converted = convertLegacyForkVersion(data);
-    return converted !== data
-        || needsUpstreamMigration(converted, targetVersion)
-        || needsForkMigration(converted);
+    return needsUpstreamMigration(data, targetVersion)
+        || needsForkMigration(data);
 }
 
 export function migrateConfig(data: unknown, targetVersion = CURRENT_VERSION): unknown {
-    const migrated = migrateUpstreamConfig(convertLegacyForkVersion(data), targetVersion);
+    const migrated = migrateUpstreamConfig(data, targetVersion);
     if (!needsForkMigration(migrated) || !isRecord(migrated)) {
         return migrated;
     }
@@ -185,8 +161,7 @@ export function migrateConfig(data: unknown, targetVersion = CURRENT_VERSION): u
 }
 
 // The version a migration starts from, as the backup beside settings.json names
-// it: <version> for a config without forkVersion, which covers upstream's
-// versions and the fork's legacy 5 and 6, and <version>-f<forkVersion> after
+// it: <version> for a config without forkVersion, and <version>-f<forkVersion> after
 export function describeMigrationOrigin(data: unknown): string {
     const version = detectVersion(data);
     return isRecord(data) && typeof data.forkVersion === 'number'

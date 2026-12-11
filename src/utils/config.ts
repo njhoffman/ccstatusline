@@ -12,7 +12,6 @@ import {
 } from '../types/Settings';
 
 import {
-    convertLegacyForkVersion,
     describeMigrationOrigin,
     migrateConfig,
     needsMigration
@@ -409,25 +408,23 @@ export async function validateImportFile(filePath: string): Promise<ImportValida
     } catch {
         return { status: 'invalid', reason: 'File is not valid JSON' };
     }
-    // An export from before forkVersion carries the fork's version 5 or 6
-    const versioned = convertLegacyForkVersion(parsed);
 
     if (
-        typeof versioned === 'object'
-        && versioned !== null
-        && 'version' in versioned
-        && typeof versioned.version === 'number'
-        && versioned.version > CURRENT_VERSION
+        typeof parsed === 'object'
+        && parsed !== null
+        && 'version' in parsed
+        && typeof parsed.version === 'number'
+        && parsed.version > CURRENT_VERSION
     ) {
         return {
             status: 'invalid',
-            reason: `Config version ${versioned.version} is newer than supported version ${CURRENT_VERSION}`
+            reason: `Config version ${parsed.version} is newer than supported version ${CURRENT_VERSION}`
         };
     }
 
-    const migrated = needsMigration(versioned, CURRENT_VERSION)
-        ? migrateConfig(versioned, CURRENT_VERSION)
-        : normalizeVersionlessConfig(versioned);
+    const migrated = needsMigration(parsed, CURRENT_VERSION)
+        ? migrateConfig(parsed, CURRENT_VERSION)
+        : normalizeVersionlessConfig(parsed);
 
     const result = SettingsSchema.safeParse(migrated);
     if (!result.success) {
