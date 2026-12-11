@@ -95,59 +95,61 @@ export interface RenderRequest {
     input: string;
 }
 
+/** The request, or null when it isn't one or isn't all there yet. */
 export function parseRequest(buffer: Buffer): RenderRequest | null {
-    let offset = 0;
-    const next = (): string | null => {
-        const end = buffer.indexOf(0, offset);
-        if (end === -1) {
-            return null;
-        }
-        const value = buffer.toString('utf8', offset, end);
-        offset = end + 1;
-        return value;
-    };
+    if (buffer.at(-1) !== 0) {
+        return null;
+    }
+    // One decode and split: an environment is hundreds of entries
+    const fields = buffer.toString('utf8').split('\0');
+    const [protocol, cwd, configPath] = fields;
+    // The empty entry that ends the environment, then the status JSON and what
+    // follows its NUL, which is nothing
+    const envEnd = fields.indexOf('', 3);
+    if (protocol !== PROTOCOL || !cwd || configPath === undefined || envEnd === -1 || fields.length !== envEnd + 3) {
+        return null;
+    }
 
-    if (next() !== PROTOCOL) {
-        return null;
-    }
-    const cwd = next();
-    const configPath = next();
-    if (cwd === null || cwd === '' || configPath === null) {
-        return null;
-    }
     const env: Record<string, string> = {};
-    for (;;) {
-        const entry = next();
-        if (entry === null) {
-            return null;
-        }
-        if (entry === '') {
-            break;
-        }
+    for (const entry of fields.slice(3, envEnd)) {
         const equals = entry.indexOf('=');
         if (equals > 0) {
             env[entry.slice(0, equals)] = entry.slice(equals + 1);
         }
     }
-    const input = next();
-    if (input === null || offset !== buffer.length) {
-        return null;
-    }
-    return { cwd, configPath: configPath === '' ? null : configPath, env, input };
+    return { cwd, configPath: configPath === '' ? null : configPath, env, input: fields[envEnd + 1] ?? '' };
 }
 
 export type Render = (input: string) => Promise<PipedResult>;
 
-function replaceEnvironment(env: Record<string, string>): void {
-    for (const key of Object.keys(process.env)) {
-        Reflect.deleteProperty(process.env, key);
+// What process.env holds, once a request has set it. Remembered because reading
+// it back costs about as much as writing it: each variable is a system library
+// call that looks through them all. So nothing a render runs may write to it.
+let currentEnvironment: Record<string, string | undefined> | null = null;
+
+/**
+ * Makes process.env hold these variables and no others, writing only what
+ * differs: a few variables between one session's draw and another's.
+ */
+export function replaceEnvironment(env: Record<string, string | undefined>): void {
+    const current = currentEnvironment ?? { ...process.env };
+    // Until this one is in place, in case that fails partway
+    currentEnvironment = null;
+    for (const key of Object.keys(current)) {
+        if (!Object.hasOwn(env, key)) {
+            Reflect.deleteProperty(process.env, key);
+        }
     }
-    Object.assign(process.env, env);
+    for (const [key, value] of Object.entries(env)) {
+        if (value !== undefined && current[key] !== value) {
+            process.env[key] = value;
+        }
+    }
+    currentEnvironment = { ...env };
 }
 
 /** Renders one request as a new process would, in the client's environment and directory. */
-export async function answerRequest(buffer: Buffer, render: Render): Promise<string> {
-    const request = parseRequest(buffer);
+export async function answerRequest(request: RenderRequest | null, render: Render): Promise<string> {
     if (!request) {
         return 'fail\n';
     }
@@ -221,7 +223,7 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }:
             const chunks: Buffer[] = [];
             let size = 0;
             let answered = false;
-            const answer = () => {
+            const answer = (request: RenderRequest | null) => {
                 if (answered) {
                     return;
                 }
@@ -231,7 +233,7 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }:
                     if (connection.destroyed) {
                         return;
                     }
-                    connection.end(await answerRequest(Buffer.concat(chunks), render));
+                    connection.end(await answerRequest(request, render));
                     restartIdleTimer();
                     if (entryFile && modifiedAt(entryFile) !== entryModifiedAt) {
                         close();
@@ -248,11 +250,12 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }:
                 }
                 chunks.push(chunk);
                 // The status JSON's closing NUL: the request is complete
-                if (chunk.at(-1) === 0 && parseRequest(Buffer.concat(chunks))) {
-                    answer();
+                const request = chunk.at(-1) === 0 ? parseRequest(Buffer.concat(chunks)) : null;
+                if (request) {
+                    answer(request);
                 }
             });
-            connection.on('end', answer);
+            connection.on('end', () => { answer(null); });
         });
 
         const close = () => {

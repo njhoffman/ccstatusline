@@ -55,6 +55,7 @@ const SAFE_TO_SHARE: Record<string, string> = {
     'utils/powerline.ts fontsInstalledThisSession': 'TUI only',
     'utils/profile.ts profile': 'only started by a process\'s own render',
     'utils/profile.ts phaseStart': 'only started by a process\'s own render',
+    'utils/render-server.ts currentEnvironment': 'what the last request put in process.env, the same in every render',
     'utils/session-usage-history.ts lastResponseCache': 'keyed by file, checked for changes to it',
     'utils/test-progress.ts runEventsCache': 'keyed by file, checked for changes to it',
     'utils/threshold-colors.ts thresholdColoredItems': 'weak, on items each render creates',
@@ -90,6 +91,13 @@ describe('module state and the render server', () => {
     it('is all either reset before each render or safe to share', () => {
         const listed = [...Object.keys(RESET_EACH_RENDER), ...Object.keys(SAFE_TO_SHARE)].sort();
         expect(moduleState()).toEqual(listed);
+    });
+
+    it('never writes to process.env, which the render server remembers the contents of', () => {
+        const writers = fs.readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+            .filter(file => /\.tsx?$/.test(file) && !file.includes('__tests__') && file !== path.join('utils', 'render-server.ts'))
+            .filter(file => /process\.env(?:\.\w+|\[[^\]]+\])\s*(?:\?\?|\|\||&&)?=(?!=)|delete process\.env|(?:deleteProperty|assign)\(process\.env/.test(fs.readFileSync(path.join(SRC, file), 'utf8')));
+        expect(writers).toEqual([]);
     });
 
     it('resets what it lists before each render', () => {

@@ -17,6 +17,7 @@ import {
     getSocketPath,
     parseRequest,
     preparePrivateSocketDirectory,
+    replaceEnvironment,
     serve
 } from '../render-server';
 
@@ -54,6 +55,18 @@ describe('parseRequest', () => {
         expect(parsed).toEqual({ cwd: '/repo', configPath: '/c.json', env: { A: '1', B: 'x=y' }, input: '{"a":1}\n' });
     });
 
+    it('reads an empty status JSON, and one with text of any kind', () => {
+        expect(parseRequest(request({ cwd: '/repo', env: { A: '1' }, input: '' }))?.input).toBe('');
+        expect(parseRequest(request({ cwd: '/répo', env: { A: 'ü' }, input: '{"a":"日本"}' }))).toEqual({ cwd: '/répo', configPath: null, env: { A: 'ü' }, input: '{"a":"日本"}' });
+    });
+
+    it('takes every cut of a request as not all there yet', () => {
+        const whole = request({ cwd: '/repo', config: '/c.json', env: { A: '1', B: '' }, input: '{"a":1}' });
+        for (let length = 0; length < whole.length; length++) {
+            expect(parseRequest(whole.subarray(0, length))).toBeNull();
+        }
+    });
+
     it('takes an empty config field as no --config', () => {
         expect(parseRequest(request({ cwd: '/repo', env: {}, input: '{}' }))?.configPath).toBeNull();
     });
@@ -71,30 +84,43 @@ describe('parseRequest', () => {
 describe('answerRequest', () => {
     const savedEnv = { ...process.env };
     const savedCwd = process.cwd();
+    const parsed = (fields: Parameters<typeof request>[0]) => parseRequest(request(fields));
 
     afterEach(() => {
-        for (const key of Object.keys(process.env)) {
-            Reflect.deleteProperty(process.env, key);
-        }
-        Object.assign(process.env, savedEnv);
+        replaceEnvironment(savedEnv);
         process.chdir(savedCwd);
     });
 
     it('renders in the client\'s environment and directory only', async () => {
         const dir = fs.realpathSync(os.tmpdir());
         const answer = await answerRequest(
-            request({ cwd: dir, env: { ONLY_THIS: 'yes' }, input: '{}' }),
+            parsed({ cwd: dir, env: { ONLY_THIS: 'yes' }, input: '{}' }),
             input => Promise.resolve(ok(`${input} ${process.cwd()} ${process.env.ONLY_THIS ?? ''} ${process.env.PATH ?? 'no PATH'}\n`))
         );
         expect(answer).toBe(`ok\n{} ${dir} yes no PATH\n`);
     });
 
+    it('replaces the last request\'s environment whole', async () => {
+        const drawn = async (env: Record<string, string>) => {
+            let seen: Record<string, string | undefined> = {};
+            await answerRequest(parsed({ cwd: os.tmpdir(), env, input: '{}' }), () => {
+                seen = { ...process.env };
+                return Promise.resolve(ok(''));
+            });
+            return seen;
+        };
+
+        expect(await drawn({ KEPT: 'a', CHANGED: '1', GONE: 'x' })).toEqual({ KEPT: 'a', CHANGED: '1', GONE: 'x' });
+        expect(await drawn({ KEPT: 'a', CHANGED: '2', EMPTY: '', ADDED: 'é\n=' })).toEqual({ KEPT: 'a', CHANGED: '2', EMPTY: '', ADDED: 'é\n=' });
+        expect(await drawn({ KEPT: 'a' })).toEqual({ KEPT: 'a' });
+    });
+
     it('fails a render that fails or throws, and a directory that is gone, so the client renders itself', async () => {
         const dir = os.tmpdir();
-        expect(await answerRequest(request({ cwd: dir, env: {}, input: '{}' }), () => Promise.resolve({ stdout: '', stderr: 'bad', code: 1 }))).toBe('fail\n');
-        expect(await answerRequest(request({ cwd: dir, env: {}, input: '{}' }), () => Promise.reject(new Error('boom')))).toBe('fail\n');
-        expect(await answerRequest(request({ cwd: path.join(dir, 'no-such-dir-ccsl'), env: {}, input: '{}' }), () => Promise.resolve(ok('x')))).toBe('fail\n');
-        expect(await answerRequest(Buffer.from('nonsense'), () => Promise.resolve(ok('x')))).toBe('fail\n');
+        expect(await answerRequest(parsed({ cwd: dir, env: {}, input: '{}' }), () => Promise.resolve({ stdout: '', stderr: 'bad', code: 1 }))).toBe('fail\n');
+        expect(await answerRequest(parsed({ cwd: dir, env: {}, input: '{}' }), () => Promise.reject(new Error('boom')))).toBe('fail\n');
+        expect(await answerRequest(parsed({ cwd: path.join(dir, 'no-such-dir-ccsl'), env: {}, input: '{}' }), () => Promise.resolve(ok('x')))).toBe('fail\n');
+        expect(await answerRequest(parseRequest(Buffer.from('nonsense')), () => Promise.resolve(ok('x')))).toBe('fail\n');
     });
 });
 
@@ -115,10 +141,7 @@ describe('serve', () => {
     const savedEnv = { ...process.env };
     const savedCwd = process.cwd();
     afterEach(() => {
-        for (const key of Object.keys(process.env)) {
-            Reflect.deleteProperty(process.env, key);
-        }
-        Object.assign(process.env, savedEnv);
+        replaceEnvironment(savedEnv);
         process.chdir(savedCwd);
     });
 
