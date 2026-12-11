@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
 
 import { resolveExecutable } from './executable-path';
 import {
@@ -21,6 +22,8 @@ const CACHE_DIR_NAME = 'tmux';
 interface CachedAnswer {
     value: string | null;
     at: number;
+    // When the file the answer depends on last changed (0: there is none)
+    changed?: number;
 }
 
 function isCachedAnswer(value: unknown): value is CachedAnswer {
@@ -49,6 +52,8 @@ export interface TmuxCacheOptions {
     now?: () => number;
     ttlMs?: number;
     cacheDir?: string;
+    // A file whose change makes the kept answers stale
+    changedFile?: string;
 }
 
 /**
@@ -64,18 +69,27 @@ export function makeCachedTmuxQuery(options: TmuxCacheOptions = {}): TmuxQuery {
     const ttlMs = options.ttlMs ?? TMUX_CACHE_TTL_MS;
     const dir = options.cacheDir ?? getSessionCacheDir(CACHE_DIR_NAME);
 
+    const lastChange = () => {
+        try {
+            return options.changedFile === undefined ? 0 : fs.statSync(options.changedFile).mtimeMs;
+        } catch {
+            return 0;
+        }
+    };
+
     return (args) => {
         // The key is hashed into a file name by the session cache
         const key = `${env.TMUX ?? ''}\0${args.join('\0')}`;
         const time = now();
+        const changed = lastChange();
         const cached = readSessionCache(dir, key);
-        if (isCachedAnswer(cached) && time - cached.at >= 0 && time - cached.at < ttlMs) {
+        if (isCachedAnswer(cached) && time - cached.at >= 0 && time - cached.at < ttlMs && (cached.changed ?? 0) === changed) {
             return cached.value;
         }
 
         const value = run(args);
         try {
-            writeSessionCache(dir, key, { value, at: time } satisfies CachedAnswer, time);
+            writeSessionCache(dir, key, { value, at: time, changed } satisfies CachedAnswer, time);
         } catch {
             // An unwritable cache only costs the next render a tmux call
         }

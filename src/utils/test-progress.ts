@@ -13,16 +13,28 @@ import { resolveExecutable } from './executable-path';
 // <state dir>/<project>/<run id>/events.jsonl, with <project>/latest linking
 // the newest run.
 
-// side is the default pane by name (the live view beside); bottom the live view
-// below at half the height; compact 4 rows below; verbose half the width beside;
+// right is the default pane by name: the live view beside, on the right; left the
+// same on the left; bottom and top the live view below or above at half the
+// height; compact-bottom and compact-top 4 rows; verbose half the width beside;
 // notify no pane, a notifyd notification follows the run
-export const TEST_PROGRESS_MODES = ['off', 'side', 'bottom', 'compact', 'verbose', 'notify', 'default'] as const;
+export const TEST_PROGRESS_MODES = ['off', 'right', 'bottom', 'left', 'top', 'compact-bottom', 'compact-top', 'verbose', 'notify', 'default'] as const;
 export type TestProgressMode = typeof TEST_PROGRESS_MODES[number];
 
 export const TEST_PROGRESS_MODE_OPTION = '@test_progress_pane';
 
 export function isTestProgressMode(value: string): value is TestProgressMode {
     return (TEST_PROGRESS_MODES as readonly string[]).includes(value);
+}
+
+// What test-progress called its layouts before 1.23.0
+const OLD_MODE_NAMES: Record<string, TestProgressMode> = { side: 'right', compact: 'compact-bottom' };
+
+/** The mode a word names, the names before test-progress 1.23.0 included, or null. */
+export function parseTestProgressMode(word: string): TestProgressMode | null {
+    if (Object.hasOwn(OLD_MODE_NAMES, word)) {
+        return OLD_MODE_NAMES[word] ?? null;
+    }
+    return isTestProgressMode(word) ? word : null;
 }
 
 export type TmuxRunner = (args: string[]) => string | null;
@@ -39,22 +51,19 @@ export const runTmux: TmuxRunner = (args) => {
     }
 };
 
-const NAMED_MODES = ['off', 'bottom', 'compact', 'verbose', 'notify'];
-
 function modeFromEnvironment(value: string | undefined): TestProgressMode | null {
-    if (value === '0' || value === 'off') {
+    if (value === '0') {
         return 'off';
     }
-    if (value === 'side') {
-        return 'default';
-    }
-    return value && NAMED_MODES.includes(value) ? value as TestProgressMode : null;
+    const mode = parseTestProgressMode(value ?? '');
+    return mode === 'right' ? 'default' : mode;
 }
 
-// What test-progress makes of the option: off, bottom, compact and verbose as
-// given, anything else (unset, empty, side, unknown) its default side pane
+// What test-progress makes of the option: its modes as given, anything else
+// (unset, empty, right, unknown) its default pane on the right
 function modeFromOption(value: string): TestProgressMode {
-    return NAMED_MODES.includes(value) ? value as TestProgressMode : 'default';
+    const mode = parseTestProgressMode(value);
+    return mode === null || mode === 'right' ? 'default' : mode;
 }
 
 export function tmuxPane(env: NodeJS.ProcessEnv): string | null {
@@ -209,6 +218,11 @@ export function getTestProgressStateDir(env: NodeJS.ProcessEnv = process.env): s
 // leading dots: ~/.shell is "shell"
 export function getTestProgressProject(root: string): string {
     return path.basename(root).replace(/^\.+/, '') || 'project';
+}
+
+// test-progress touches this file when it sets a layout
+export function getLayoutChangedPath(env: NodeJS.ProcessEnv = process.env): string {
+    return path.join(getTestProgressStateDir(env), '.layout-changed');
 }
 
 export type TestRunState = 'running' | 'passed' | 'failed' | 'aborted';
@@ -460,5 +474,5 @@ export const runLayout: LayoutRunner = (args, env) => {
 
 // The default pane by its name, as test-progress layout prints it
 function modeName(mode: TestProgressMode): string {
-    return mode === 'default' ? 'side' : mode;
+    return mode === 'default' ? 'right' : mode;
 }

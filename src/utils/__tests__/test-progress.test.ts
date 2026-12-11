@@ -57,16 +57,20 @@ function fakeTmux(initial: { pane?: string; global?: string } = {}) {
 
 describe('resolveTestProgressMode', () => {
     it('is null outside tmux', () => {
-        expect(resolveTestProgressMode({}, fakeTmux({ global: 'compact' }).tmux)).toBeNull();
+        expect(resolveTestProgressMode({}, fakeTmux({ global: 'compact-bottom' }).tmux)).toBeNull();
         expect(resolveTestProgressMode({ TMUX: 'x' }, fakeTmux().tmux)).toBeNull();
     });
 
     it.each([
         ['off', 'off'],
-        ['compact', 'compact'],
+        ['compact', 'compact-bottom'],
+        ['compact-top', 'compact-top'],
+        ['left', 'left'],
+        ['top', 'top'],
         ['verbose', 'verbose'],
         ['bottom', 'bottom'],
         ['notify', 'notify'],
+        ['right', 'default'],
         ['side', 'default'],
         ['', 'default'],
         ['on', 'default'],
@@ -85,16 +89,17 @@ describe('resolveTestProgressMode', () => {
     it.each([
         ['0', 'off'],
         ['off', 'off'],
-        ['compact', 'compact'],
+        ['compact', 'compact-bottom'],
         ['verbose', 'verbose'],
         ['bottom', 'bottom'],
+        ['right', 'default'],
         ['side', 'default']
     ])('lets TEST_PROGRESS_PANE=%s override the option', (value, mode) => {
         expect(resolveTestProgressMode({ ...TMUX_ENV, TEST_PROGRESS_PANE: value }, fakeTmux({ pane: 'verbose' }).tmux)).toBe(mode);
     });
 
     it('ignores other TEST_PROGRESS_PANE values, as test-progress does', () => {
-        expect(resolveTestProgressMode({ ...TMUX_ENV, TEST_PROGRESS_PANE: '1' }, fakeTmux({ pane: 'compact' }).tmux)).toBe('compact');
+        expect(resolveTestProgressMode({ ...TMUX_ENV, TEST_PROGRESS_PANE: '1' }, fakeTmux({ pane: 'compact-bottom' }).tmux)).toBe('compact-bottom');
     });
 
     it('is null when tmux fails', () => {
@@ -104,8 +109,8 @@ describe('resolveTestProgressMode', () => {
 
 describe('runTestViewCommand', () => {
     it('describes the mode and where it comes from', () => {
-        expect(runTestViewCommand([], TMUX_ENV, fakeTmux({ pane: 'compact' }).tmux, noLayout))
-            .toEqual({ ok: true, message: 'Test pane: compact (set on this pane).' });
+        expect(runTestViewCommand([], TMUX_ENV, fakeTmux({ pane: 'compact-bottom' }).tmux, noLayout))
+            .toEqual({ ok: true, message: 'Test pane: compact-bottom (set on this pane).' });
         expect(runTestViewCommand([], TMUX_ENV, fakeTmux({ global: 'off' }).tmux, noLayout))
             .toEqual({ ok: true, message: 'Test pane: off (inherited).' });
     });
@@ -123,14 +128,14 @@ describe('runTestViewCommand', () => {
     it('sets the global default with --global, in either position', () => {
         const { tmux, state } = fakeTmux();
 
-        expect(runTestViewCommand(['--global', 'compact'], TMUX_ENV, tmux, noLayout).ok).toBe(true);
-        expect(state.global).toBe('compact');
+        expect(runTestViewCommand(['--global', 'compact-bottom'], TMUX_ENV, tmux, noLayout).ok).toBe(true);
+        expect(state.global).toBe('compact-bottom');
         expect(runTestViewCommand(['off', '--global'], TMUX_ENV, tmux, noLayout).ok).toBe(true);
         expect(state.global).toBe('off');
     });
 
     it('clears the pane setting with default, falling back to the global one', () => {
-        const { tmux, state, calls } = fakeTmux({ pane: 'compact', global: 'verbose' });
+        const { tmux, state, calls } = fakeTmux({ pane: 'compact-bottom', global: 'verbose' });
 
         const result = runTestViewCommand(['default'], TMUX_ENV, tmux, noLayout);
 
@@ -147,7 +152,7 @@ describe('runTestViewCommand', () => {
 
     it.each([
         [['sideways'], 'Unknown mode "sideways"'],
-        [['compact', 'verbose'], 'Usage:'],
+        [['compact-bottom', 'verbose'], 'Usage:'],
         [['--global'], '--global needs a mode']
     ])('rejects %j', (args, message) => {
         const result = runTestViewCommand(args, TMUX_ENV, fakeTmux().tmux, noLayout);
@@ -157,11 +162,11 @@ describe('runTestViewCommand', () => {
     });
 
     it('fails outside tmux and when tmux fails', () => {
-        const outside = runTestViewCommand(['compact'], {}, fakeTmux().tmux, noLayout);
+        const outside = runTestViewCommand(['compact-bottom'], {}, fakeTmux().tmux, noLayout);
         expect(outside.ok).toBe(false);
         expect(outside.message).toContain('Not running inside tmux');
         expect(runTestViewCommand([], {}, fakeTmux().tmux, noLayout).ok).toBe(false);
-        expect(runTestViewCommand(['compact'], TMUX_ENV, () => null, noLayout).ok).toBe(false);
+        expect(runTestViewCommand(['compact-bottom'], TMUX_ENV, () => null, noLayout).ok).toBe(false);
     });
 });
 
@@ -197,20 +202,18 @@ describe('runTestViewCommand with test-progress installed', () => {
 });
 
 describe('runTestViewCommand without test-progress', () => {
-    it('sets side and bottom itself, and next steps side, bottom, compact, notify, off', () => {
+    it('sets a layout itself, and next steps through them all', () => {
         const { tmux, state } = fakeTmux();
 
         expect(runTestViewCommand(['bottom'], TMUX_ENV, tmux, noLayout).ok).toBe(true);
         expect(state.pane).toBe('bottom');
-        runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);
-        expect(state.pane).toBe('compact');
-        runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);
-        expect(state.pane).toBe('notify');
-        runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);
-        expect(state.pane).toBe('off');
-        runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);
-        expect(state.pane).toBe('side');
-        expect(runTestViewCommand([], TMUX_ENV, tmux, noLayout).message).toBe('Test pane: side (set on this pane).');
+        for (const mode of ['left', 'top', 'compact-bottom', 'compact-top', 'notify', 'off', 'right']) {
+            runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);
+            expect(state.pane).toBe(mode);
+        }
+        expect(runTestViewCommand([], TMUX_ENV, tmux, noLayout).message).toBe('Test pane: right (set on this pane).');
+        runTestViewCommand(['side'], TMUX_ENV, tmux, noLayout);   // the name before test-progress 1.23.0
+        expect(state.pane).toBe('right');
     });
 });
 

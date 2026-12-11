@@ -117,6 +117,8 @@ Reviewed: 2026-12-10
 - [x] **Remove duplicate cap presets.** (done 2026-11-04 01:51) Duplicate E0BA/E0BE and E0B8/E0BC entries made Flame/Waveform caps unreachable when cycling.
 - [x] **Restore passing lint and tests after 78c41dd.** (done 2026-11-04 01:51)
 - [x] **Bump to 2.4.0 and push.** (done 2026-11-04 01:51)
+- [x] **Test Progress: new layout names, shown sooner.** (p2) [feature] (added 2026-12-11) (done 2026-12-11 09:58) test-progress 1.23.0 names its layouts right, left, top, bottom, compact-bottom and compact-top; a changed layout waits up to 15 s for tmux's cached answer and 5 s for the next draw.
+- [ ] **Three ccstatusline-client tests time out in their afterEach hook.** (p3) [test] (added 2026-12-11) "draws itself when a busy server doesn't answer in time" (script and compiled) and "when the server stops partway through its answer" fail every time on minerva, at 2.35.1 too: stopping the stopped server takes longer than the hook's 5 s.
 
 ## Completed
 

@@ -36,6 +36,23 @@ function setup(answer: string | null, env: NodeJS.ProcessEnv = { TMUX: '/tmp/tmu
 }
 
 describe('makeCachedTmuxQuery', () => {
+    it('asks again once the watched file changes, whether or not the TTL has passed', () => {
+        const changedFile = path.join(cacheDir, 'changed');
+        let answer = 'right';
+        const run = vi.fn((_args: string[]) => answer);
+        const query = makeCachedTmuxQuery({ env: {}, run, now: () => 1_000_000, ttlMs: 5000, cacheDir, changedFile });
+        expect(query(['a'])).toBe('right');
+        answer = 'left';
+        expect(query(['a'])).toBe('right');
+        fs.writeFileSync(changedFile, '');
+        expect(query(['a'])).toBe('left');
+        answer = 'top';
+        expect(query(['a'])).toBe('left');
+        fs.utimesSync(changedFile, 2_000_000, 2_000_000);
+        expect(query(['a'])).toBe('top');
+        expect(run).toHaveBeenCalledTimes(3);
+    });
+
     it('reuses an answer across queries made by later processes within the TTL', () => {
         const { run, make, advance } = setup('compact');
         expect(make()(['display-message', '-p', 'x'])).toBe('compact');

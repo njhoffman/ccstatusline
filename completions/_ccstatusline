@@ -6,9 +6,12 @@
 local -a test_view_modes
 test_view_modes=(
   'off:no test-progress view'
-  'side:a pane beside this one'
+  'right:a pane beside this one'
+  'left:a pane beside this one, on the left'
   'bottom:a pane below this one'
-  'compact:a small pane below this one'
+  'top:a pane above this one'
+  'compact-bottom:a small pane below this one'
+  'compact-top:a small pane above this one'
   'verbose:a pane with every test listed'
   'notify:no pane, a notification when the run ends'
   'default:remove the setting, back to the default'

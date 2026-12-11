@@ -6,6 +6,17 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.36.0] - 2026-12-11
+
+### Added
+
+- Test Progress and `--test-view` know test-progress 1.23.0's layouts: `right`, `left`, `top`, `bottom`, `compact-bottom` and `compact-top`. `side` and `compact`, their old names, still work.
+
+### Changed
+
+- Test Progress names the layout `right` or `pane right` instead of `side` or `pane side`, and `compact bottom` instead of `compact`.
+- A test pane layout set through test-progress shows on the next draw, instead of up to 15 seconds later.
+
 ## [2.35.1] - 2026-12-11
 
 ### Changed

@@ -7,7 +7,7 @@ _ccstatusline() {
   cur=${COMP_WORDS[COMP_CWORD]}
   prev=${COMP_WORDS[COMP_CWORD-1]}
   local options='--config --hook --serve --test-view --version --help -h'
-  local modes='off side bottom compact verbose notify default next toggle'
+  local modes='off right bottom left top compact-bottom compact-top verbose notify default next toggle'
 
   case $prev in
     --config)

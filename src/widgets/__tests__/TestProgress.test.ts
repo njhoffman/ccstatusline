@@ -145,10 +145,11 @@ describe('formatTestRun', () => {
 
 describe('formatLayout', () => {
     it.each<[TestProgressMode, string, string]>([
-        ['default', 'side', 'pane side'],
-        ['side', 'side', 'pane side'],
+        ['default', 'right', 'pane right'],
+        ['left', 'left', 'pane left'],
         ['bottom', 'bottom', 'pane bottom'],
-        ['compact', 'compact', 'pane compact'],
+        ['compact-bottom', 'compact bottom', 'compact bottom'],
+        ['compact-top', 'compact top', 'compact top'],
         ['verbose', 'verbose', 'pane verbose'],
         ['off', 'off', 'pane off']
     ])('names %s', (mode, short, long) => {
@@ -183,20 +184,20 @@ describe('TestProgressWidget', () => {
     });
 
     it('shows the latest run, and the layout only when l turns it on', () => {
-        expect(render({ mode: 'compact', run: finished() })).toBe('Tests: ✓4712');
-        expect(render({ mode: 'compact', run: finished(), item: LAYOUT })).toBe('Tests: compact · ✓4712');
-        expect(render({ mode: 'compact', run: finished(), item: { metadata: { layout: 'long' } } })).toBe('Tests: pane compact · ✓4712');
+        expect(render({ mode: 'compact-bottom', run: finished() })).toBe('Tests: ✓4712');
+        expect(render({ mode: 'compact-bottom', run: finished(), item: LAYOUT })).toBe('Tests: compact bottom · ✓4712');
+        expect(render({ mode: 'compact-bottom', run: finished(), item: { metadata: { layout: 'long' } } })).toBe('Tests: compact bottom · ✓4712');
     });
 
-    it('names the default side pane once the layout is on', () => {
-        expect(render({ mode: 'default', run: finished(), item: LAYOUT })).toBe('Tests: side · ✓4712');
-        expect(render({ mode: 'default', item: { metadata: { layout: 'long' } } })).toBe('Tests: pane side');
+    it('names the default pane on the right once the layout is on', () => {
+        expect(render({ mode: 'default', run: finished(), item: LAYOUT })).toBe('Tests: right · ✓4712');
+        expect(render({ mode: 'default', item: { metadata: { layout: 'long' } } })).toBe('Tests: pane right');
     });
 
     it('says how long ago a finished run ended', () => {
         vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
 
-        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 12 * 60_000 }), item: LAYOUT })).toBe('Tests: compact · ✓4712 · 12m ago');
+        expect(render({ mode: 'compact-bottom', run: finished({ endedAt: 1_800_000_000_000 - 12 * 60_000 }), item: LAYOUT })).toBe('Tests: compact bottom · ✓4712 · 12m ago');
         expect(render({ mode: null, run: finished({ state: 'aborted', endedAt: 1_800_000_000_000 - 2 * 3_600_000 }) })).toBe('Tests: aborted · 2h ago');
     });
 
@@ -211,9 +212,9 @@ describe('TestProgressWidget', () => {
         vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
         const item = { metadata: { hide: 'stale-run' } };
 
-        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 31 * 60_000 }), item })).toBeNull();
-        expect(render({ mode: 'compact', run: finished({ endedAt: 1_800_000_000_000 - 29 * 60_000 }), item })).toBe('Tests: ✓4712 · 29m ago');
-        expect(render({ mode: 'compact', run: finished({ state: 'running', endedAt: null }), item })).toBe('Tests: 4716/4716');
+        expect(render({ mode: 'compact-bottom', run: finished({ endedAt: 1_800_000_000_000 - 31 * 60_000 }), item })).toBeNull();
+        expect(render({ mode: 'compact-bottom', run: finished({ endedAt: 1_800_000_000_000 - 29 * 60_000 }), item })).toBe('Tests: ✓4712 · 29m ago');
+        expect(render({ mode: 'compact-bottom', run: finished({ state: 'running', endedAt: null }), item })).toBe('Tests: 4716/4716');
     });
 
     it('shows the layout alone before any run, when it is on', () => {
@@ -230,8 +231,8 @@ describe('TestProgressWidget', () => {
     });
 
     it('hides without a run when no-run is hidden', () => {
-        expect(render({ mode: 'compact', item: { metadata: { hide: 'no-run', layout: 'short' } } })).toBeNull();
-        expect(render({ mode: 'compact', run: finished(), item: { metadata: { hide: 'no-run', layout: 'short' } } })).toBe('Tests: compact · ✓4712');
+        expect(render({ mode: 'compact-bottom', item: { metadata: { hide: 'no-run', layout: 'short' } } })).toBeNull();
+        expect(render({ mode: 'compact-bottom', run: finished(), item: { metadata: { hide: 'no-run', layout: 'short' } } })).toBe('Tests: compact bottom · ✓4712');
     });
 
     it('drops the label in raw value mode and honors an edited one', () => {
@@ -345,7 +346,7 @@ describe('TestProgressWidget', () => {
 
     it('shows a sample in the preview', () => {
         expect(render({ isPreview: true })).toBe('Tests: 2358/4716 ✗1');
-        expect(render({ isPreview: true, item: LAYOUT })).toBe('Tests: compact · 2358/4716 ✗1');
+        expect(render({ isPreview: true, item: LAYOUT })).toBe('Tests: compact bottom · 2358/4716 ✗1');
         // With the bar kept after the run, a finished run shows
         expect(render({ isPreview: true, item: { metadata: { bar: 'always', barStyle: 'ascii' } } })).toBe('Tests: [##########] ✗3 · 12m ago');
     });
@@ -370,8 +371,8 @@ describe('field lists', () => {
 
     it('shows each state in its own fields and separators', () => {
         const item = { metadata: { ...LAYOUT.metadata, bar: 'true', ...fields('running', [['bar', ' '], ['progress', ' · '], ['failed', '']]), ...fields('idle', [['layout', ' * '], ['total', ' * '], ['age', '']]) } };
-        expect(render({ run: running, mode: 'side', item })).toMatch(/^Tests: \[.{10}\] 30\/40 · ✗2$/);
-        expect(render({ run: finished({ endedAt: Date.now() - 12 * 60 * 1000 }), mode: 'side', item })).toBe('Tests: side * 4716 * 12m ago');
+        expect(render({ run: running, mode: 'right', item })).toMatch(/^Tests: \[.{10}\] 30\/40 · ✗2$/);
+        expect(render({ run: finished({ endedAt: Date.now() - 12 * 60 * 1000 }), mode: 'right', item })).toBe('Tests: right * 4716 * 12m ago');
     });
 
     it('drops a field with nothing to show along with its separator', () => {

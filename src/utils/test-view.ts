@@ -2,7 +2,7 @@ import { toggleTestPane } from './test-pane-toggle';
 import {
     TEST_PROGRESS_MODES,
     describeTestProgressMode,
-    isTestProgressMode,
+    parseTestProgressMode,
     resolveTestProgressMode,
     runLayout,
     runTmux,
@@ -20,13 +20,13 @@ const TARGET_FLAG = '-t';
 const TEST_VIEW_USAGE = `Usage: ccstatusline ${TEST_VIEW_FLAG} [${TEST_PROGRESS_MODES.join('|')}|next] [${GLOBAL_FLAG}] [${TARGET_FLAG} PANE]\n       ccstatusline ${TEST_VIEW_FLAG} toggle [${TARGET_FLAG} PANE]`;
 
 // What `--test-view next` steps through, as `test-progress layout next` does
-const TEST_PROGRESS_CYCLE: readonly TestProgressMode[] = ['side', 'bottom', 'compact', 'notify', 'off'];
+const TEST_PROGRESS_CYCLE: readonly TestProgressMode[] = ['right', 'bottom', 'left', 'top', 'compact-bottom', 'compact-top', 'notify', 'off'];
 
 function nextMode(env: NodeJS.ProcessEnv, tmux: TmuxRunner): TestProgressMode {
     const now = resolveTestProgressMode(env, tmux);
-    const current = now === 'default' || now === null ? 'side' : now;
+    const current = now === 'default' || now === null ? 'right' : now;
     const at = TEST_PROGRESS_CYCLE.indexOf(current);
-    return TEST_PROGRESS_CYCLE[(at + 1) % TEST_PROGRESS_CYCLE.length] ?? 'side';
+    return TEST_PROGRESS_CYCLE[(at + 1) % TEST_PROGRESS_CYCLE.length] ?? 'right';
 }
 
 /**
@@ -74,18 +74,19 @@ export function runTestViewCommand(
             : { ok: false, message: 'Not running inside tmux: test-progress only opens its pane in tmux.' };
     }
 
-    if (!isTestProgressMode(mode) && mode !== 'next') {
+    const named = parseTestProgressMode(mode);
+    if (named === null && mode !== 'next') {
         return { ok: false, message: `Unknown mode "${mode}". ${TEST_VIEW_USAGE}` };
     }
 
     const pane = tmuxPane(env);
     if (pane) {
-        const delegated = layout([mode, ...(global ? [GLOBAL_FLAG] : []), '-t', pane], env);
+        const delegated = layout([named ?? mode, ...(global ? [GLOBAL_FLAG] : []), '-t', pane], env);
         if (delegated !== null) {
             return { ok: delegated.status === 0, message: delegated.output || `test-progress layout exited ${delegated.status}.` };
         }
     }
 
-    const chosen = mode === 'next' ? nextMode(env, tmux) : mode;
+    const chosen = named ?? nextMode(env, tmux);
     return setTestProgressMode(chosen, global ? 'global' : 'pane', env, tmux);
 }

@@ -60,7 +60,7 @@ function fakeWindow(panes: FakePane[], status = 0) {
             panes.splice(at, 1);
         }
         if (mode !== 'off') {
-            panes.push({ id: '%90', command: 'python3', testLayout: mode === 'side' ? '1' : mode, owner });
+            panes.push({ id: '%90', command: 'python3', testLayout: mode === 'right' ? '1' : mode, owner });
         }
         return { status: 0, output: `test-progress pane: ${mode}` };
     };
@@ -83,11 +83,11 @@ describe('toggleTestPane', () => {
         expect(asked).toEqual([['off', '-t', '%1'], ['bottom', '-t', '%1']]);
     });
 
-    it('takes the default pane as side', () => {
+    it('takes the default pane as the right one', () => {
         const { tmux, layout, panes } = fakeWindow([{ id: '%1', command: 'claude' }, { id: '%9', testLayout: '1', owner: '%1' }]);
 
         toggleTestPane('%1', ENV, tmux, layout);
-        expect(panes[0]?.hidden).toBe('side');
+        expect(panes[0]?.hidden).toBe('right');
     });
 
     it('works from the test pane itself and from another pane of the window', () => {
@@ -101,7 +101,7 @@ describe('toggleTestPane', () => {
             toggleTestPane(pressed, ENV, tmux, layout);
             // %9 is gone by now, so the second press comes from a pane that is left
             toggleTestPane('%2', ENV, tmux, layout);
-            expect(asked).toEqual([['off', '-t', '%1'], ['side', '-t', '%1']]);
+            expect(asked).toEqual([['off', '-t', '%1'], ['right', '-t', '%1']]);
         }
     });
 
@@ -117,7 +117,7 @@ describe('toggleTestPane', () => {
             { id: '%1', command: 'claude' },
             { id: '%2', command: 'claude' },
             { id: '%8', testLayout: '1', owner: '%1' },
-            { id: '%9', testLayout: 'compact', owner: '%2' }
+            { id: '%9', testLayout: 'compact-bottom', owner: '%2' }
         ]);
 
         toggleTestPane('%2', ENV, tmux, layout);
@@ -125,10 +125,10 @@ describe('toggleTestPane', () => {
     });
 
     it.each([
-        ['compact', 'compact'],
-        ['off', 'side'],
-        ['notify', 'side'],
-        ['', 'side']
+        ['compact-bottom', 'compact-bottom'],
+        ['off', 'right'],
+        ['notify', 'right'],
+        ['', 'right']
     ])('with nothing hidden and the mode %j, opens %s', (mode, opened) => {
         const { tmux, layout, asked } = fakeWindow([{ id: '%1', command: 'claude', mode }]);
 
@@ -137,10 +137,10 @@ describe('toggleTestPane', () => {
     });
 
     it('opens the layout picked while hidden', () => {
-        const { tmux, layout, asked } = fakeWindow([{ id: '%1', command: 'claude', mode: 'compact', hidden: 'side' }]);
+        const { tmux, layout, asked } = fakeWindow([{ id: '%1', command: 'claude', mode: 'compact-bottom', hidden: 'side' }]);
 
         toggleTestPane('%1', ENV, tmux, layout);
-        expect(asked).toEqual([['compact', '-t', '%1']]);
+        expect(asked).toEqual([['compact-bottom', '-t', '%1']]);
     });
 
     it('leaves the state alone when test-progress fails or is missing', () => {
@@ -179,7 +179,7 @@ describe('toggleTestPane', () => {
             const { tmux, layout, asked } = fakeWindow([{ id: '%1', command: 'claude', directory: path.join(dir, 'app', 'src') }]);
 
             toggleTestPane('%1', { ...ENV, TEST_PROGRESS_DIR: path.join(dir, 'state') }, tmux, layout);
-            expect(asked).toEqual([['side', '--run', path.join(dir, 'state', 'app', 'latest'), '-t', '%1']]);
+            expect(asked).toEqual([['right', '--run', path.join(dir, 'state', 'app', 'latest'), '-t', '%1']]);
         });
 
         it('leaves out a run of another project with the same name', () => {
@@ -187,14 +187,14 @@ describe('toggleTestPane', () => {
             const { tmux, layout, asked } = fakeWindow([{ id: '%1', directory: path.join(dir, 'other', 'app') }]);
 
             toggleTestPane('%1', { ...ENV, TEST_PROGRESS_DIR: path.join(dir, 'state') }, tmux, layout);
-            expect(asked).toEqual([['side', '-t', '%1']]);
+            expect(asked).toEqual([['right', '-t', '%1']]);
         });
     });
 });
 
 describe('runTestViewCommand toggle', () => {
     it('toggles this pane, or the one -t names', () => {
-        const { tmux, layout, asked } = fakeWindow([{ id: '%1', mode: 'compact' }, { id: '%2', mode: 'bottom' }]);
+        const { tmux, layout, asked } = fakeWindow([{ id: '%1', mode: 'compact-bottom' }, { id: '%2', mode: 'bottom' }]);
 
         expect(runTestViewCommand(['toggle', '-t', '%2'], ENV, tmux, layout).ok).toBe(true);
         expect(asked).toEqual([['bottom', '-t', '%2']]);

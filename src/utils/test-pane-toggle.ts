@@ -6,6 +6,7 @@ import {
     getTestProgressProject,
     getTestProgressStateDir,
     isClaudeCommand,
+    parseTestProgressMode,
     readLatestTestRun,
     runLayout,
     runTmux,
@@ -22,8 +23,8 @@ import {
 export const HIDDEN_LAYOUT_OPTION = '@ccstatusline_test_pane';
 
 // The layouts that have a pane; off and notify don't
-const PANE_LAYOUTS: readonly string[] = ['side', 'bottom', 'compact', 'verbose'];
-const DEFAULT_LAYOUT = 'side';
+const PANE_LAYOUTS: readonly string[] = ['right', 'bottom', 'left', 'top', 'compact-bottom', 'compact-top', 'verbose'];
+const DEFAULT_LAYOUT = 'right';
 
 const PANE_FORMAT = [
     '#{pane_id}',
@@ -54,8 +55,14 @@ function listWindowPanes(target: string, tmux: TmuxRunner): Pane[] | null {
     });
 }
 
+// The pane layout a word names, or null
+function paneLayout(value: string): string | null {
+    const mode = parseTestProgressMode(value);
+    return mode !== null && PANE_LAYOUTS.includes(mode) ? mode : null;
+}
+
 function layoutName(value: string): string {
-    return PANE_LAYOUTS.includes(value) ? value : DEFAULT_LAYOUT;
+    return paneLayout(value) ?? DEFAULT_LAYOUT;
 }
 
 // The pane whose hidden test pane to show: the one the key was pressed in if
@@ -127,7 +134,7 @@ export function toggleTestPane(
     const owner = findOwner(panes, pressed);
     // Hiding set the mode to off: any other is a layout picked since
     const run = findLatestRun(owner.directory, env);
-    const result = runLayoutFor(owner.id, [layoutName(PANE_LAYOUTS.includes(owner.mode) ? owner.mode : owner.hiddenLayout), ...(run === null ? [] : ['--run', run])]);
+    const result = runLayoutFor(owner.id, [paneLayout(owner.mode) ?? layoutName(owner.hiddenLayout), ...(run === null ? [] : ['--run', run])]);
     if (result.ok) {
         tmux(['set-option', '-p', '-t', owner.id, '-u', HIDDEN_LAYOUT_OPTION]);
     }

@@ -17,6 +17,7 @@ import {
 import {
     describeUnresolvedPane,
     findSessionPane,
+    getLayoutChangedPath,
     readLatestTestRun,
     resolvePaneMode,
     type TestProgressMode,
@@ -100,7 +101,7 @@ export const TEST_PARTS = {
 } satisfies Record<string, ColorPart>;
 const PART_LIST: ColorPart[] = Object.values(TEST_PARTS);
 
-const PREVIEW_MODE: TestProgressMode = 'compact';
+const PREVIEW_MODE: TestProgressMode = 'compact-bottom';
 const PREVIEW_RUN: TestRunSummary = {
     state: 'running',
     done: 2358,
@@ -226,12 +227,11 @@ export function formatRunAge(endedAt: number, now: number, style: Exclude<AgeSty
     return `${Math.floor(age / DAY_MS)}d${suffix}`;
 }
 
-/** The layout a run started here would open: short (side) or long (pane side). */
 /**
  * The layout a run started from this session would use, or a note when the
  * session's tmux pane can't be told; both null outside tmux.
  */
-export function resolveLayout(context: RenderContext, env: NodeJS.ProcessEnv = process.env, tmux = makeCachedTmuxQuery()): { mode: TestProgressMode | null; layoutNote: string | null } {
+export function resolveLayout(context: RenderContext, env: NodeJS.ProcessEnv = process.env, tmux = makeCachedTmuxQuery({ env, changedFile: getLayoutChangedPath(env) })): { mode: TestProgressMode | null; layoutNote: string | null } {
     const workspace = context.data?.workspace;
     const dirs = [workspace?.project_dir, context.data?.cwd, workspace?.current_dir].filter((dir): dir is string => typeof dir === 'string');
     const pane = findSessionPane(env, tmux, dirs);
@@ -244,9 +244,13 @@ export function resolveLayout(context: RenderContext, env: NodeJS.ProcessEnv = p
     return { mode: resolvePaneMode(pane.pane, env, tmux), layoutNote: null };
 }
 
+/** The layout a run started here would open: short (right) or long (pane right); compact bottom both ways. */
 export function formatLayout(mode: TestProgressMode, style: Exclude<LayoutStyle, 'off'>): string {
-    // The default pane is the side one
-    const name = mode === 'default' ? 'side' : mode;
+    // The default pane is the right one
+    const name = mode === 'default' ? 'right' : mode;
+    if (name.startsWith('compact-')) {
+        return name.replace('-', ' ');
+    }
     return style === 'long' ? `pane ${name}` : name;
 }
 
@@ -409,7 +413,7 @@ function renderPreview(item: WidgetItem, settings: Settings, context: RenderCont
 export class TestProgressWidget implements Widget {
     getDefaultColor(): string { return DEFAULT_COLOR; }
     getDescription(): string { return 'Shows this project\'s latest test run, and optionally the test-progress layout a run would open'; }
-    getDetails(): string { return 'The project\'s newest test-progress run: done/total and failures while it runs, ✓ passed or ✗ failed counts after, with how long ago it ended (12m ago, 12m, or not at all). Optionally the layout a run started here would open (side or pane side; set with /ccstatusline:tests or ccstatusline --test-view), a bar while running or also after, and colors for ✓, ✗, the numbers, the time and the layout. Shows nothing until a run exists, unless the layout is shown inside tmux.'; }
+    getDetails(): string { return 'The project\'s newest test-progress run: done/total and failures while it runs, ✓ passed or ✗ failed counts after, with how long ago it ended (12m ago, 12m, or not at all). Optionally the layout a run started here would open (right or pane right; set with /ccstatusline:tests or ccstatusline --test-view), a bar while running or also after, and colors for ✓, ✗, the numbers, the time and the layout. Shows nothing until a run exists, unless the layout is shown inside tmux.'; }
     getDisplayName(): string { return 'Test Progress'; }
     getCategory(): string { return 'Environment'; }
     getLabelPrefix(): string { return LABEL; }
