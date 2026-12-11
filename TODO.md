@@ -86,11 +86,13 @@ Reviewed: 2026-12-10
   scripts/bump-version.ts (or a Justfile recipe) writing all four, run in the release step.
 - [x] **USAGE: Progress Bars still says `p` picks the bar.** (p3) [docs] (done 2026-12-02 23:16) docs/USAGE.md Progress Bars:
   Test Progress sets its bar with b, w and s, and p is its part colors. Name the exception.
-- [ ] **Agent Name widget.** (p3) [feature] (added 2026-12-02) Show the name other sessions use to message this one, useful with peer sessions. Upstream PR #842 (open): take it at the next merge, or port it if it stalls.
-- [ ] **Hide Block Reset Timer's transcript estimate.** (p3) [feature] (added 2026-12-02) Only matters for API-key sessions: the timer counts down a guessed 5-hour window from transcripts. Upstream issue #836 with PR #843 (open, an `estimated` hide state); take it in the next merge.
-- [ ] **Run the built dist on Node 20 in CI.** (p3) [test] (added 2026-12-10) The build job in .github/workflows/ci.yml only checks that dist/ccstatusline.js exists.
+- [x] **Agent Name widget.** (p3) [feature] (added 2026-12-02) (done 2026-12-10 19:06) Show the name other sessions use to message this one, useful with peer sessions. Done in 2.33.0: ported from upstream PR #842.
+- [x] **Hide Block Reset Timer's transcript estimate.** (p3) [feature] (added 2026-12-02) (done 2026-12-10 19:06) Only matters for API-key sessions: the timer counts down a guessed 5-hour window from transcripts. Upstream issue #836 with PR #843 (open, an `estimated` hide state); take it in the next merge.
+- [x] **Run the built dist on Node 20 in CI.** (p3) [test] (added 2026-12-10) (done 2026-12-10 19:06) The build job in .github/workflows/ci.yml only checks that dist/ccstatusline.js exists.
   Nothing there runs the bundle under Node, or at the Node 20 minimum package.json promises. Add a step that pipes scripts/payload.example.json through it with a scratch HOME on Node 20, and one that checks dist/ccstatusline-client is there.
-- [ ] **Drop the legacy fork version conversion at the next upstream merge.** (p2) [chore] (added 2026-11-28) convertLegacyForkVersion (src/utils/fork-migrations.ts) reads a config at version 5 or 6 without forkVersion as the fork's old numbering. Once upstream ships its own version 5, that can't be told apart from an upstream config, so remove the conversion (and its tests) in that merge, after every host has loaded its settings once at 2.12.0 or later.
+- [x] **Drop the legacy fork version conversion at the next upstream merge.** (p2) [chore] (added 2026-11-28) (done 2026-12-10 19:06) convertLegacyForkVersion (src/utils/fork-migrations.ts) reads a config at version 5 or 6 without forkVersion as the fork's old numbering. Once upstream ships its own version 5, that can't be told apart from an upstream config, so remove the conversion (and its tests) in that merge, after every host has loaded its settings once at 2.12.0 or later.
+- [~] **Git CI Status without a pull request.** (p2) [feature] (added 2026-12-10) The widget reads only a pull request's checks, so a branch pushed straight to GitHub (every push to this fork's main) shows `-`. Show the pushed commit's jobs then.
+- [~] **Toggle the Test Progress widget's running tests with a hotkey.** (p2) [feature] (added 2026-12-10) Show or hide the tests of a run in progress from the keyboard.
 - [x] **Give the account-email concurrency tests room under load.** (p3) [test] (done 2026-12-02 17:33) src/utils/__tests__/account-email-concurrency.test.ts spawns probe processes against the 5s default timeout and fails 0-3 of 6 under a load average around 30 (2026-11-27), the same before and after the 2.2.34 merge. src/__tests__/ccstatusline-hook-dispatch.test.ts does the same: one test spawns the CLI and took 5.6s at a load average of 47 (2026-11-28), passing alone in 6s total. Give the file a longer limit, as usage-fetch.test.ts has, or make the probes start faster.
 - [x] **Merge upstream through 2.2.34.** (p1) [chore] (done 2026-12-05 00:50) 31 upstream commits (2026-11-27). Fork adjustments: Context Bar gains line mode in the fork's mode/label scheme, usage widgets keep their details in upstream's new UsagePercentWidget class, List combines the fast-keypress echo guard with keepHighlightOnItemsChange, Color Menu footer keeps he(x) and now also offers (a)nsi256 at truecolor.
 - [x] **Update README and USAGE for 2.3.0-2.8.2.** (p2) [docs] (done 2026-11-04 01:51) README has a section on the fork in Recent Updates, and USAGE covers separator presets, tri-state overrides, widget style order, Context Bar labels, vim keys, q, the local install option and Remote Control Status.
@@ -116,7 +118,9 @@ Reviewed: 2026-12-10
 - [x] **Restore passing lint and tests after 78c41dd.** (done 2026-11-04 01:51)
 - [x] **Bump to 2.4.0 and push.** (done 2026-11-04 01:51)
 
-## 5. Render server and refresh follow-ups (2026-12-04)
+## Completed
+
+### 5. Render server and refresh follow-ups (2026-12-04) (completed 2026-12-10)
 
 - [x] **Client deadline for a busy server.** (p1) [bug] (done 2026-12-04 03:02) The server draws one request at a time, so one session's slow draw (a custom command near its timeout, a usage request on a slow network) held every other session's status line for up to 20s. The client now waits `CCSTATUSLINE_CLIENT_TIMEOUT` seconds (default 2), then draws on its own; it starts a server only when nothing listens, and the server skips draws whose client gave up.
 - [x] **Refresh Interval menu saves both files at once.** (p2) [bug] (done 2026-12-04 03:02) It wrote Claude Code's refreshInterval at once but ccstatusline's refreshSeconds only on save, so quitting without saving left them disagreeing.
@@ -124,11 +128,9 @@ Reviewed: 2026-12-10
 - [x] **Raise the TUI tests' timeouts under load.** (p2) [test] (done 2026-12-04 03:51) At load 35-55 about 50 tests time out at bun's 5s default (App, App-dev-reload, App-quit, ItemsEditor, custom-command-process, account-email-concurrency, usage-fetch); each passes alone. Give those files a longer limit, or mark them slow, so a full run passes on a busy machine.
 - [x] **Preview widgets on their own intervals.** (p3) [feature] (done 2026-12-04 03:51) The TUI preview simulates refreshes at Claude Code's interval; a widget on a longer one should hold its output there too, or the preview looks livelier than the status line.
 - [x] **Two servers starting at once.** (p3) [bug] (done 2026-12-04 03:51) If two first draws start servers together, the later one can remove the earlier one's socket file and bind its own, leaving the first listening on an unlinked path until its 10-minute idle exit. Harmless; bind to a temporary path and rename it into place to close the window.
-- [ ] **Don't chmod a custom socket's directory.** (p3) [bug] (added 2026-12-10) `serve()` (src/utils/render-server.ts) sets the socket's parent directory to 0700, whatever it is.
+- [x] **Don't chmod a custom socket's directory.** (p3) [bug] (added 2026-12-10) (done 2026-12-10 19:06) `serve()` (src/utils/render-server.ts) sets the socket's parent directory to 0700, whatever it is.
   With `CCSTATUSLINE_SOCKET=~/x.sock` that changes the home directory's mode, and with one under /tmp the chmod fails, so the server never starts. Chmod only the default directory or one it just created; refuse an existing one that other users can enter.
-- [ ] **Install with the client by default.** (p3) [feature] (added 2026-12-04) Once the render server has run for a while without trouble, have the TUI install `ccstatusline-client` as the status line command when socat is installed.
-
-## Completed
+- [x] **Install with the client by default.** (p3) [feature] (added 2026-12-04) (done 2026-12-10 19:06) Once the render server has run for a while without trouble, have the TUI install `ccstatusline-client` as the status line command when socat is installed.
 
 ### 4. Refresh cost (2026-12-04) (completed 2026-12-04)
 

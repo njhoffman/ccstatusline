@@ -6,6 +6,27 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.33.0] - 2026-12-10
+
+### Added
+
+- Agent Name widget: the name other Claude Code sessions use to message this one.
+- Block Reset Timer has an `estimated` hide state: it hides a reset time guessed from transcripts, as an API-key session gets, and keeps reported ones.
+
+### Changed
+
+- The TUI's "Use existing local install" sets up `ccstatusline-client`, which draws through the render server, when it is on PATH beside `ccstatusline` and `socat` is installed.
+- Remote Control Status reads the most recently updated session file, so one left by a crashed session no longer decides.
+
+### Fixed
+
+- A custom `CCSTATUSLINE_SOCKET` no longer changes the mode of the directory it is in. The render server turns down an existing directory that other users can enter; `ccstatusline --serve` says so.
+- The TUI treats a status line that runs `ccstatusline-client` as a self-managed install.
+
+### Removed
+
+- Settings files and exports from this fork before 2.12.0 that were never loaded since (version 5 or 6 without `forkVersion`) are no longer renumbered. Such an export no longer imports.
+
 ## [2.32.2] - 2026-12-04
 
 ### Fixed
