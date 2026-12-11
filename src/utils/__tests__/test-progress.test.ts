@@ -6,7 +6,8 @@ import {
     beforeEach,
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import {
@@ -295,6 +296,26 @@ describe('readLatestTestRun', () => {
             exitStatus: null,
             endedAt: null
         });
+    });
+
+    it('reads the events again only once they change', () => {
+        writeRun([start(), result(1, 'pass')]);
+        const eventsPath = path.join(stateDir, getTestProgressProject(root), 'run-1', 'events.jsonl');
+        const readFile = vi.spyOn(fs, 'readFileSync');
+        try {
+            const reads = () => readFile.mock.calls.filter(([file]) => String(file).endsWith('events.jsonl')).length;
+            expect(read()?.done).toBe(1);
+            expect(read()?.done).toBe(1);
+            // Whether its process lives is asked every time
+            expect(read(false)?.state).toBe('aborted');
+            expect(reads()).toBe(1);
+
+            fs.appendFileSync(eventsPath, `${JSON.stringify(result(2, 'fail'))}\n`);
+            expect(read()).toEqual(expect.objectContaining({ done: 2, failed: 1 }));
+            expect(reads()).toBe(2);
+        } finally {
+            readFile.mockRestore();
+        }
     });
 
     it('keeps the largest plan when plans grow', () => {

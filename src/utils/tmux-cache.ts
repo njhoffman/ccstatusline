@@ -10,10 +10,11 @@ import {
 // What a tmux query printed (trimmed), or null when tmux failed
 export type TmuxQuery = (args: string[]) => string | null;
 
-// How long a status line process reuses what an earlier one asked tmux: long
-// enough that a refresh every few seconds starts no tmux client, short enough
-// that an attach from elsewhere or a layout change shows within moments
-export const TMUX_CACHE_TTL_MS = 5000;
+// How long a status line process reuses what an earlier one asked tmux: several
+// times the usual refresh interval of 5 seconds, or every other refresh would
+// start a tmux client again. An attach from elsewhere or a layout change can
+// take this long to show.
+export const TMUX_CACHE_TTL_MS = 15_000;
 
 const CACHE_DIR_NAME = 'tmux';
 

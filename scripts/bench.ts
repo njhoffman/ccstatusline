@@ -4,7 +4,11 @@
 // comes to at each refresh interval, and where each draw's time goes, phase by
 // phase and widget by widget, from the profiles CCSTATUSLINE_PROFILE writes.
 //
+// It then runs several sessions, each in a repository of its own, through one
+// render server, counting the git and tmux processes they start.
+//
 //   bun run bench [--runs N] [--intervals 1,2,5,10] [--samples N] [--config FILE] [--transcript FILE]
+//                 [--sessions N] [--seconds N]
 //
 // It renders the widgets of your settings (a copy, so a migration never
 // rewrites them) in your real HOME, so caches, credentials and git behave as
@@ -26,6 +30,8 @@ interface Options {
     samples: number;
     config: string;
     transcript: string | null;
+    sessions: number;
+    seconds: number;
 }
 
 function parseOptions(argv: string[]): Options {
@@ -38,7 +44,9 @@ function parseOptions(argv: string[]): Options {
         intervals: (value('--intervals') ?? '1,2,5,10').split(',').map(Number).filter(n => n > 0),
         samples: Number(value('--samples') ?? 8),
         config: value('--config') ?? path.join(os.homedir(), '.config', 'ccstatusline', 'settings.json'),
-        transcript: value('--transcript') ?? null
+        transcript: value('--transcript') ?? null,
+        sessions: Number(value('--sessions') ?? 6),
+        seconds: Number(value('--seconds') ?? 120)
     };
 }
 
@@ -68,25 +76,24 @@ function percentile(values: number[], p: number): number {
 
 const ms = (value: number) => `${value.toFixed(value < 10 ? 1 : 0)} ms`;
 
-// One process, timed by GNU time: wall clock and CPU (user + system)
-function runOnce(args: string[], input: string | null, profileFile: string | null, work: string, command = ['node', ENTRY], extraEnv: Record<string, string> = {}): Run {
-    const timeFile = path.join(work, 'time');
+// One process: wall clock and CPU (user + system, with the children it waited for)
+function runOnce(args: string[], input: string | null, profileFile: string | null, command = ['node', ENTRY], extraEnv: Record<string, string> = {}): Run {
     const before = profileFile && fs.existsSync(profileFile) ? fs.readFileSync(profileFile, 'utf8').length : 0;
-    const result = spawnSync('/usr/bin/time', ['-f', '%e %U %S', '-o', timeFile, ...command, ...args], {
-        input: input ?? undefined,
-        env: { ...process.env, ...(profileFile ? { CCSTATUSLINE_PROFILE: profileFile } : {}), COLUMNS: '200', ...extraEnv },
-        encoding: 'utf8'
+    const startedAt = performance.now();
+    const result = Bun.spawnSync([...command, ...args], {
+        stdin: Buffer.from(input ?? ''),
+        env: { ...process.env, ...(profileFile ? { CCSTATUSLINE_PROFILE: profileFile } : {}), COLUMNS: '200', ...extraEnv }
     });
-    if (result.status !== 0) {
-        throw new Error(`ccstatusline exited ${result.status}: ${result.stderr}`);
+    const wallMs = performance.now() - startedAt;
+    if (result.exitCode !== 0) {
+        throw new Error(`ccstatusline exited ${result.exitCode}: ${result.stderr.toString()}`);
     }
-    const [wall, user, system] = fs.readFileSync(timeFile, 'utf8').trim().split(/\s+/).map(Number);
     let profile: RenderProfile | null = null;
     if (profileFile && fs.existsSync(profileFile)) {
         const added = fs.readFileSync(profileFile, 'utf8').slice(before).trim();
         profile = added ? JSON.parse(added.split('\n').pop() ?? 'null') as RenderProfile : null;
     }
-    return { wallMs: (wall ?? 0) * 1000, cpuMs: ((user ?? 0) + (system ?? 0)) * 1000, profile };
+    return { wallMs, cpuMs: Number(result.resourceUsage.cpuTime.total) / 1000, profile };
 }
 
 function latestTranscript(): string | null {
@@ -102,22 +109,23 @@ function latestTranscript(): string | null {
     }
 }
 
-function payload(sessionId: string, transcript: string | null): string {
+function payload(sessionId: string, transcript: string | null, dir = ROOT): string {
     const example = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'payload.example.json'), 'utf8')) as Record<string, unknown>;
     return JSON.stringify({
         ...example,
         session_id: sessionId,
         transcript_path: transcript ?? '/nonexistent.jsonl',
-        cwd: ROOT,
-        workspace: { current_dir: ROOT, project_dir: ROOT, added_dirs: [] }
+        cwd: dir,
+        workspace: { current_dir: dir, project_dir: dir, added_dirs: [] }
     });
 }
 
-// CPU a process has used so far, from /proc (Linux), in ms
-function processCpuMs(pid: number): number | null {
+// CPU a process has used so far, from /proc (Linux), in ms: its own, or that
+// of the children it has waited for
+function processCpuMs(pid: number, children = false): number | null {
     try {
         const fields = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]?.split(' ') ?? [];
-        const ticks = Number(fields[11]) + Number(fields[12]);
+        const ticks = Number(fields[children ? 13 : 11]) + Number(fields[children ? 14 : 12]);
         const hertz = Number(spawnSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }).stdout.trim()) || 100;
         return Number.isFinite(ticks) ? ticks * 1000 / hertz : null;
     } catch {
@@ -143,7 +151,7 @@ function drawThroughServer(configArgs: string[], input: string, work: string, ru
         while (!fs.existsSync(socket) && Date.now() < deadline) {
             sleep(0.05);
         }
-        const draw = () => runOnce(configArgs, input, null, work, ['sh', CLIENT], env);
+        const draw = () => runOnce(configArgs, input, null, ['sh', CLIENT], env);
         // The first draw warms the server's caches, as the second draw of a process would
         draw();
         const before = server.pid === undefined ? null : processCpuMs(server.pid);
@@ -152,6 +160,101 @@ function drawThroughServer(configArgs: string[], input: string, work: string, ru
         return { client, serverCpuMs: before === null || after === null ? null : (after - before) / runs };
     } finally {
         server.kill();
+    }
+}
+
+const COUNTED_COMMANDS = ['git', 'tmux'] as const;
+
+interface SessionsRun {
+    draws: number;
+    seconds: number;
+    // Processes started, by command
+    calls: Record<typeof COUNTED_COMMANDS[number], number>;
+    serverCpuMs: number | null;
+    childCpuMs: number | null;
+}
+
+// Scripts that log a run of git or tmux, then become the real one
+function writeCountingCommands(dir: string): void {
+    fs.mkdirSync(dir);
+    for (const name of COUNTED_COMMANDS) {
+        const real = Bun.which(name);
+        if (real) {
+            fs.writeFileSync(path.join(dir, name), `#!/bin/sh\necho >> '${path.join(dir, `${name}.log`)}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+        }
+    }
+}
+
+function removeGitCachesUnder(work: string): void {
+    const dir = path.join(os.homedir(), '.cache', 'ccstatusline', 'git-cache');
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+        try {
+            const { cwd } = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as { cwd?: unknown };
+            if (typeof cwd === 'string' && cwd.startsWith(`${work}${path.sep}`)) {
+                fs.rmSync(path.join(dir, name));
+            }
+        } catch {
+            // Being written by a live session, or not a cache file
+        }
+    }
+}
+
+// Sessions that each redraw every INTERVAL seconds, as idle ones do, each in
+// its own clone, sharing a server. Counted for minutes, as output kept for one
+// minute would otherwise expire just outside the count.
+function drawSessions(configArgs: string[], transcript: string | null, work: string, options: Options, interval: number): SessionsRun | null {
+    if (!fs.existsSync(CLIENT) || Bun.which('socat') === null) {
+        return null;
+    }
+    const shims = path.join(work, 'counting');
+    writeCountingCommands(shims);
+    const clones = Array.from({ length: options.sessions }, (_, index) => {
+        const clone = path.join(work, `clone-${index}`);
+        const result = spawnSync('git', ['clone', '-q', '--shared', ROOT, clone], { encoding: 'utf8' });
+        if (result.status !== 0) {
+            throw new Error(`git clone failed: ${result.stderr}`);
+        }
+        return clone;
+    });
+    const inputs = clones.map((clone, index) => payload(`bench-sessions-${process.pid}-${index}`, transcript, clone));
+    const socket = path.join(work, 'sessions', 'server.sock');
+    const env = { CCSTATUSLINE_SOCKET: socket, PATH: `${shims}${path.delimiter}${process.env.PATH ?? ''}` };
+    const server = spawn('node', [ENTRY, '--serve'], { env: { ...process.env, ...env }, stdio: 'ignore' });
+    try {
+        const deadline = Date.now() + 10_000;
+        while (!fs.existsSync(socket) && Date.now() < deadline) {
+            sleep(0.05);
+        }
+        const draw = (input: string) => runOnce(configArgs, input, null, ['sh', CLIENT], env);
+        inputs.forEach(draw);
+        const cpu = (children: boolean) => server.pid === undefined ? null : processCpuMs(server.pid, children);
+        const since = (before: number | null, children: boolean) => {
+            const after = cpu(children);
+            return before === null || after === null ? null : after - before;
+        };
+        for (const name of COUNTED_COMMANDS) {
+            fs.writeFileSync(path.join(shims, `${name}.log`), '');
+        }
+        const before = [cpu(false), cpu(true)] as const;
+        const startedAt = Date.now();
+        const end = startedAt + options.seconds * 1000;
+        let draws = 0;
+        for (let due = startedAt; due < end; due += interval * 1000 / inputs.length) {
+            sleep(Math.max(0, due - Date.now()) / 1000);
+            draw(inputs[draws % inputs.length] ?? '');
+            draws++;
+        }
+        const count = (name: string) => fs.readFileSync(path.join(shims, `${name}.log`), 'utf8').length;
+        return {
+            draws,
+            seconds: (Date.now() - startedAt) / 1000,
+            calls: { git: count('git'), tmux: count('tmux') },
+            serverCpuMs: since(before[0], false),
+            childCpuMs: since(before[1], true)
+        };
+    } finally {
+        server.kill();
+        removeGitCachesUnder(work);
     }
 }
 
@@ -171,11 +274,11 @@ function main(): void {
     const sessionId = `bench-${process.pid}-${Date.now()}`;
     const input = payload(sessionId, transcript);
     const profileFile = path.join(work, 'profile.jsonl');
-    const render = () => runOnce(['--config', config], input, profileFile, work);
+    const render = () => runOnce(['--config', config], input, profileFile);
     const log = (text: string) => { process.stderr.write(`${text}\n`); };
 
     log(`startup: ${options.runs} runs of --version`);
-    const startup = Array.from({ length: options.runs }, () => runOnce(['--version'], null, null, work));
+    const startup = Array.from({ length: options.runs }, () => runOnce(['--version'], null, null));
     log('first draw (cold session caches)');
     const cold = render();
     log(`back to back: ${options.runs} draws`);
@@ -185,12 +288,15 @@ function main(): void {
     const reuseConfig = path.join(work, 'settings-reuse.json');
     fs.writeFileSync(reuseConfig, JSON.stringify({ ...(JSON.parse(fs.readFileSync(config, 'utf8')) as Record<string, unknown>), refreshSeconds: 3600 }));
     const reuseInput = payload(`${sessionId}-reuse`, transcript);
-    const reuseRender = () => runOnce(['--config', reuseConfig], reuseInput, profileFile, work);
+    const reuseRender = () => runOnce(['--config', reuseConfig], reuseInput, profileFile);
     log(`every widget reusing its output: ${options.runs} draws`);
     reuseRender();
     const reused = Array.from({ length: options.runs }, reuseRender);
     log(`through the render server: ${options.runs} draws`);
     const served = drawThroughServer(['--config', config], input, work, options.runs);
+    const sessionInterval = 5;
+    log(`${options.sessions} sessions, a draw each every ${sessionInterval}s: ${options.seconds}s`);
+    const sessions = drawSessions(['--config', config], transcript, work, options, sessionInterval);
     const spaced = new Map<number, Run[]>();
     for (const interval of options.intervals) {
         log(`every ${interval}s: ${options.samples} draws`);
@@ -260,6 +366,20 @@ function main(): void {
         }
     } else {
         out('Not measured: needs dist/ccstatusline-client and socat.');
+    }
+
+    if (sessions) {
+        const rate = (count: number) => (count / sessions.seconds).toFixed(2);
+        const core = (cpuMs: number | null) => cpuMs === null ? '-' : `${(cpuMs / (sessions.seconds * 10)).toFixed(1)}%`;
+        out();
+        out('### Several sessions');
+        out();
+        out(`${options.sessions} idle sessions, each in its own clone of this repository and redrawing every ${sessionInterval}s, through one render server: ${sessions.draws} draws in ${sessions.seconds.toFixed(0)} s. `
+            + 'Counting the processes starts a shell for each, which is in their CPU.');
+        out();
+        out('| git calls a second | tmux calls a second | Server, one core | Its child processes, one core |');
+        out('| --- | --- | --- | --- |');
+        out(`| ${rate(sessions.calls.git)} | ${rate(sessions.calls.tmux)} | ${core(sessions.serverCpuMs)} | ${core(sessions.childCpuMs)} |`);
     }
 
     const profiles = [...warm, ...[...spaced.values()].flat()].map(run => run.profile).filter((p): p is RenderProfile => p !== null);

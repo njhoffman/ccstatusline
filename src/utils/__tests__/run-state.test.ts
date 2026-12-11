@@ -26,6 +26,7 @@ const RESET_EACH_RENDER: Record<string, string> = {
     'widgets/shared/styled-bar.ts ticksThisRun': 'counts this render\'s bar draws',
     'utils/executable-path.ts resolvedExecutables': 'depends on PATH',
     'utils/git.ts filterOverrideCache': 'no expiry; a filter driver added since must not run',
+    'utils/git.ts refsFingerprintCache': 'refs changed since the last render must show',
     'utils/terminal.ts hasProbed': 'the probed terminal is the session\'s',
     'utils/terminal.ts cachedWidth': 'the probed terminal is the session\'s',
     'utils/usage-fetch.ts cachedUsageData': 'not keyed by login',
@@ -53,6 +54,7 @@ const SAFE_TO_SHARE: Record<string, string> = {
     'utils/powerline.ts fontsInstalledThisSession': 'TUI only',
     'utils/profile.ts profile': 'only started by a process\'s own render',
     'utils/profile.ts phaseStart': 'only started by a process\'s own render',
+    'utils/test-progress.ts runEventsCache': 'keyed by file, checked for changes to it',
     'utils/threshold-colors.ts thresholdColoredItems': 'weak, on items each render creates',
     'utils/usage-fetch.ts staleUsageFallbacks': 'weak, on the usage objects themselves',
     'widgets/shared/ink.ts Box': 'TUI only',
@@ -92,7 +94,7 @@ describe('module state and the render server', () => {
         const resets = [
             vi.spyOn(styledBar, 'resetBarTicksThisRun'),
             vi.spyOn(executablePath, 'resetResolvedExecutables'),
-            vi.spyOn(git, 'resetGitFilterOverrides'),
+            vi.spyOn(git, 'resetGitRunState'),
             vi.spyOn(terminal, 'resetTerminalWidthCache'),
             vi.spyOn(usageFetch, 'resetUsageMemoryCache')
         ];

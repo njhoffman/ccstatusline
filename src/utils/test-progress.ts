@@ -280,27 +280,18 @@ function samePath(a: string, b: string): boolean {
     return resolve(a) === resolve(b);
 }
 
-/**
- * The newest test-progress run of the project rooted at ROOT, or null when
- * there is none (or the newest run belongs to another root of the same name).
- */
-export function readLatestTestRun(root: string, options: ReadRunOptions = {}): TestRunSummary | null {
-    const eventsPath = path.join(
-        getTestProgressStateDir(options.env),
-        getTestProgressProject(root),
-        'latest',
-        'events.jsonl'
-    );
+// What a run's events say, whoever asks
+interface RunEvents {
+    start: JsonRecord | null;
+    end: JsonRecord | null;
+    total: number | null;
+    totalEstimated: boolean;
+    passed: number;
+    failed: number;
+    skipped: number;
+}
 
-    let content: string;
-    let modifiedAt: number;
-    try {
-        content = fs.readFileSync(eventsPath, 'utf8');
-        modifiedAt = fs.statSync(eventsPath).mtimeMs;
-    } catch {
-        return null;
-    }
-
+function parseRunEvents(content: string): RunEvents {
     let start: JsonRecord | null = null;
     let end: JsonRecord | null = null;
     let total: number | null = null;
@@ -344,6 +335,55 @@ export function readLatestTestRun(root: string, options: ReadRunOptions = {}): T
             end = record;
         }
     }
+
+    return { start, end, total, totalEstimated, passed, failed, skipped };
+}
+
+interface CachedRunEvents {
+    stamp: string;
+    events: RunEvents;
+}
+
+// The last events read of each project, as a finished run's file runs to
+// megabytes and holds still
+const runEventsCache = new Map<string, CachedRunEvents>();
+
+function readRunEvents(eventsPath: string): { events: RunEvents; modifiedAt: number } | null {
+    try {
+        // Before the read, so a file that grows meanwhile is read again
+        const stats = fs.statSync(eventsPath);
+        const stamp = `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`;
+        const cached = runEventsCache.get(eventsPath);
+        if (cached?.stamp === stamp) {
+            return { events: cached.events, modifiedAt: stats.mtimeMs };
+        }
+
+        const events = parseRunEvents(fs.readFileSync(eventsPath, 'utf8'));
+        runEventsCache.set(eventsPath, { stamp, events });
+        return { events, modifiedAt: stats.mtimeMs };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The newest test-progress run of the project rooted at ROOT, or null when
+ * there is none (or the newest run belongs to another root of the same name).
+ */
+export function readLatestTestRun(root: string, options: ReadRunOptions = {}): TestRunSummary | null {
+    const eventsPath = path.join(
+        getTestProgressStateDir(options.env),
+        getTestProgressProject(root),
+        'latest',
+        'events.jsonl'
+    );
+
+    const read = readRunEvents(eventsPath);
+    if (!read) {
+        return null;
+    }
+    const { modifiedAt } = read;
+    const { start, end, total, totalEstimated, passed, failed, skipped } = read.events;
 
     // Right after latest moves, the new run has no start record yet
     if (!start || typeof start.root !== 'string' || !samePath(start.root, root)) {

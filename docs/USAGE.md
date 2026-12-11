@@ -278,6 +278,8 @@ The same menu controls these ccstatusline cache settings, saved with **Save & Ex
 | Custom Command Cache TTL | `customCommandCacheTtlSeconds` | 0 seconds | 0–60 seconds | Run commands on every render |
 | Terminal Width Cache TTL | `terminalWidthCacheTtlSeconds` | 5 seconds | 0–300 seconds | Re-probe on every render, even after no width was found |
 
+The Git Cache TTL is for output that depends on the index or your files, such as the status and change counts. Output that depends only on the repository's refs (its root, branch, ahead/behind counts and version tags) is kept for a minute instead, or with a TTL of `0` without an age limit, and read again as soon as a commit, push, fetch, tag, branch switch or change to the repository's own config changes it.
+
 Git commands run on cache misses with a five-second timeout. Persistent caches are separate for each repository and working directory, so sessions in different subdirectories do not evict each other's results. The cache lifetime starts when each command finishes, including failed or timed-out commands. Calls are skipped when ccstatusline can determine that the directory is outside any repository. JJ commands also have a five-second timeout. A timed-out command follows the normal missing-data path for its widget.
 
 ### Status line empty in one folder but fine elsewhere

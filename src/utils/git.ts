@@ -13,6 +13,10 @@ import {
     parseFilterConfig,
     type FilterConfigEntry
 } from './git-hardening';
+import {
+    getGitRefsFingerprint,
+    isRefsOnlyGitCommand
+} from './git-refs';
 
 export interface GitChangeCounts {
     insertions: number;
@@ -25,6 +29,7 @@ export interface GitFileStatusCounts {
 }
 
 interface GitRepoMetadata {
+    gitDir: string;
     cachePath: string;
     headMtimeMs: number | null;
     indexMtimeMs: number | null;
@@ -35,6 +40,8 @@ interface GitCacheEntry {
     createdAt: number;
     headMtimeMs: number | null;
     indexMtimeMs: number | null;
+    // The refs a command that reads only refs answered from
+    refs?: string;
 }
 
 interface PersistentGitCache {
@@ -44,6 +51,9 @@ interface PersistentGitCache {
 }
 
 const DEFAULT_GIT_CACHE_TTL_SECONDS = 5;
+// How long output that depends only on refs is reused while they hold still.
+// Bounds what their fingerprint can't see, such as the user's own git config.
+const REFS_CACHE_TTL_MS = 60_000;
 // 2: empty output is stored as '', so null only ever means the command failed
 const GIT_CACHE_SCHEMA_VERSION = 2 as const;
 
@@ -66,6 +76,22 @@ const GIT_COMMAND_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 // every render.
 const gitCommandCache = new Map<string, GitCacheEntry>();
 const filterOverrideCache = new Map<string, string[] | null>();
+
+// Each git command of a draw asks for its repository's refs, so one answer
+// serves the draw. The TUI draws in one process without end, hence the age.
+const REFS_FINGERPRINT_REUSE_MS = 250;
+const refsFingerprintCache = new Map<string, { refs: string | null; at: number }>();
+
+function getRefsFingerprint(gitDir: string, now: number): string | null {
+    const cached = refsFingerprintCache.get(gitDir);
+    if (cached && Math.abs(now - cached.at) < REFS_FINGERPRINT_REUSE_MS) {
+        return cached.refs;
+    }
+
+    const refs = getGitRefsFingerprint(gitDir);
+    refsFingerprintCache.set(gitDir, { refs, at: now });
+    return refs;
+}
 
 // Commands that re-read work tree files, and so can run filter drivers, with the
 // options that keep them from running external diff tools or recursing into
@@ -259,12 +285,14 @@ function readRepositoryFilterConfig(cwd: string | undefined): FilterConfigEntry[
 }
 
 /**
- * Forgets which filter drivers each repository configures. The answer has no
- * expiry, so the render server, which outlives a render, asks again for each
- * request: a filter driver added since must not run.
+ * Forgets which filter drivers each repository configures, and what its refs
+ * were. The render server, which outlives a render, asks again for each
+ * request: a filter driver added since must not run, and a ref changed since
+ * must show.
  */
-export function resetGitFilterOverrides(): void {
+export function resetGitRunState(): void {
     filterOverrideCache.clear();
+    refsFingerprintCache.clear();
 }
 
 // The -c arguments that turn off the repository's own filter drivers for
@@ -333,6 +361,7 @@ function getGitRepoMetadata(cwd: string | undefined): GitRepoMetadata | null {
     }
 
     return {
+        gitDir,
         cachePath: getCachePath(gitDir, cwd),
         headMtimeMs: getMtimeMs(path.join(gitDir, 'HEAD')),
         indexMtimeMs: getMtimeMs(path.join(gitDir, 'index'))
@@ -405,15 +434,22 @@ function isCacheEntry(value: unknown): value is GitCacheEntry {
     return (typeof entry.output === 'string' || entry.output === null)
         && typeof entry.createdAt === 'number'
         && (typeof entry.headMtimeMs === 'number' || entry.headMtimeMs === null)
-        && (typeof entry.indexMtimeMs === 'number' || entry.indexMtimeMs === null);
+        && (typeof entry.indexMtimeMs === 'number' || entry.indexMtimeMs === null)
+        && (entry.refs === undefined || typeof entry.refs === 'string');
 }
 
 function isCacheEntryFresh(
     entry: GitCacheEntry,
     metadata: GitRepoMetadata | null,
     ttlMs: number,
-    now: number
+    now: number,
+    refs: string | null
 ): boolean {
+    if (entry.refs !== undefined) {
+        return entry.refs === refs
+            && ((ttlMs === 0 && entry.output !== null) || Math.abs(now - entry.createdAt) <= REFS_CACHE_TTL_MS);
+    }
+
     if (metadata) {
         if (entry.headMtimeMs !== metadata.headMtimeMs || entry.indexMtimeMs !== metadata.indexMtimeMs) {
             return false;
@@ -491,7 +527,8 @@ function readPersistentCacheEntry(
     cacheKey: string,
     cwd: string | undefined,
     ttlMs: number,
-    now: number
+    now: number,
+    refs: string | null
 ): GitCacheEntry | null {
     if (!metadata) {
         return null;
@@ -503,7 +540,7 @@ function readPersistentCacheEntry(
     }
 
     const entry = cache.entries[cacheKey];
-    if (!entry || !isCacheEntryFresh(entry, metadata, ttlMs, now)) {
+    if (!entry || !isCacheEntryFresh(entry, metadata, ttlMs, now, refs)) {
         return null;
     }
 
@@ -573,13 +610,15 @@ export function runGitArgs(args: string[], context: RenderContext, cacheCommand?
 
 // Cached as printed: '' when git printed nothing, null when it failed
 function runGitArgsEncoded(args: string[], context: RenderContext, cacheCommand: string | undefined, encoding: 'utf8' | 'latin1'): string | null {
-    const commandToken = cacheCommand ?? args.join('\0');
+    // Arguments without whitespace share their entry with the same command
+    // given as a string
+    const commandToken = cacheCommand ?? args.join(args.some(arg => /\s/.test(arg)) ? '\0' : ' ');
     // Byte-preserving output must never reuse an older, lossy UTF-8 entry.
     const cacheToken = encoding === 'utf8' ? commandToken : `${encoding}\0${commandToken}`;
     return runCachedGit(context, cacheToken, (cwd) => {
         const rawOutput = execGit(args, cwd, encoding);
         return encoding === 'utf8' ? rawOutput.trimEnd() : rawOutput;
-    });
+    }, isRefsOnlyGitCommand(args));
 }
 
 // What run makes of git's output in the session's directory, kept under
@@ -587,7 +626,8 @@ function runGitArgsEncoded(args: string[], context: RenderContext, cacheCommand:
 function runCachedGit(
     context: RenderContext,
     cacheToken: string,
-    run: (cwd: string | undefined) => string | null
+    run: (cwd: string | undefined) => string | null,
+    refsOnly = false
 ): string | null {
     const cwd = resolveGitCwd(context);
     const memoryCacheKey = `${cacheToken}|${cwd ?? ''}`;
@@ -601,30 +641,39 @@ function runCachedGit(
 
     const ttlMs = getGitCacheTtlMs(context);
     const now = Date.now();
+    // Taken before git runs, so a ref that changes meanwhile shows next time
+    const refs = refsOnly && metadata ? getRefsFingerprint(metadata.gitDir, now) : null;
 
     // Check cache first
     const memoryEntry = gitCommandCache.get(memoryCacheKey);
-    if (memoryEntry && isCacheEntryFresh(memoryEntry, metadata, ttlMs, now)) {
+    if (memoryEntry && isCacheEntryFresh(memoryEntry, metadata, ttlMs, now, refs)) {
         return memoryEntry.output;
     }
 
-    const persistentEntry = readPersistentCacheEntry(metadata, persistentCacheKey, cwd, ttlMs, now);
+    const persistentEntry = readPersistentCacheEntry(metadata, persistentCacheKey, cwd, ttlMs, now, refs);
     if (persistentEntry) {
         gitCommandCache.set(memoryCacheKey, persistentEntry);
         return persistentEntry.output;
     }
 
     let result: string | null;
+    // A failure is an answer only if git itself gave it (no upstream, no
+    // tags); a timeout or a missing git may be over by the next draw
+    let answered = true;
     try {
         result = run(cwd);
-    } catch {
+    } catch (error) {
         result = null;
+        answered = typeof (error as { status?: unknown }).status === 'number';
     }
 
     // Stamped after the run, so a command slower than the TTL (status in a
     // large repository, or one cut off by the timeout) still gets the full TTL
     // of reuse rather than expiring the moment it returns.
     const entry = createCacheEntry(result, metadata, Date.now());
+    if (refs !== null && answered) {
+        entry.refs = refs;
+    }
     gitCommandCache.set(memoryCacheKey, entry);
     writePersistentCacheEntry(metadata, persistentCacheKey, cwd, entry);
     return result;
@@ -635,7 +684,7 @@ function runCachedGit(
  */
 export function clearGitCache(): void {
     gitCommandCache.clear();
-    filterOverrideCache.clear();
+    resetGitRunState();
 }
 
 export function isInsideGitWorkTree(context: RenderContext): boolean {

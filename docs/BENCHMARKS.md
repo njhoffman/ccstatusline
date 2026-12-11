@@ -5,7 +5,8 @@ process per draw, with your settings (a copy) in your real HOME. It reports what
 costs, what that comes to at each refresh interval, and where a draw's time goes, phase by phase
 and widget by widget, from the timings `CCSTATUSLINE_PROFILE=FILE` makes each render append to
 FILE. Options: `--runs N` (per scenario, default 20), `--intervals 1,2,5,10`, `--samples N` (draws
-per interval, default 8), `--config FILE`, `--transcript FILE`. Run `bun run build` first, and on
+per interval, default 8), `--sessions N` and `--seconds N` (the several-sessions run, default 6 and
+120), `--config FILE`, `--transcript FILE`. Run `bun run build` first, and on
 a quiet machine: other load shows up in the CPU columns.
 
 Each run below is a section, newest first.
@@ -47,6 +48,119 @@ What changed: `node:https` and `https-proxy-agent` load only for a request (an E
 zod's 270 KB of locales; Node's compile cache keeps the compiled bundle between draws. Tried and
 dropped: shortening identifiers (no faster than the minification kept), loading only the
 configured widgets (about 5 ms).
+
+## 2.34.0 to 2.34.1: git calls
+
+Six real sessions (transcripts up to 42 MB), each redrawing every 5 s through one render server for
+90 s, two runs of each version in turn, with separate caches. Counting the calls starts a shell for
+each, which is in the child processes' CPU.
+
+| | 2.34.0 | 2.34.1 |
+| --- | --- | --- |
+| git calls a second | 4.15 | 0.43 |
+| tmux calls a second | 0.37 | 0.11 |
+| Server, one core | 2.5% | 1.4% |
+| Its child processes, one core | 1.4% | 0.1% |
+
+The git cache's 5 s matched the refresh interval, so about every second draw missed it. Commands
+that read only refs now keep their output while the refs hold still.
+
+## 2026-12-11: ccstatusline 2.34.1 (before its version bump)
+
+11th Gen Intel(R) Core(TM) i7-1195G7 @ 2.90GHz (8 threads), Node v24.22.0, linux 7.0.0-48-generic. 20 runs a scenario, 4 draws an interval; transcript 1.5 MB.
+
+### What a process costs
+
+| Scenario | Wall (median) | CPU (median) | CPU (p90) | Reaching main |
+| --- | --- | --- | --- | --- |
+| `--version` (Node and the bundle starting) | 113 ms | 122 ms | 151 ms | - |
+| First draw, cold session caches | 148 ms | 165 ms | 165 ms | 93 ms |
+| Draws back to back | 153 ms | 171 ms | 181 ms | 98 ms |
+| Draws back to back, every widget reusing its output | 140 ms | 156 ms | 162 ms | 98 ms |
+| A draw every 1s | 127 ms | 146 ms | 156 ms | 80 ms |
+| A draw every 5s | 137 ms | 156 ms | 162 ms | 85 ms |
+
+### What a refresh interval costs
+
+CPU per draw at that interval, times the draws a minute; one open session.
+
+| Refresh interval | CPU a draw | CPU a minute | One core |
+| --- | --- | --- | --- |
+| 1s | 146 ms | 8.7 s | 14.6% |
+| 5s | 156 ms | 1.9 s | 3.1% |
+
+### Through the render server
+
+Draws back to back through `ccstatusline-client`: the client's own processes (sh, socat), and the server's CPU per draw.
+
+| | Wall (median) | CPU a draw | One core at 1s |
+| --- | --- | --- | --- |
+| A new process each draw | 153 ms | 171 ms | 17.1% |
+| ccstatusline-client and the server | 14 ms | 11 ms + 8.5 ms = 19 ms | 1.9% |
+
+### Several sessions
+
+6 idle sessions, each in its own clone of this repository and redrawing every 5s, through one render server: 145 draws in 120 s. Counting the processes starts a shell for each, which is in their CPU.
+
+| git calls a second | tmux calls a second | Server, one core | Its child processes, one core |
+| --- | --- | --- | --- |
+| 0.30 | 0.12 | 1.0% | 0.1% |
+
+### Widgets reusing their output
+
+Draws back to back with every widget on an hour's refresh interval (refreshSeconds 3600), so each shows its last output; what is left is Node starting and the data every draw loads before any widget renders.
+
+| Phase | Every widget renders | Every widget reuses |
+| --- | --- | --- |
+| Reaching main (Node, bundle) | 98 ms | 98 ms |
+| stdin | 3.8 ms | 3.8 ms |
+| parse | 4.4 ms | 4.4 ms |
+| settings | 6.4 ms | 6.3 ms |
+| data | 4.9 ms | 4.9 ms |
+| context | 0.5 ms | 0.7 ms |
+| widgets | 18 ms | 5.8 ms |
+| layout | 2.3 ms | 2.8 ms |
+| Total to the last line | 138 ms | 127 ms |
+| CPU a draw | 171 ms | 156 ms |
+
+### Where a draw's time goes
+
+Medians over the draws after the first; the first draw's in the last column.
+
+| Phase | Median | First draw |
+| --- | --- | --- |
+| Reaching main (Node, bundle) | 95 ms | 93 ms |
+| stdin | 3.7 ms | 3.9 ms |
+| parse | 4.3 ms | 4.4 ms |
+| settings | 6.1 ms | 6.4 ms |
+| data | 5.0 ms | 5.1 ms |
+| context | 0.5 ms | 0.4 ms |
+| widgets | 18 ms | 18 ms |
+| layout | 2.2 ms | 2.1 ms |
+| Total to the last line | 136 ms | 134 ms |
+
+### Widgets
+
+Each widget's render (data the whole draw shares, such as the transcript scan and usage, is in the data phase). Slowest first.
+
+| Widget | Median | p90 | Max | First draw |
+| --- | --- | --- | --- | --- |
+| test-progress | 3.2 ms | 3.7 ms | 8.6 ms | 3.6 ms |
+| git-root-dir | 2.4 ms | 2.7 ms | 2.8 ms | 2.3 ms |
+| project-version | 1.4 ms | 1.6 ms | 1.7 ms | 1.4 ms |
+| context-bar | 1.1 ms | 1.2 ms | 1.2 ms | 1.0 ms |
+| remote-control-status | 0.9 ms | 1.0 ms | 1.1 ms | 0.9 ms |
+| git-ahead-behind | 0.5 ms | 0.7 ms | 0.7 ms | 0.5 ms |
+| ssh-status | 0.4 ms | 0.5 ms | 0.5 ms | 0.4 ms |
+| session-usage | 0.4 ms | 0.5 ms | 0.5 ms | 0.4 ms |
+| git-branch | 0.4 ms | 0.5 ms | 0.5 ms | 0.4 ms |
+| reset-timer | 0.4 ms | 0.4 ms | 0.4 ms | 0.4 ms |
+| cache-hit-rate | 0.2 ms | 0.2 ms | 0.3 ms | 0.2 ms |
+| current-working-dir | 0.1 ms | 0.2 ms | 0.2 ms | 0.1 ms |
+| total-speed | 0.1 ms | 0.1 ms | 0.1 ms | 0.1 ms |
+| model | 0.1 ms | 0.1 ms | 0.1 ms | 0.1 ms |
+| ssh-status | 0.1 ms | 0.1 ms | 0.2 ms | 0.1 ms |
+| session-name | 0.0 ms | 0.0 ms | 0.1 ms | 0.0 ms |
 
 ## 2026-12-04: ccstatusline 2.32.0
 11th Gen Intel(R) Core(TM) i7-1195G7 @ 2.90GHz (8 threads), Node v24.22.0, linux 7.0.0-44-generic. 20 runs a scenario, 8 draws an interval; transcript 13.0 MB.

@@ -608,6 +608,93 @@ describe('git utils', () => {
         });
     });
 
+    describe('commands that read only refs', () => {
+        const DESCRIBE = 'describe --tags';
+
+        function setup() {
+            useTempHome();
+            const { root, indexPath } = createGitRepo();
+            const gitDir = path.join(root, '.git');
+            fs.mkdirSync(path.join(gitDir, 'refs', 'tags'), { recursive: true });
+            const now = vi.spyOn(Date, 'now').mockReturnValue(100_000);
+            const context: RenderContext = { data: { cwd: root }, gitCacheTtlSeconds: 5 };
+            return { context, gitDir, indexPath, now };
+        }
+
+        function later(now: ReturnType<typeof setup>['now'], ms: number): void {
+            now.mockReturnValue(100_000 + ms);
+            // As the next process would, read what the last one saved
+            clearGitCache();
+        }
+
+        it('keep their output past the TTL and an index change while refs hold still', () => {
+            const { context, indexPath, now } = setup();
+            mockExecFileSync.mockReturnValue('v1\n');
+            expect(runGit(DESCRIBE, context)).toBe('v1');
+            touch(indexPath, 5_000);
+            later(now, 60_000);
+            expect(runGit(DESCRIBE, context)).toBe('v1');
+            expect(mockExecFileSync.mock.calls.length).toBe(1);
+        });
+
+        it('run again a minute later all the same', () => {
+            const { context, now } = setup();
+            mockExecFileSync.mockReturnValue('v1\n');
+            runGit(DESCRIBE, context);
+            later(now, 60_001);
+            runGit(DESCRIBE, context);
+            expect(mockExecFileSync.mock.calls.length).toBe(2);
+        });
+
+        it('run again as soon as a ref changes, within the TTL', () => {
+            const { context, gitDir, now } = setup();
+            mockExecFileSync.mockReturnValueOnce('v1\n');
+            expect(runGit(DESCRIBE, context)).toBe('v1');
+            touch(path.join(gitDir, 'refs', 'tags'), 5_000);
+            later(now, 1);
+            mockExecFileSync.mockReturnValueOnce('v2\n');
+            expect(runGit(DESCRIBE, context)).toBe('v2');
+        });
+
+        it('leave work tree commands to the TTL', () => {
+            const { context, now } = setup();
+            mockExecFileSync.mockReturnValue(' M a\0');
+            runGit('status --porcelain -z', context);
+            later(now, 5_001);
+            runGit('status --porcelain -z', context);
+            expect(mockExecFileSync.mock.calls.length).toBe(2);
+        });
+
+        it('keep a failure git reported, but not a timeout', () => {
+            const { context, now } = setup();
+            mockExecFileSync.mockImplementationOnce(() => { throw Object.assign(new Error('no upstream'), { status: 128 }); });
+            expect(runGit('rev-list --count HEAD', context)).toBeNull();
+            mockExecFileSync.mockImplementationOnce(() => { throw Object.assign(new Error('timed out'), { status: null }); });
+            expect(runGit(DESCRIBE, context)).toBeNull();
+
+            later(now, 5_001);
+            mockExecFileSync.mockReturnValue('1\n');
+            expect(runGit('rev-list --count HEAD', context)).toBeNull();
+            expect(runGit(DESCRIBE, context)).toBe('1');
+        });
+
+        it('share one entry between the string and argument list forms', () => {
+            const { context } = setup();
+            mockExecFileSync.mockReturnValue('/repo\n');
+            runGit('rev-parse --show-toplevel', context);
+            runGitArgs(['rev-parse', '--show-toplevel'], context);
+            expect(mockExecFileSync.mock.calls.length).toBe(1);
+        });
+
+        it('keep arguments with spaces apart from split ones', () => {
+            const { context } = setup();
+            mockExecFileSync.mockReturnValue('x\n');
+            runGitArgs(['tag', '--list', 'a b'], context);
+            runGit('tag --list a b', context);
+            expect(mockExecFileSync.mock.calls.length).toBe(2);
+        });
+    });
+
     describe('runGit outside a repository', () => {
         const ORIGINAL_GIT_DIR = process.env.GIT_DIR;
 
