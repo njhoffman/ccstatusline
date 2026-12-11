@@ -92,7 +92,12 @@ async function main() {
 
     // The render server ccstatusline-client talks to (see utils/render-server.ts)
     if (process.argv.includes(SERVE_FLAG)) {
-        await serve({ socketPath: getSocketPath(), render: runPiped, entryFile: process.argv[1] ?? null });
+        try {
+            await serve({ socketPath: getSocketPath(), render: runPiped, entryFile: process.argv[1] ?? null });
+        } catch (error) {
+            console.error(error instanceof Error ? error.message : String(error));
+            process.exit(1);
+        }
         process.exit(0);
     }
 

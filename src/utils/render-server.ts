@@ -11,8 +11,7 @@ import { resetRunState } from './run-state';
 // The render server: one long-lived process per user that renders status
 // lines for ccstatusline-client, so a draw costs a small shell script instead
 // of starting Node. It listens on a Unix socket in a directory only the user
-// can enter, and
-// renders one request at a time, because a render reads process.env and the
+// can enter, and renders one request at a time, because a render reads process.env and the
 // working directory, which it sets to the client's for each request. It exits
 // after ten idle minutes, and after answering a request once dist/ has been
 // rebuilt; the client then draws on its own and starts a new one.
@@ -59,9 +58,34 @@ function takeStartLock(lockPath: string): boolean {
     return false;
 }
 
+function getDefaultSocketPath(): string {
+    return path.join(os.homedir(), '.cache', 'ccstatusline', 'render', 'server.sock');
+}
+
 export function getSocketPath(env: NodeJS.ProcessEnv = process.env): string {
     const configured = env[SOCKET_ENV];
-    return configured !== undefined && configured !== '' ? configured : path.join(os.homedir(), '.cache', 'ccstatusline', 'render', 'server.sock');
+    return configured !== undefined && configured !== '' ? configured : getDefaultSocketPath();
+}
+
+/**
+ * Makes sure only the user can enter the socket's directory: a socket's own mode
+ * is not honored everywhere. ccstatusline's own directory, or one created here, is
+ * made so. Any other existing one (the home directory, /tmp) keeps its mode, and
+ * is turned down when others can enter it.
+ */
+export function preparePrivateSocketDirectory(socketPath: string, ownSocketPath = getDefaultSocketPath()): void {
+    const directory = path.dirname(socketPath);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    if (socketPath === ownSocketPath) {
+        fs.chmodSync(directory, 0o700);
+        return;
+    }
+
+    const { mode, uid } = fs.statSync(directory);
+    const othersCanEnter = (mode & 0o011) !== 0;
+    if (othersCanEnter || (process.getuid && uid !== process.getuid())) {
+        throw new Error(`The render server will not listen in ${directory}, which other users can enter. Point ${SOCKET_ENV} at a socket in a directory of your own with mode 700.`);
+    }
 }
 
 export interface RenderRequest {
@@ -166,12 +190,12 @@ export interface ServeOptions {
     idleMs?: number;
 }
 
-/** Serves until idle or rebuilt; resolves at once when another server already answers. */
+/**
+ * Serves until idle or rebuilt; resolves at once when another server already answers,
+ * and rejects when other users can enter the socket's directory.
+ */
 export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }: ServeOptions): Promise<void> {
-    // The directory keeps other users out: a socket's own mode is not honored everywhere
-    const socketDir = path.dirname(socketPath);
-    fs.mkdirSync(socketDir, { recursive: true, mode: 0o700 });
-    fs.chmodSync(socketDir, 0o700);
+    preparePrivateSocketDirectory(socketPath);
     // Another server is starting: the next draw uses that one
     const startLock = `${socketPath}.starting`;
     if (!takeStartLock(startLock)) {

@@ -16,6 +16,7 @@ import {
     answerRequest,
     getSocketPath,
     parseRequest,
+    preparePrivateSocketDirectory,
     serve
 } from '../render-server';
 
@@ -164,7 +165,7 @@ describe('serve', () => {
     });
 
     it('starts one server when two start together beside a stale socket', async () => {
-        fs.mkdirSync(path.dirname(socketPath), { recursive: true });
+        fs.mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o700 });
         fs.writeFileSync(socketPath, '');
         const done: string[] = [];
         const first = serve({ socketPath, entryFile: null, idleMs: 600, render: () => Promise.resolve(ok('first\n')) }).then(() => { done.push('first'); });
@@ -181,7 +182,7 @@ describe('serve', () => {
 
     it('takes over a start lock left by a server that died while starting', async () => {
         const lock = `${socketPath}.starting`;
-        fs.mkdirSync(lock, { recursive: true });
+        fs.mkdirSync(lock, { recursive: true, mode: 0o700 });
         const old = new Date(Date.now() - 60_000);
         fs.utimesSync(lock, old, old);
 
@@ -203,6 +204,51 @@ describe('serve', () => {
         expect(await send(socketPath, request({ cwd: dir, env, input: '' }))).toBe('ok\nline\n');
         await served;
         expect(fs.existsSync(socketPath)).toBe(false);
+    });
+});
+
+describe('preparePrivateSocketDirectory', () => {
+    const onPosix = process.platform === 'win32' ? it.skip : it;
+    let dir: string;
+    const modeOf = (directory: string) => fs.statSync(directory).mode & 0o777;
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccsl-socket-dir-'));
+    });
+
+    afterEach(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    onPosix('creates a missing directory for the user alone', () => {
+        const socketPath = path.join(dir, 'new', 'x.sock');
+        preparePrivateSocketDirectory(socketPath);
+        expect(modeOf(path.dirname(socketPath))).toBe(0o700);
+    });
+
+    onPosix('turns down an existing directory others can enter, and leaves its mode alone', async () => {
+        const socketPath = path.join(dir, 'x.sock');
+        for (const mode of [0o755, 0o710, 0o701]) {
+            fs.chmodSync(dir, mode);
+            expect(() => { preparePrivateSocketDirectory(socketPath); }).toThrow('other users can enter');
+            expect(modeOf(dir)).toBe(mode);
+        }
+        const error = await serve({ socketPath, entryFile: null, render: () => Promise.resolve(ok('x')) }).catch((thrown: unknown) => thrown);
+        expect(error).toBeInstanceOf(Error);
+        expect(fs.readdirSync(dir)).toEqual([]);
+    });
+
+    onPosix('takes an existing directory that only the user can enter', () => {
+        fs.chmodSync(dir, 0o700);
+        preparePrivateSocketDirectory(path.join(dir, 'x.sock'));
+        expect(modeOf(dir)).toBe(0o700);
+    });
+
+    onPosix('closes ccstatusline\'s own directory to others', () => {
+        const socketPath = path.join(dir, 'server.sock');
+        fs.chmodSync(dir, 0o755);
+        preparePrivateSocketDirectory(socketPath, socketPath);
+        expect(modeOf(dir)).toBe(0o700);
     });
 });
 

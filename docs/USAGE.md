@@ -291,7 +291,7 @@ Claude Code starts its status line command afresh for every draw, and starting N
 `just install` links `ccstatusline-client` beside `ccstatusline` in `~/.local/bin`; elsewhere, run `dist/ccstatusline-client` by its path.
 
 - The first draw starts the server in the background and draws as `ccstatusline` would. So does any draw the server can't answer, and every draw when `socat` isn't installed, so the status line never depends on the server.
-- One server serves every session: each draw sends its working directory, environment and `--config`, and the server renders it as a new process would, one draw at a time. It listens on `~/.cache/ccstatusline/render/server.sock` (or `CCSTATUSLINE_SOCKET`), in a directory only you can open.
+- One server serves every session: each draw sends its working directory, environment and `--config`, and the server renders it as a new process would, one draw at a time. It listens on `~/.cache/ccstatusline/render/server.sock` (or `CCSTATUSLINE_SOCKET`), in a directory only you can open. A `CCSTATUSLINE_SOCKET` in an existing directory that other users can enter, such as `/tmp`, is turned down: every draw then runs `ccstatusline` itself, and `ccstatusline --serve` says why.
 - A server busy with another session's draw (a slow custom command, a usage request on a slow network) gets `CCSTATUSLINE_CLIENT_TIMEOUT` seconds to answer, 2 by default; then the draw runs on its own, so one session's slow draw can't hold up the others.
 - It exits after ten minutes without a draw, and after the next draw once ccstatusline has been rebuilt, so a new build takes over by itself. Changes to the settings show at the next draw, as before.
 - Anything but a status line (the TUI, `--hook`) goes straight to `ccstatusline`.
