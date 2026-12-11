@@ -49,6 +49,18 @@ zod's 270 KB of locales; Node's compile cache keeps the compiled bundle between 
 dropped: shortening identifiers (no faster than the minification kept), loading only the
 configured widgets (about 5 ms).
 
+## 2.34.1 to 2.35.0: the client and subagent transcripts
+
+The same six sessions and method as the section below, with the client counted too; two runs of each
+version in turn, under Node 26 on a machine that was throttling (89-98 C), so compare within this table.
+
+| | 2.34.1 | 2.35.0 |
+| --- | --- | --- |
+| Client, CPU a draw | 14 and 20 ms | 0.8 and 0.9 ms |
+| Server, one core | 1.8% and 2.7% | 0.9% and 1.0% |
+| Client, server and child processes, one core | 3.6% and 5.5% | 1.1% and 1.5% |
+| Server, CPU a draw with a 43 MB transcript and 4 subagents | 25 ms | 9 ms |
+
 ## 2.34.0 to 2.34.1: git calls
 
 Six real sessions (transcripts up to 42 MB), each redrawing every 5 s through one render server for

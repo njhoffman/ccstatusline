@@ -78,6 +78,10 @@ interface TranscriptEntry {
     message?: { model?: unknown } | null;
 }
 
+// The answer for each transcript as it last stood: a draw asks more than once,
+// and an idle session's draws all get the same one
+const lastResponseCache = new Map<string, { stamp: string; atMs: number | undefined }>();
+
 // When the transcript's last API response was written. Prompts, tool results
 // and local commands are written too, with no new percent behind them, and so
 // are the assistant messages Claude Code makes up itself (an API error's, say).
@@ -86,6 +90,24 @@ export function getLastResponseAtMs(transcriptPath: string | undefined): number 
         return undefined;
     }
 
+    let stamp: string;
+    try {
+        const stats = fs.statSync(transcriptPath);
+        stamp = `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`;
+    } catch {
+        return undefined;
+    }
+    const cached = lastResponseCache.get(transcriptPath);
+    if (cached?.stamp === stamp) {
+        return cached.atMs;
+    }
+
+    const atMs = readLastResponseAtMs(transcriptPath);
+    lastResponseCache.set(transcriptPath, { stamp, atMs });
+    return atMs;
+}
+
+function readLastResponseAtMs(transcriptPath: string): number | undefined {
     try {
         for (const line of iterateJsonlLinesReverseSync(transcriptPath)) {
             const entry = parseJsonlLine(line) as TranscriptEntry | null;

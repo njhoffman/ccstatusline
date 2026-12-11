@@ -3,6 +3,8 @@ import { StringDecoder } from 'node:string_decoder';
 
 /** Read size for both sync iterators. Exported so tests size records against it rather than a copy. */
 export const JSONL_READ_CHUNK_BYTES = 1024 * 1024;
+// Reading from the end starts smaller: the record wanted is mostly among the last few
+const REVERSE_FIRST_READ_BYTES = 64 * 1024;
 
 /**
  * Splits byte chunks using JSONL's LF delimiter without interpreting Unicode
@@ -182,8 +184,8 @@ export function* iterateJsonlLinesReverseSync(filePath: string): Generator<strin
         const segments: Buffer[] = [];
         let totalBytes = 0;
 
-        while (position > 0) {
-            const readSize = Math.min(JSONL_READ_CHUNK_BYTES, position);
+        for (let nextRead = REVERSE_FIRST_READ_BYTES; position > 0; nextRead = Math.min(nextRead * 2, JSONL_READ_CHUNK_BYTES)) {
+            const readSize = Math.min(nextRead, position);
             position -= readSize;
 
             const chunk = Buffer.allocUnsafe(readSize);
@@ -265,7 +267,9 @@ function normalizeLine(bytes: Buffer, isFileStart: boolean): string | null {
 export function readJsonlLinesFrom(filePath: string, start: number, onLine: (line: string) => void): JsonlRangeResult {
     const fd = fs.openSync(filePath, 'r');
     try {
-        const scratch = Buffer.allocUnsafe(JSONL_READ_CHUNK_BYTES);
+        // One byte over what is left, so a file that holds still ends in one short read
+        const left = Math.max(0, fs.fstatSync(fd).size - start);
+        const scratch = Buffer.allocUnsafe(Math.min(left + 1, JSONL_READ_CHUNK_BYTES));
         const pending: Buffer[] = [];
         let pendingBytes = 0;
         let position = start;

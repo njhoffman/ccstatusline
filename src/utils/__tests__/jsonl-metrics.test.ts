@@ -1959,6 +1959,33 @@ describe('jsonl transcript metrics', () => {
         });
     });
 
+    it('gives the same metrics on every draw for subagents that share a response', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-jsonl-speed-'));
+        tempRoots.push(root);
+        const transcriptPath = path.join(root, 'main.jsonl');
+        const subagentsDir = path.join(root, 'subagents');
+        fs.mkdirSync(subagentsDir, { recursive: true });
+        fs.writeFileSync(transcriptPath, ['a', 'b'].map(agentId => JSON.stringify({ type: 'progress', data: { agentId } })).join('\n'));
+
+        const response = (second: number, output: number) => [
+            makeTranscriptLine({ timestamp: `2026-01-01T10:00:${second}.000Z`, type: 'user', isSidechain: true }),
+            makeTranscriptLine({ timestamp: `2026-01-01T10:00:${second + 5}.000Z`, type: 'assistant', messageId: 'msg-shared', input: 10, output, isSidechain: true })
+        ];
+        fs.writeFileSync(path.join(subagentsDir, 'agent-a.jsonl'), response(10, 20).join('\n'));
+        const otherPath = path.join(subagentsDir, 'agent-b.jsonl');
+        fs.writeFileSync(otherPath, response(30, 90).join('\n'));
+
+        const draw = () => getSpeedMetrics(transcriptPath, { includeSubagents: true });
+        const first = await draw();
+        expect(first).toEqual(expect.objectContaining({ requestCount: 1, outputTokens: 90, totalDurationMs: 10000 }));
+        expect(await draw()).toEqual(first);
+
+        // Folding the second file's response must not have changed what is
+        // kept of the first one's
+        fs.writeFileSync(otherPath, '');
+        expect(await draw()).toEqual(expect.objectContaining({ requestCount: 1, outputTokens: 20, totalDurationMs: 5000 }));
+    });
+
     it('applies window filtering to aggregated subagent speed metrics', async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-jsonl-speed-'));
         tempRoots.push(root);

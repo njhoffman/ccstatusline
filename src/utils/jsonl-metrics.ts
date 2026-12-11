@@ -535,10 +535,37 @@ function foldRepeatedSpeedRequest(previous: SpeedRequest, request: SpeedRequest)
     previous.intervals.push(...request.intervals);
 }
 
+// A subagent's transcript holds still once it finishes, and its session's
+// draws would otherwise parse it over again
+const subagentSpeedCache = new Map<string, { stamp: string; metrics: CollectedSpeedMetrics }>();
+const SUBAGENT_SPEED_CACHE_MAX = 500;
+
+async function getSubagentSpeedMetrics(filePath: string): Promise<CollectedSpeedMetrics> {
+    // Before the read, so a file that grows meanwhile is read again
+    const stats = fs.statSync(filePath);
+    const stamp = `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`;
+    const cached = subagentSpeedCache.get(filePath);
+    if (cached?.stamp === stamp) {
+        return cached.metrics;
+    }
+
+    const { requests, latestTimestampMs } = await collectSpeedMetricsFromFile(filePath, false);
+    const metrics = { requests, latestTimestampMs };
+    subagentSpeedCache.delete(filePath);
+    subagentSpeedCache.set(filePath, { stamp, metrics });
+    if (subagentSpeedCache.size > SUBAGENT_SPEED_CACHE_MAX) {
+        const [oldest] = subagentSpeedCache.keys();
+        if (oldest !== undefined) {
+            subagentSpeedCache.delete(oldest);
+        }
+    }
+    return metrics;
+}
+
 function mergeCollectedSpeedMetrics(parts: CollectedSpeedMetrics[]): CollectedSpeedMetrics {
     const requests: SpeedRequest[] = [];
     let latestTimestampMs: number | null = null;
-    const requestsByMessageId = new Map<string, SpeedRequest>();
+    const requestsByMessageId = new Map<string, { index: number; isCopy: boolean }>();
 
     for (const part of parts) {
         // One push per request: spreading a long transcript's requests into a
@@ -551,14 +578,19 @@ function mergeCollectedSpeedMetrics(parts: CollectedSpeedMetrics[]): CollectedSp
 
             // A forked subagent's transcript opens with a copy of the response
             // that spawned it, so one API call can appear in several files.
-            const previous = requestsByMessageId.get(request.messageId);
-            if (previous) {
-                foldRepeatedSpeedRequest(previous, request);
+            const seen = requestsByMessageId.get(request.messageId);
+            const previous = seen && requests[seen.index];
+            if (seen && previous) {
+                // The parts may be cached for later draws, so they stay as they are
+                const target = seen.isCopy ? previous : { ...previous, intervals: [...previous.intervals] };
+                seen.isCopy = true;
+                requests[seen.index] = target;
+                foldRepeatedSpeedRequest(target, request);
                 continue;
             }
 
+            requestsByMessageId.set(request.messageId, { index: requests.length, isCopy: false });
             requests.push(request);
-            requestsByMessageId.set(request.messageId, request);
         }
 
         if (part.latestTimestampMs !== null && (latestTimestampMs === null || part.latestTimestampMs > latestTimestampMs)) {
@@ -829,7 +861,7 @@ async function scanTranscript(transcriptPath: string, options: TranscriptScanOpt
                 const subagentPaths = getSubagentTranscriptPaths(transcriptPath, referencedAgentIds);
                 const subagentMetrics = await Promise.all(subagentPaths.map(async (subagentPath) => {
                     try {
-                        return await collectSpeedMetricsFromFile(subagentPath, false);
+                        return await getSubagentSpeedMetrics(subagentPath);
                     } catch {
                         return null;
                     }
