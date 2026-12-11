@@ -807,11 +807,14 @@ export function getSandboxConfig(cwd: string = process.cwd()): { enabled: boolea
     return anyFileExisted ? { enabled: false } : null;
 }
 
-const RemoteSessionFileSchema = z.object({
+const SessionManifestSchema = z.object({
     sessionId: z.string().optional(),
     bridgeSessionId: z.string().nullable().optional(),
-    name: z.string().nullable().optional()
+    name: z.string().nullable().optional().catch(undefined),
+    updatedAt: z.number().optional().catch(undefined)
 });
+
+type SessionManifest = z.infer<typeof SessionManifestSchema>;
 
 export interface RemoteControlStatus {
     enabled: boolean;
@@ -842,6 +845,44 @@ export interface RemoteControlStatus {
  * - `name` carries the manifest's session name either way, null when it has none.
  */
 export function getRemoteControlStatus(sessionId: string | undefined): RemoteControlStatus | null {
+    const manifest = findSessionManifest(sessionId);
+    if (manifest === null) {
+        return null;
+    }
+
+    const bridge = manifest.bridgeSessionId;
+    return {
+        enabled: typeof bridge === 'string' && bridge.length > 0,
+        name: getManifestName(manifest)
+    };
+}
+
+/**
+ * The name other Claude Code sessions use to message this one, or null when the
+ * session has no manifest or no name yet.
+ */
+export function getAgentName(sessionId: string | undefined): string | null {
+    const manifest = findSessionManifest(sessionId);
+    return manifest === null ? null : getManifestName(manifest);
+}
+
+function getManifestName(manifest: SessionManifest): string | null {
+    const name = manifest.name?.trim();
+    return name && name.length > 0 ? name : null;
+}
+
+function readSessionManifest(filePath: string): SessionManifest | null {
+    try {
+        const result = SessionManifestSchema.safeParse(JSON.parse(fs.readFileSync(filePath, 'utf-8')));
+        return result.success ? result.data : null;
+    } catch {
+        return null;
+    }
+}
+
+// The session's file in `<config>/sessions/`. A crashed process leaves its file
+// behind, so when several carry the session's id the last updated one counts.
+function findSessionManifest(sessionId: string | undefined): SessionManifest | null {
     if (!sessionId) {
         return null;
     }
@@ -854,37 +895,21 @@ export function getRemoteControlStatus(sessionId: string | undefined): RemoteCon
         return null;
     }
 
+    let newest: SessionManifest | null = null;
     for (const entry of entries) {
         if (!entry.endsWith('.json')) {
             continue;
         }
 
-        let content: string;
-        try {
-            content = fs.readFileSync(path.join(sessionsDir, entry), 'utf-8');
-        } catch {
+        const manifest = readSessionManifest(path.join(sessionsDir, entry));
+        if (manifest?.sessionId !== sessionId) {
             continue;
         }
 
-        let parsed: unknown;
-        try {
-            parsed = JSON.parse(content);
-        } catch {
-            continue;
+        if (newest === null || (manifest.updatedAt ?? 0) > (newest.updatedAt ?? 0)) {
+            newest = manifest;
         }
-
-        const result = RemoteSessionFileSchema.safeParse(parsed);
-        if (!result.success || result.data.sessionId !== sessionId) {
-            continue;
-        }
-
-        const bridge = result.data.bridgeSessionId;
-        const name = result.data.name?.trim();
-        return {
-            enabled: typeof bridge === 'string' && bridge.length > 0,
-            name: name && name.length > 0 ? name : null
-        };
     }
 
-    return null;
+    return newest;
 }
