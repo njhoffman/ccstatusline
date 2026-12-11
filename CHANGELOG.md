@@ -6,6 +6,18 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.34.0] - 2026-12-10
+
+### Added
+
+- Git CI Status shows the jobs of the branch's newest pushed commit when it has no open pull request, so pushes straight to a branch show their CI.
+- Git CI Status can list the jobs by name (`n` in the editor): `✗Build ●Test ✓Lint`.
+- `ccstatusline --test-view toggle` closes the test-progress pane or opens it again, for a tmux key; `-t PANE` names the pane. The Test Progress widget keeps showing the run.
+
+### Changed
+
+- Git CI Status no longer shows a merged or closed pull request's checks when the pushed commit has its own.
+
 ## [2.33.0] - 2026-12-10
 
 ### Added
