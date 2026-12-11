@@ -151,7 +151,7 @@ function drawThroughServer(configArgs: string[], input: string, work: string, ru
         while (!fs.existsSync(socket) && Date.now() < deadline) {
             sleep(0.05);
         }
-        const draw = () => runOnce(configArgs, input, null, ['sh', CLIENT], env);
+        const draw = () => runOnce(configArgs, input, null, [CLIENT], env);
         // The first draw warms the server's caches, as the second draw of a process would
         draw();
         const before = server.pid === undefined ? null : processCpuMs(server.pid);
@@ -225,7 +225,7 @@ function drawSessions(configArgs: string[], transcript: string | null, work: str
         while (!fs.existsSync(socket) && Date.now() < deadline) {
             sleep(0.05);
         }
-        const draw = (input: string) => runOnce(configArgs, input, null, ['sh', CLIENT], env);
+        const draw = (input: string) => runOnce(configArgs, input, null, [CLIENT], env);
         inputs.forEach(draw);
         const cpu = (children: boolean) => server.pid === undefined ? null : processCpuMs(server.pid, children);
         const since = (before: number | null, children: boolean) => {
@@ -353,7 +353,7 @@ function main(): void {
     if (served) {
         const clientCpu = median(served.client.map(run => run.cpuMs));
         const directCpu = median(warm.map(run => run.cpuMs));
-        out('Draws back to back through `ccstatusline-client`: the client\'s own processes (sh, socat), and the server\'s CPU per draw.');
+        out('Draws back to back through `ccstatusline-client`: the client (the script\'s sh and socat, or the compiled one), and the server\'s CPU per draw.');
         out();
         out('| | Wall (median) | CPU a draw | One core at 1s |');
         out('| --- | --- | --- | --- |');

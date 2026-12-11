@@ -10,6 +10,11 @@
 # seconds (default 2) to answer before this draw runs on its own.
 # Anything but a status JSON on stdin (the TUI, --hook, other flags) goes
 # straight to ccstatusline. See src/utils/render-server.ts for the protocol.
+#
+# Where there is a C compiler, the build puts ccstatusline-client.c in this
+# script's place and this beside it as ccstatusline-client.sh, for what the
+# compiled one leaves to it. CCSTATUSLINE_CLIENT_DIRECT is how it says that a
+# server is there and did not draw.
 
 self=$(readlink -f "$0" 2>/dev/null) || self=$0
 dir=${self%/*}
@@ -17,6 +22,8 @@ node=${CCSTATUSLINE_NODE:-node}
 entry=${CCSTATUSLINE_ENTRY:-$dir/ccstatusline.js}
 sock=${CCSTATUSLINE_SOCKET:-$HOME/.cache/ccstatusline/render/server.sock}
 wait=${CCSTATUSLINE_CLIENT_TIMEOUT:-2}
+direct=${CCSTATUSLINE_CLIENT_DIRECT:-}
+unset CCSTATUSLINE_CLIENT_DIRECT
 
 config=
 if [ "$#" -eq 2 ] && [ "$1" = --config ]; then
@@ -29,7 +36,7 @@ fi
 input=$(cat; printf x)
 input=${input%x}
 
-if command -v socat >/dev/null 2>&1; then
+if [ -z "$direct" ] && command -v socat >/dev/null 2>&1; then
     answer=
     listening=no
     if [ -S "$sock" ]; then

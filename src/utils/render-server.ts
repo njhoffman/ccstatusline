@@ -9,7 +9,7 @@ import { initConfigPath } from './config';
 import { resetRunState } from './run-state';
 
 // The render server: one long-lived process per user that renders status
-// lines for ccstatusline-client, so a draw costs a small shell script instead
+// lines for ccstatusline-client, so a draw costs a small client instead
 // of starting Node. It listens on a Unix socket in a directory only the user
 // can enter, and renders one request at a time, because a render reads process.env and the
 // working directory, which it sets to the client's for each request. It exits

@@ -42,7 +42,22 @@ if (!result.success) {
     process.exit(1);
 }
 
-// The render server's client, a shell script, sits beside the entry it runs
+// The render server's client sits beside the entry it runs: a compiled one,
+// with the shell script it falls back on, or where that can't be built, the
+// script alone. CCSTATUSLINE_PORTABLE=1 keeps a build for other machines to the script.
 const client = 'dist/ccstatusline-client';
-copyFileSync('src/ccstatusline-client', client);
-chmodSync(client, 0o755);
+
+function compileClient(): boolean {
+    const compiler = Bun.which('cc');
+    if (process.platform !== 'linux' || process.env.CCSTATUSLINE_PORTABLE === '1' || compiler === null) {
+        return false;
+    }
+    // Linked statically it starts faster, where there is a static libc
+    return [['-static'], []].some(flags => (
+        Bun.spawnSync([compiler, '-O2', '-s', ...flags, '-o', client, 'src/ccstatusline-client.c'], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
+    ));
+}
+
+const script = compileClient() ? `${client}.sh` : client;
+copyFileSync('src/ccstatusline-client', script);
+chmodSync(script, 0o755);

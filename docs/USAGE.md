@@ -294,7 +294,7 @@ The Skills widget reads skill activity recorded by Claude Code hooks, which run 
 
 ## Render Server
 
-Claude Code starts its status line command afresh for every draw, and starting Node and loading ccstatusline is most of what a draw costs (see [docs/BENCHMARKS.md](BENCHMARKS.md)). `ccstatusline-client` draws through a ccstatusline that keeps running instead, so a draw costs a small shell script and `socat`, and the server's render without Node starting: a fifth to a tenth of the CPU. The TUI's "Use existing local install" sets it up when `ccstatusline-client` is on PATH beside `ccstatusline` and `socat` is installed. To switch an install that runs `ccstatusline`, point Claude Code's status line at the client, with the same arguments as before.
+Claude Code starts its status line command afresh for every draw, and starting Node and loading ccstatusline is most of what a draw costs (see [docs/BENCHMARKS.md](BENCHMARKS.md)). `ccstatusline-client` draws through a ccstatusline that keeps running instead, so a draw costs a small client and the server's render without Node starting: a tenth of the CPU or less. On Linux with a C compiler (`cc`), the build compiles the client; elsewhere it is a shell script that uses `socat`. The compiled one leaves everything but the usual draw to that script, `dist/ccstatusline-client.sh`. The TUI's "Use existing local install" sets it up when `ccstatusline-client` is on PATH beside `ccstatusline` and `socat` is installed. To switch an install that runs `ccstatusline`, point Claude Code's status line at the client, with the same arguments as before.
 
 ```json
 "statusLine": { "type": "command", "command": "ccstatusline-client", "padding": 0, "refreshInterval": 5 }
@@ -302,7 +302,7 @@ Claude Code starts its status line command afresh for every draw, and starting N
 
 `just install` links `ccstatusline-client` beside `ccstatusline` in `~/.local/bin`; elsewhere, run `dist/ccstatusline-client` by its path.
 
-- The first draw starts the server in the background and draws as `ccstatusline` would. So does any draw the server can't answer, and every draw when `socat` isn't installed, so the status line never depends on the server.
+- The first draw starts the server in the background and draws as `ccstatusline` would. So does any draw the server can't answer, and every draw of the shell script's when `socat` isn't installed, so the status line never depends on the server.
 - One server serves every session: each draw sends its working directory, environment and `--config`, and the server renders it as a new process would, one draw at a time. It listens on `~/.cache/ccstatusline/render/server.sock` (or `CCSTATUSLINE_SOCKET`), in a directory only you can open. A `CCSTATUSLINE_SOCKET` in an existing directory that other users can enter, such as `/tmp`, is turned down: every draw then runs `ccstatusline` itself, and `ccstatusline --serve` says why.
 - A server busy with another session's draw (a slow custom command, a usage request on a slow network) gets `CCSTATUSLINE_CLIENT_TIMEOUT` seconds to answer, 2 by default; then the draw runs on its own, so one session's slow draw can't hold up the others.
 - It exits after ten minutes without a draw, and after the next draw once ccstatusline has been rebuilt, so a new build takes over by itself. Changes to the settings show at the next draw, as before.

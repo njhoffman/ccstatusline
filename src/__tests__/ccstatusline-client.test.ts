@@ -7,6 +7,7 @@ import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
+    afterAll,
     afterEach,
     beforeEach,
     describe,
@@ -19,7 +20,8 @@ import {
     type RenderRequest
 } from '../utils/render-server';
 
-const CLIENT = path.join(import.meta.dir, '..', 'ccstatusline-client');
+const SCRIPT = path.join(import.meta.dir, '..', 'ccstatusline-client');
+const SOURCE = path.join(import.meta.dir, '..', 'ccstatusline-client.c');
 
 function hasCommand(name: string): boolean {
     return (process.env.PATH ?? '').split(path.delimiter).some(dir => fs.existsSync(path.join(dir, name)));
@@ -28,12 +30,34 @@ function hasCommand(name: string): boolean {
 // The client draws through socat; without it there is nothing of its own to test
 const describeWithSocat = hasCommand('socat') ? describe : describe.skip;
 
+// The compiled client, with the script it falls back on beside it as the build leaves them
+let compiledDir: string | null = null;
+if (process.platform === 'linux' && hasCommand('cc')) {
+    compiledDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccsl-compiled-')));
+    const built = spawnSync('cc', ['-O2', '-Wall', '-Wextra', '-Werror', '-o', path.join(compiledDir, 'ccstatusline-client'), SOURCE], { encoding: 'utf8' });
+    if (built.status !== 0) {
+        throw new Error(built.stderr);
+    }
+    fs.copyFileSync(SCRIPT, path.join(compiledDir, 'ccstatusline-client.sh'));
+    fs.chmodSync(path.join(compiledDir, 'ccstatusline-client.sh'), 0o755);
+}
+const CLIENTS: [string, string[]][] = [
+    ['script', ['sh', SCRIPT]],
+    ...(compiledDir ? [['compiled', [path.join(compiledDir, 'ccstatusline-client')]] satisfies [string, string[]]] : [])
+];
+
+afterAll(() => {
+    if (compiledDir) {
+        fs.rmSync(compiledDir, { recursive: true, force: true });
+    }
+});
+
 interface Run {
     stdout: string;
     code: number | null;
 }
 
-describeWithSocat('ccstatusline-client', () => {
+describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
     let dir: string;
     let socketPath: string;
     let server: net.Server | null;
@@ -81,7 +105,8 @@ describeWithSocat('ccstatusline-client', () => {
 
     function runClient(args: string[], input: string, env: Record<string, string> = {}): Promise<Run> {
         return new Promise((resolve) => {
-            const child = spawn('sh', [CLIENT, ...args], {
+            const [program = '', ...programArgs] = command;
+            const child = spawn(program, [...programArgs, ...args], {
                 cwd: dir,
                 env: {
                     PATH: process.env.PATH ?? '',
@@ -168,6 +193,30 @@ describeWithSocat('ccstatusline-client', () => {
             await new Promise(resolve => setTimeout(resolve, 20));
         }
         expect(fs.existsSync(path.join(dir, 'started'))).toBe(true);
+    });
+
+    it('carries a status JSON and an answer far larger than a pipe holds', async () => {
+        const text = 'x'.repeat(1024 * 1024);
+        await startServer(`ok\n${text}`);
+        const run = await runClient([], text, { WITH_NEWLINE: 'a\nb' });
+
+        expect(run.stdout === text).toBe(true);
+        expect(received[0]?.input === text).toBe(true);
+        expect(received[0]?.env.WITH_NEWLINE).toBe('a\nb');
+
+        // And when it draws itself, after reading the status JSON
+        fs.rmSync(socketPath, { force: true });
+        const own = await runClient([], text);
+        expect(own.stdout === `ccstatusline :${text}`).toBe(true);
+    });
+
+    it.skipIf(kind === 'script')('draws itself when the server stops partway through its answer', async () => {
+        server = net.createServer((connection) => { connection.write('ok\nhalf'); });
+        const listening = server;
+        await new Promise<void>((resolve) => { listening.listen(socketPath, resolve); });
+
+        const run = await runClient([], '{}', { CCSTATUSLINE_CLIENT_TIMEOUT: '0.3' });
+        expect(run.stdout).toBe('ccstatusline :{}');
     });
 
     it('hands any other arguments straight to ccstatusline', async () => {
