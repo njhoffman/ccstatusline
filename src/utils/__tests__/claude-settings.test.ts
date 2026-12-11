@@ -33,6 +33,7 @@ import {
     isClaudeCodeVersionAtLeast,
     isInstalled,
     isKnownCommand,
+    isRenderServerClientAvailable,
     loadClaudeSettings,
     loadClaudeSettingsSync,
     saveClaudeSettings,
@@ -40,6 +41,7 @@ import {
     uninstallStatusLine
 } from '../claude-settings';
 import * as config from '../config';
+import * as globalCommandResolution from '../global-command-resolution';
 
 const ORIGINAL_CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
 let testClaudeConfigDir = '';
@@ -229,7 +231,53 @@ describe('isKnownCommand', () => {
     });
 });
 
+describe('isRenderServerClientAvailable', () => {
+    const onPosix = process.platform === 'win32' ? it.skip : it;
+
+    // Fake executables, each resolving to the file it names under the test's directory
+    function mockPath(commands: Record<string, string>): void {
+        for (const file of Object.values(commands)) {
+            const target = path.join(testClaudeConfigDir, file);
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, '');
+        }
+        vi.spyOn(globalCommandResolution, 'getCommandResolutionPaths').mockImplementation((command) => {
+            const file = commands[command];
+            return file === undefined ? [] : [path.join(testClaudeConfigDir, file)];
+        });
+    }
+
+    onPosix('takes a client beside ccstatusline, with socat', () => {
+        mockPath({ 'ccstatusline': 'dist/ccstatusline.js', 'ccstatusline-client': 'dist/ccstatusline-client', 'socat': 'bin/socat' });
+        expect(isRenderServerClientAvailable()).toBe(true);
+    });
+
+    onPosix('follows links to see that both belong to one build', () => {
+        mockPath({ 'ccstatusline': 'dist/ccstatusline.js', 'ccstatusline-client': 'bin/client-dir/placeholder', 'socat': 'bin/socat' });
+        const link = path.join(testClaudeConfigDir, 'bin/client-dir/placeholder');
+        fs.writeFileSync(path.join(testClaudeConfigDir, 'dist/ccstatusline-client'), '');
+        fs.rmSync(link);
+        fs.symlinkSync(path.join(testClaudeConfigDir, 'dist/ccstatusline-client'), link);
+        expect(isRenderServerClientAvailable()).toBe(true);
+    });
+
+    const unavailable: [string, Record<string, string>][] = [
+        ['without socat', { 'ccstatusline': 'dist/ccstatusline.js', 'ccstatusline-client': 'dist/ccstatusline-client' }],
+        ['without the client', { ccstatusline: 'dist/ccstatusline.js', socat: 'bin/socat' }],
+        ['without either', { socat: 'bin/socat' }],
+        ['with the client of another copy', { 'ccstatusline': 'dist/ccstatusline.js', 'ccstatusline-client': 'other/ccstatusline-client', 'socat': 'bin/socat' }]
+    ];
+    it.each(unavailable)('is off %s', (_label, commands) => {
+        mockPath(commands);
+        expect(isRenderServerClientAvailable()).toBe(false);
+    });
+});
+
 describe('classifyInstallation', () => {
+    it.each(['ccstatusline-client', '/repo/dist/ccstatusline-client --config /tmp/s.json'])('classifies the render server\'s client %s as self-managed', (command) => {
+        expect(classifyInstallation(command)).toEqual({ method: 'self-managed', packageManager: 'unknown' });
+    });
+
     it('classifies existing npx latest commands as auto-update npm', () => {
         expect(classifyInstallation(CCSTATUSLINE_COMMANDS.NPM)).toEqual({
             method: 'auto-update',
@@ -335,6 +383,13 @@ describe('buildCommand via installStatusLine', () => {
         vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
         vi.spyOn(config, 'getConfigPath').mockReturnValue('/my path/settings.json');
         expect(buildStatusLineCommand('global')).toBe(`${CCSTATUSLINE_COMMANDS.GLOBAL} --config '/my path/settings.json'`);
+    });
+
+    it('should install the render server\'s client and recognize it', async () => {
+        await installStatusLine({ commandMode: 'client' });
+
+        expect(readInstalledCommand()).toBe(`ccstatusline-client --config ${config.getConfigPath()}`);
+        expect(await isInstalled()).toBe(true);
     });
 
     it('should install global command for pinned installs and save metadata', async () => {

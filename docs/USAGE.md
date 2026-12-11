@@ -282,7 +282,7 @@ The Skills widget reads skill activity recorded by Claude Code hooks, which run 
 
 ## Render Server
 
-Claude Code starts its status line command afresh for every draw, and starting Node and loading ccstatusline is most of what a draw costs (see [docs/BENCHMARKS.md](BENCHMARKS.md)). `ccstatusline-client` draws through a ccstatusline that keeps running instead, so a draw costs a small shell script and `socat`, and the server's render without Node starting: a fifth to a tenth of the CPU. It is opt-in: point Claude Code's status line at the client, with the same arguments as before.
+Claude Code starts its status line command afresh for every draw, and starting Node and loading ccstatusline is most of what a draw costs (see [docs/BENCHMARKS.md](BENCHMARKS.md)). `ccstatusline-client` draws through a ccstatusline that keeps running instead, so a draw costs a small shell script and `socat`, and the server's render without Node starting: a fifth to a tenth of the CPU. The TUI's "Use existing local install" sets it up when `ccstatusline-client` is on PATH beside `ccstatusline` and `socat` is installed. To switch an install that runs `ccstatusline`, point Claude Code's status line at the client, with the same arguments as before.
 
 ```json
 "statusLine": { "type": "command", "command": "ccstatusline-client", "padding": 0, "refreshInterval": 5 }

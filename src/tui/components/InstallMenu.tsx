@@ -34,6 +34,7 @@ export interface InstallSelection {
 export interface InstallMenuProps {
     commandAvailability: PackageCommandAvailability;
     localCommandAvailable?: boolean;
+    clientAvailable?: boolean;
     currentVersion: string;
     existingStatusLine: string | null;
     onSelect: (selection: InstallSelection) => void;
@@ -47,11 +48,13 @@ const AUTO_UPDATE_DESCRIPTION = 'Runs `@latest` through npx/bunx. Stays current 
 
 const LOCAL_DESCRIPTION = 'Claude Code runs the `ccstatusline` already on your PATH (for example a local build or linked checkout). Nothing is installed or updated; you manage that binary yourself.';
 
+const LOCAL_CLIENT_DESCRIPTION = 'Claude Code runs the `ccstatusline-client` already on your PATH, which draws through a render server instead of starting Node each time. Nothing is installed or updated; you manage that binary yourself.';
+
 function getPinnedDescription(currentVersion: string): string {
     return `Installs \`ccstatusline@${currentVersion}\` globally and Claude Code runs \`ccstatusline\`. Fast on each render because Claude Code runs the installed ccstatusline binary directly. The version changes only when you update the global install.`;
 }
 
-function getStyleItems(currentVersion: string, localCommandAvailable: boolean): ListEntry<InstallUpdateStyle>[] {
+function getStyleItems(currentVersion: string, localCommandAvailable: boolean, clientAvailable: boolean): ListEntry<InstallUpdateStyle>[] {
     return [
         {
             label: 'Pinned global install',
@@ -68,7 +71,7 @@ function getStyleItems(currentVersion: string, localCommandAvailable: boolean): 
             value: 'local',
             disabled: !localCommandAvailable,
             sublabel: localCommandAvailable ? undefined : '(ccstatusline not found on PATH)',
-            description: LOCAL_DESCRIPTION
+            description: clientAvailable ? LOCAL_CLIENT_DESCRIPTION : LOCAL_DESCRIPTION
         }
     ];
 }
@@ -111,11 +114,11 @@ function getManagerItems(
     ];
 }
 
-function buildLocalSelection(): InstallSelection {
+function buildLocalSelection(clientAvailable: boolean): InstallSelection {
     return {
         updateStyle: 'local',
-        commandMode: 'global',
-        displayedCommand: CCSTATUSLINE_COMMANDS.GLOBAL,
+        commandMode: clientAvailable ? 'client' : 'global',
+        displayedCommand: clientAvailable ? CCSTATUSLINE_COMMANDS.CLIENT : CCSTATUSLINE_COMMANDS.GLOBAL,
         metadata: {
             method: 'self-managed',
             packageManager: 'unknown'
@@ -163,6 +166,7 @@ function buildSelection(
 export const InstallMenu: React.FC<InstallMenuProps> = ({
     commandAvailability,
     localCommandAvailable = true,
+    clientAvailable = false,
     currentVersion,
     existingStatusLine,
     onSelect,
@@ -206,7 +210,7 @@ export const InstallMenu: React.FC<InstallMenuProps> = ({
                     <List
                         color='blue'
                         marginTop={1}
-                        items={getStyleItems(currentVersion, localCommandAvailable)}
+                        items={getStyleItems(currentVersion, localCommandAvailable, clientAvailable)}
                         onSelect={(value) => {
                             if (value === 'back') {
                                 onCancel();
@@ -214,7 +218,7 @@ export const InstallMenu: React.FC<InstallMenuProps> = ({
                             }
 
                             if (value === 'local') {
-                                onSelect(buildLocalSelection());
+                                onSelect(buildLocalSelection(clientAvailable));
                                 return;
                             }
 

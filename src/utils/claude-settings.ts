@@ -34,6 +34,8 @@ export const CCSTATUSLINE_COMMANDS = {
     AUTO_NPX: 'npx -y ccstatusline@latest',
     AUTO_BUNX: 'bunx -y ccstatusline@latest',
     GLOBAL: 'ccstatusline',
+    // Draws through the render server (src/ccstatusline-client)
+    CLIENT: 'ccstatusline-client',
     // Backward-compatible names for existing callers/tests.
     NPM: 'npx -y ccstatusline@latest',
     BUNX: 'bunx -y ccstatusline@latest',
@@ -45,7 +47,7 @@ export const PINNED_INSTALL_COMMANDS = {
     BUN: (version: string) => `bun add -g ccstatusline@${version}`
 };
 
-export type StatusLineCommandMode = 'auto-npx' | 'auto-bunx' | 'global';
+export type StatusLineCommandMode = 'auto-npx' | 'auto-bunx' | 'global' | 'client';
 
 export interface InstallStatusLineOptions {
     commandMode: StatusLineCommandMode;
@@ -288,6 +290,31 @@ export function isLocalCommandAvailable(): boolean {
     return isExecutableAvailable(CCSTATUSLINE_COMMANDS.GLOBAL);
 }
 
+function getFirstResolvedDirectory(command: string): string | null {
+    const resolved = getCommandResolutionPaths(command).at(0);
+    try {
+        return resolved === undefined ? null : path.dirname(fs.realpathSync(resolved));
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Whether the status line can draw through the render server: socat is there, and the
+ * `ccstatusline-client` on PATH belongs to the `ccstatusline` on PATH, since the client
+ * runs the build beside it and could otherwise draw with another copy.
+ */
+export function isRenderServerClientAvailable(): boolean {
+    if (process.platform === 'win32') {
+        return false;
+    }
+
+    const clientDirectory = getFirstResolvedDirectory(CCSTATUSLINE_COMMANDS.CLIENT);
+    return clientDirectory !== null
+        && clientDirectory === getFirstResolvedDirectory(CCSTATUSLINE_COMMANDS.GLOBAL)
+        && isExecutableAvailable('socat');
+}
+
 export function getPackageCommandAvailability(): PackageCommandAvailability {
     return {
         npm: isNpmAvailable(),
@@ -351,6 +378,8 @@ export function getBaseCommandForMode(commandMode: StatusLineCommandMode): strin
             return CCSTATUSLINE_COMMANDS.AUTO_BUNX;
         case 'global':
             return CCSTATUSLINE_COMMANDS.GLOBAL;
+        case 'client':
+            return CCSTATUSLINE_COMMANDS.CLIENT;
     }
 }
 
@@ -480,7 +509,7 @@ export function classifyInstallation(
         };
     }
 
-    if (isLocalDevelopmentCommand(statusLineCommand)) {
+    if (isRenderServerClientCommand(statusLineCommand) || isLocalDevelopmentCommand(statusLineCommand)) {
         return {
             method: 'self-managed',
             packageManager: 'unknown'

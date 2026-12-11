@@ -33,6 +33,7 @@ import {
     isInstalled,
     isKnownCommand,
     isLocalCommandAvailable,
+    isRenderServerClientAvailable,
     setRefreshInterval,
     uninstallStatusLine
 } from '../utils/claude-settings';
@@ -603,6 +604,7 @@ export const App: React.FC = () => {
     };
     const [commandAvailability] = useState(() => getPackageCommandAvailability());
     const [localCommandAvailable] = useState(() => isLocalCommandAvailable());
+    const [clientAvailable] = useState(() => isRenderServerClientAvailable());
     const [updateCheckerState, setUpdateCheckerState] = useState<UpdateCheckerState>({ status: 'checking' });
     const [updateRecheckPending, setUpdateRecheckPending] = useState(false);
     const [flowNotice, setFlowNotice] = useState<FlowNoticeState | null>(null);
@@ -1588,6 +1590,7 @@ export const App: React.FC = () => {
                         <InstallMenu
                             commandAvailability={commandAvailability}
                             localCommandAvailable={localCommandAvailable}
+                            clientAvailable={clientAvailable}
                             currentVersion={getPackageVersion()}
                             existingStatusLine={existingStatusLine}
                             onSelect={(selection) => {
