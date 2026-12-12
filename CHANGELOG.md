@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.39.1] - 2026-12-12
+
 ### Fixed
 
 - Threshold colors set to blend no longer turn gray between stops of far-apart hues. A context bar going from blue to yellow drew an olive gray halfway there that looked like neither; it now passes through cyan and green at full strength. Blends between nearby hues, such as green to yellow or yellow to red, look much as before.
