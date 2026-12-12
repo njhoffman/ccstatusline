@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.39.0] - 2026-12-12
+
 ### Changed
 
 - Git CI Status draws each state in its own color: failing `✗` red, pending `●` yellow and passing `✓` green, with the count or job name after each mark. `p` in the widget's editor picks other colors or turns them off, which brings back the single widget color.
