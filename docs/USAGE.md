@@ -412,10 +412,10 @@ A widget whose text changes length between renders (a cost gaining a digit, a wi
 
 - **Minimum width** pads the widget to at least that many columns.
 - **Sticky width** pads it to the widest it has been in this session lately. A sticky widget keeps its widest width for the **Sticky Width Hold** (5 minutes by default; under **Configure Status Line**, or `stickyWidthSeconds` in `settings.json`, 0-3600; `0` holds nothing, so the widget follows its current width, unlike Git Cache TTL, where `0` caches until the repo changes), then shrinks to what it shows now. Widths are kept in `~/.cache/ccstatusline/sticky-widths/`, one file per session; the TUI preview has no session, so it shows sticky widgets at their natural width.
-- **Padding goes** after the text (left-aligned) or before it (right-aligned, which lines numbers up on their last digit).
+- **Padding goes** after the text (left-aligned), before it (right-aligned, which lines numbers up on their last digit), or on both sides (centered; an odd blank goes after the text).
 - **Maximum width** cuts longer text, with `...` at the end, at the start, or with no marker. A minimum above the maximum is capped by it. Git Branch, Git Root Dir and Custom Command set their maximum with their own `w` key, which cuts only their name or output.
 
-A widget with a minimum or sticky width keeps its space as blanks while it shows nothing, separators and background included, so what follows stays put. In `settings.json` the options are `minWidth`, `stickyWidth`, `widthAlign` (`left` or `right`), `maxWidth` and `ellipsis` (`end`, `start` or `none`) on the widget.
+A widget with a minimum or sticky width keeps its space as blanks while it shows nothing, separators and background included, so what follows stays put. In `settings.json` the options are `minWidth`, `stickyWidth`, `widthAlign` (`left`, `center` or `right`), `maxWidth` and `ellipsis` (`end`, `start` or `none`) on the widget.
 
 ## Threshold Colors
 

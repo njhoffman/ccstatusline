@@ -22,10 +22,11 @@ export const WidgetItemSchema = z.object({
     maxWidth: z.number().transform(value => Math.max(0, Math.floor(value))).optional(),
     // Width options that stop a widget changing width between renders: pad to
     // at least minWidth, or to the widest it has been lately (stickyWidth),
-    // on the side widthAlign leaves; cut past maxWidth at the ellipsis end
+    // on the side widthAlign leaves (split between both sides for center); cut
+    // past maxWidth at the ellipsis end
     minWidth: z.number().int().min(0).optional(),
     stickyWidth: z.boolean().optional(),
-    widthAlign: z.enum(['left', 'right']).optional(),
+    widthAlign: z.enum(['left', 'center', 'right']).optional(),
     ellipsis: z.enum(['end', 'start', 'none']).optional(),
     preserveColors: z.boolean().optional(),
     timeout: z.number().optional(),

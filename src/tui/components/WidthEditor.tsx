@@ -22,7 +22,7 @@ export function getWidthKeybind(): CustomKeybind {
     return WIDTH_KEYBIND;
 }
 
-type Align = 'left' | 'right';
+type Align = 'left' | 'center' | 'right';
 type Ellipsis = 'end' | 'start' | 'none';
 
 interface WidthDraft {
@@ -35,6 +35,7 @@ interface WidthDraft {
 
 type Row = 'minWidth' | 'sticky' | 'align' | 'maxWidth' | 'ellipsis';
 
+const ALIGNS: Align[] = ['left', 'center', 'right'];
 const ELLIPSES: Ellipsis[] = ['end', 'start', 'none'];
 
 function toDraft(widget: WidgetItem): WidthDraft {
@@ -62,8 +63,8 @@ export function applyWidthDraft(widget: WidgetItem, draft: WidthDraft, editsMaxW
     if (draft.sticky) {
         result.stickyWidth = true;
     }
-    if ((result.minWidth || result.stickyWidth) && draft.align === 'right') {
-        result.widthAlign = 'right';
+    if ((result.minWidth || result.stickyWidth) && draft.align !== 'left') {
+        result.widthAlign = draft.align;
     }
 
     if (editsMaxWidth) {
@@ -82,6 +83,12 @@ export function applyWidthDraft(widget: WidgetItem, draft: WidthDraft, editsMaxW
 
     return result;
 }
+
+const ALIGN_HINTS: Record<Align, string> = {
+    left: 'after the text (left-aligned)',
+    center: 'on both sides, split evenly (centered)',
+    right: 'before the text (right-aligned)'
+};
 
 export interface WidthEditorProps {
     widget: WidgetItem;
@@ -131,7 +138,9 @@ export const WidthEditor: React.FC<WidthEditorProps> = ({ widget, editsMaxWidth,
         if (row === 'sticky') {
             setDraft({ ...draft, sticky: !draft.sticky });
         } else if (row === 'align') {
-            setDraft({ ...draft, align: draft.align === 'left' ? 'right' : 'left' });
+            const step = key.leftArrow ? ALIGNS.length - 1 : 1;
+            const next = ALIGNS[(ALIGNS.indexOf(draft.align) + step) % ALIGNS.length] ?? 'left';
+            setDraft({ ...draft, align: next });
         } else {
             const step = key.leftArrow ? ELLIPSES.length - 1 : 1;
             const next = ELLIPSES[(ELLIPSES.indexOf(draft.ellipsis) + step) % ELLIPSES.length] ?? 'end';
@@ -156,7 +165,7 @@ export const WidthEditor: React.FC<WidthEditorProps> = ({ widget, editsMaxWidth,
     const hints: Record<Row, string> = {
         minWidth: 'digits set it, Backspace clears it',
         sticky: 'pads to the widest it has been lately; blank space while it shows nothing',
-        align: values.align === 'left' ? 'after the text (left-aligned)' : 'before the text (right-aligned)',
+        align: ALIGN_HINTS[draft.align],
         maxWidth: 'digits set it, Backspace clears it',
         ellipsis: 'which end is cut, with "..."'
     };

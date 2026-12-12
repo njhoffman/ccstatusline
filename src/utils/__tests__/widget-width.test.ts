@@ -69,6 +69,19 @@ describe('padToWidth', () => {
         expect(padToWidth({ id: 'a', type: 'x', widthAlign: 'right' }, '$9.87', 6)).toBe(' $9.87');
         expect(padToWidth({ id: 'a', type: 'x' }, '$10.02', 4)).toBe('$10.02');
     });
+
+    it('splits the padding between both sides when centered', () => {
+        const centered = { id: 'a', type: 'x', widthAlign: 'center' as const };
+        expect(padToWidth(centered, 'ab', 6)).toBe('  ab  ');
+        expect(padToWidth(centered, 'ab', 5)).toBe(' ab  ');
+        expect(padToWidth(centered, 'ab', 3)).toBe('ab ');
+        expect(padToWidth(centered, 'abc', 2)).toBe('abc');
+    });
+
+    it('measures styled text by its visible width when centering', () => {
+        const centered = { id: 'a', type: 'x', widthAlign: 'center' as const };
+        expect(padToWidth(centered, '\x1b[31mab\x1b[39m', 6)).toBe('  \x1b[31mab\x1b[39m  ');
+    });
 });
 
 describe('nextStickyEntry', () => {

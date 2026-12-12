@@ -92,8 +92,17 @@ export function padToWidth(item: WidgetItem, content: string, width: number): st
         return content;
     }
 
-    const blanks = ' '.repeat(missing);
-    return item.widthAlign === 'right' ? blanks + content : content + blanks;
+    switch (item.widthAlign) {
+        case 'right':
+            return ' '.repeat(missing) + content;
+        case 'center': {
+            // An odd column goes after the text, so it leans left
+            const before = Math.floor(missing / 2);
+            return ' '.repeat(before) + content + ' '.repeat(missing - before);
+        }
+        default:
+            return content + ' '.repeat(missing);
+    }
 }
 
 function usesWidthOptions(item: WidgetItem): boolean {
