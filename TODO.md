@@ -121,6 +121,25 @@ Reviewed: 2026-12-10
 - [ ] **Three ccstatusline-client tests time out in their afterEach hook.** (p3) [test] (added 2026-12-11) "draws itself when a busy server doesn't answer in time" (script and compiled) and "when the server stops partway through its answer" fail every time on minerva, at 2.35.1 too: stopping the stopped server takes longer than the hook's 5 s.
 - [x] **--help in help-format v1, with completion and manpage commands.** (p2) [feature] (added 2026-12-12) (done 2026-12-12 00:28) Done in 2.37.0: `--help` in the layout fzf-tab's previews read, `ccstatusline completion zsh|bash` and `ccstatusline manpage`, all from one spec in the code, with a test that fails when the committed man page, completions or README usage drift from it.
 
+## 8. Completion data (2026-12-12)
+
+- [ ] **Completion data, the help-format v1 addendum.** (p2) [feature] (added 2026-12-12) The
+  "Completion data" rule now in `~/.claude/CLAUDE.md`'s --help format (settled with the fzf-tab
+  session on 2026-12-12; fzf-tab's list and preview show it):
+  - Every item `ccstatusline`'s zsh completion offers has a description and something to preview:
+    subcommands their line-1 summary and their help, switches their Switches entry, and literal
+    values (fields, tags, modes, names from the tool's data) a one-line summary in the list and a
+    page of their own, `ccstatusline help TOPIC`: help-format v1 (line 1 `ccstatusline TOPIC - summary`, Usage,
+    Description, Examples), fast and side-effect free, an unknown topic exits non-zero.
+  - The data lives in the same spec as the help, man page and completions; a test fails when an
+    item lacks its summary or its page.
+  - Subcommands and switches in separate completion groups (zsh tags), never one mixed group.
+  - Where `ccstatusline` has fields: the forms exact and the same everywhere, `FIELD:VALUE` filters
+    (`~FIELD:VALUE` excludes), `FIELD=VALUE`, `FIELD=+VALUE` and `FIELD=-VALUE` assign.
+  - Every Examples entry a whole command starting with `ccstatusline`, copyable as typed (quoted values
+    quoted), its explanation line under it at indent 6: fzf-tab's examples group (shell 0.232.0)
+    offers them as completions filtered by the words typed, the explanation as the description.
+
 ## Completed
 
 ### 7. Status line CPU, round two (completed 2026-12-11)
