@@ -6,7 +6,10 @@ import {
 } from 'vitest';
 
 import type { RenderContext } from '../../types/RenderContext';
-import { DEFAULT_SETTINGS } from '../../types/Settings';
+import {
+    DEFAULT_SETTINGS,
+    type Settings
+} from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
 import type {
     GitCiChecks,
@@ -14,6 +17,7 @@ import type {
     GitCiState
 } from '../../utils/git-review-cache';
 import {
+    CI_PARTS,
     GitCiStatusWidget,
     type GitCiStatusWidgetDeps
 } from '../GitCiStatus';
@@ -166,6 +170,54 @@ describe('GitCiStatusWidget', () => {
             expect(named && widget.handleEditorAction('toggle-jobs', named)?.metadata).toEqual({ hide: 'no-git' });
             expect(widget.getEditorDisplay(plain).modifierText).toBeUndefined();
             expect(widget.handleEditorAction('other', plain)).toBeNull();
+        });
+    });
+
+    describe('part colors', () => {
+        const colored = { ...DEFAULT_SETTINGS, colorLevel: 3 as const };
+        const checks: GitCiChecks = { state: 'failing', failing: 1, pending: 2, success: 3 };
+        const renderWith = (item: WidgetItem, settings: Settings = colored) => (
+            new GitCiStatusWidget(createDeps({ getCachedGitCiChecks: () => checks }))
+                .render(item, { data: { cwd: '/tmp/repo' } }, settings)
+        );
+        const base: WidgetItem = { id: 'ci', type: 'git-ci-status' };
+
+        const hexes: WidgetItem = { ...base, metadata: { 'color.failing': 'hex:110000', 'color.pending': 'hex:001100', 'color.passing': 'hex:000011' } };
+
+        it('defaults failing to red, pending to yellow and passing to green', () => {
+            expect(Object.values(CI_PARTS).map(part => [part.key, part.defaultColor]))
+                .toEqual([['failing', 'red'], ['pending', 'yellow'], ['passing', 'green']]);
+        });
+
+        it('colors each state\'s mark and count in its own color', () => {
+            expect(renderWith(hexes)).toBe('\x1b[38;2;17;0;0m✗1\x1b[39m \x1b[38;2;0;17;0m●2\x1b[39m \x1b[38;2;0;0;17m✓3\x1b[39m');
+        });
+
+        it('colors each job name by its state', () => {
+            const jobs: GitCiJob[] = [{ name: 'Build', state: 'failing' }, { name: 'Lint', state: 'passing' }];
+            const widget = new GitCiStatusWidget(createDeps({ getCachedGitCiChecks: () => ({ ...checks, jobs }) }));
+            expect(widget.render({ ...hexes, metadata: { ...hexes.metadata, jobs: 'names' } }, { data: { cwd: '/tmp/repo' } }, colored))
+                .toBe('\x1b[38;2;17;0;0m✗Build\x1b[39m \x1b[38;2;0;0;17m✓Lint\x1b[39m');
+        });
+
+        it('takes a chosen color, and the widget color for a part set to it', () => {
+            const item: WidgetItem = { ...base, metadata: { ...hexes.metadata, 'color.passing': 'widget' } };
+            expect(renderWith(item)).toBe('\x1b[38;2;17;0;0m✗1\x1b[39m \x1b[38;2;0;17;0m●2\x1b[39m ✓3');
+        });
+
+        it('draws plain text with part colors off, at No Color, and for the raw value', () => {
+            const off = new GitCiStatusWidget(createDeps()).handleEditorAction('edit-part-colors', base);
+            expect(off).toBeNull();
+            expect(renderWith({ ...hexes, metadata: { ...hexes.metadata, partColors: 'off' } })).toBe('✗1 ●2 ✓3');
+            expect(renderWith(hexes, { ...DEFAULT_SETTINGS, colorLevel: 0 })).toBe('✗1 ●2 ✓3');
+            expect(renderWith({ ...hexes, rawValue: true })).toBe('failing');
+        });
+
+        it('colors only its runs while part colors are on, and says when they are off', () => {
+            const widget = new GitCiStatusWidget(createDeps());
+            expect(widget.colorsOnlyItsRuns(base)).toBe(true);
+            expect(widget.colorsOnlyItsRuns({ ...base, metadata: { partColors: 'off' } })).toBe(false);
+            expect(widget.getEditorDisplay({ ...base, metadata: { partColors: 'off' } }).modifierText).toBe('(no part colors)');
         });
     });
 });
