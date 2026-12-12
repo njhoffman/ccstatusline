@@ -230,6 +230,9 @@ Environment:
   CCSTATUSLINE_WIDTH           The terminal width to lay lines out for, before
                                COLUMNS and probing the terminal; lines use the
                                width minus 5 columns
+  CCSTATUSLINE_MAX_WIDTH       The widest a line gets, in columns, over the
+                               maxLineWidth setting: flex separators fill only
+                               up to it
   CCSTATUSLINE_CONTEXT_WINDOW_SIZE
                                The context window size in tokens, over the size
                                Claude Code reports

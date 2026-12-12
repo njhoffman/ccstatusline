@@ -1649,6 +1649,7 @@ export const App: React.FC = () => {
                             gitCacheTtlSeconds={settings.gitCacheTtlSeconds}
                             terminalWidthCacheTtlSeconds={settings.terminalWidthCacheTtlSeconds}
                             stickyWidthSeconds={settings.stickyWidthSeconds}
+                            maxLineWidth={settings.maxLineWidth}
                             customCommandCacheTtlSeconds={settings.customCommandCacheTtlSeconds}
                             onUpdate={(interval) => {
                                 const previous = currentRefreshInterval;
@@ -1694,6 +1695,17 @@ export const App: React.FC = () => {
                                 });
                                 setFlashMessage({
                                     text: '✓ Git cache TTL updated',
+                                    color: 'green'
+                                });
+                                setScreen('main');
+                            }}
+                            onMaxLineWidthUpdate={(columns) => {
+                                setSettings({
+                                    ...settings,
+                                    maxLineWidth: columns
+                                });
+                                setFlashMessage({
+                                    text: columns === 0 ? '✓ Max line width removed' : '✓ Max line width updated',
                                     color: 'green'
                                 });
                                 setScreen('main');

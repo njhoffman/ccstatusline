@@ -12,7 +12,7 @@ import {
     type ListEntry
 } from './List';
 
-type TtlField = 'gitCacheTtl' | 'customCommandCacheTtl' | 'terminalWidthCacheTtl' | 'stickyWidthHold';
+type TtlField = 'gitCacheTtl' | 'customCommandCacheTtl' | 'terminalWidthCacheTtl' | 'stickyWidthHold' | 'maxLineWidth';
 type ConfigureStatusLineValue = 'refreshInterval' | TtlField;
 
 function getRefreshInputValue(interval: number | null): string {
@@ -41,6 +41,10 @@ function getGitCacheTtlSublabel(ttlSeconds: number): string {
         : `(${ttlSeconds}s)`;
 }
 
+function getMaxLineWidthSublabel(columns: number): string {
+    return columns === 0 ? '(no limit)' : `(${columns} columns)`;
+}
+
 function getCacheTtlSublabel(ttlSeconds: number): string {
     return ttlSeconds === 0
         ? '(disabled)'
@@ -56,7 +60,8 @@ export function buildConfigureStatusLineItems(
     customCommandCacheTtlSeconds: number,
     terminalWidthCacheTtlSeconds: number,
     isClaudeInstalled = true,
-    stickyWidthSeconds = 300
+    stickyWidthSeconds = 300,
+    maxLineWidth = 0
 ): ListEntry<ConfigureStatusLineValue>[] {
     return [
         {
@@ -91,6 +96,12 @@ export function buildConfigureStatusLineItems(
             sublabel: `(${stickyWidthSeconds}s)`,
             value: 'stickyWidthHold',
             description: 'How long a widget with sticky width (set with W in Edit Lines) keeps its widest width before shrinking to fit what it shows now. Enter 0-3600 seconds; 0 holds nothing.'
+        },
+        {
+            label: '↔ Max Line Width',
+            sublabel: getMaxLineWidthSublabel(maxLineWidth),
+            value: 'maxLineWidth',
+            description: 'The widest a status line gets, in columns, however wide the terminal is: flex separators fill only up to it, and a longer line is cut there. Enter 0-9999 columns; 0 is no limit, the terminal\'s width.\nCCSTATUSLINE_MAX_WIDTH overrides it.'
         }
     ];
 }
@@ -151,12 +162,25 @@ export function validateStickyWidthHoldInput(value: string): string | null {
     return validateTtlInput(value, 'sticky width hold', 3600);
 }
 
+export function validateMaxLineWidthInput(value: string): string | null {
+    const parsed = Number.parseInt(value, 10);
+    if (value === '' || Number.isNaN(parsed)) {
+        return 'Please enter a valid number';
+    }
+    if (parsed > 9999) {
+        return `Maximum line width is 9999 columns (you entered ${parsed})`;
+    }
+    return null;
+}
+
 interface TtlFieldConfig {
     currentValue: number;
     maxInputLength: number;
     prompt: string;
     helperText: string;
     hint: string;
+    // What follows the typed number: seconds unless set
+    unit?: string;
     validate: (value: string) => string | null;
     onSave: (ttlSeconds: number) => void;
 }
@@ -171,11 +195,13 @@ export interface RefreshIntervalMenuProps {
     customCommandCacheTtlSeconds: number;
     terminalWidthCacheTtlSeconds: number;
     stickyWidthSeconds?: number;
+    maxLineWidth?: number;
     onUpdate: (interval: number | null) => void;
     onGitCacheTtlUpdate: (ttlSeconds: number) => void;
     onCustomCommandCacheTtlUpdate: (ttlSeconds: number) => void;
     onTerminalWidthCacheTtlUpdate: (ttlSeconds: number) => void;
     onStickyWidthHoldUpdate?: (seconds: number) => void;
+    onMaxLineWidthUpdate?: (columns: number) => void;
     onBack: () => void;
 }
 
@@ -187,11 +213,13 @@ export const RefreshIntervalMenu: React.FC<RefreshIntervalMenuProps> = ({
     customCommandCacheTtlSeconds,
     terminalWidthCacheTtlSeconds,
     stickyWidthSeconds = 300,
+    maxLineWidth = 0,
     onUpdate,
     onGitCacheTtlUpdate,
     onCustomCommandCacheTtlUpdate,
     onTerminalWidthCacheTtlUpdate,
     onStickyWidthHoldUpdate,
+    onMaxLineWidthUpdate,
     onBack
 }) => {
     const [editingRefreshInterval, setEditingRefreshInterval] = useState(false);
@@ -238,6 +266,16 @@ export const RefreshIntervalMenu: React.FC<RefreshIntervalMenuProps> = ({
             hint: '0 lets a sticky widget shrink on the next render.',
             validate: validateStickyWidthHoldInput,
             onSave: (seconds: number) => { onStickyWidthHoldUpdate?.(seconds); }
+        },
+        maxLineWidth: {
+            currentValue: maxLineWidth,
+            maxInputLength: 4,
+            prompt: 'Enter maximum line width in columns (0-9999):',
+            helperText: 'Lines are laid out in no more than this many columns, so flex separators leave no wider gap than fits it. A narrower terminal still wins.',
+            hint: '0 is no limit: lines take the terminal\'s width.',
+            unit: ' columns',
+            validate: validateMaxLineWidthInput,
+            onSave: (columns: number) => { onMaxLineWidthUpdate?.(columns); }
         }
     };
 
@@ -343,7 +381,7 @@ export const RefreshIntervalMenu: React.FC<RefreshIntervalMenuProps> = ({
                         {ttlFields[editingTtlField].prompt}
                         {' '}
                         {ttlInput}
-                        {ttlInput.length > 0 ? 's' : ''}
+                        {ttlInput.length > 0 ? (ttlFields[editingTtlField].unit ?? 's') : ''}
                     </Text>
                     <Text> </Text>
                     <Text dimColor wrap='wrap'>
@@ -368,7 +406,8 @@ export const RefreshIntervalMenu: React.FC<RefreshIntervalMenuProps> = ({
                         customCommandCacheTtlSeconds,
                         terminalWidthCacheTtlSeconds,
                         isClaudeInstalled,
-                        stickyWidthSeconds
+                        stickyWidthSeconds,
+                        maxLineWidth
                     )}
                     onSelect={(value) => {
                         if (value === 'back') {

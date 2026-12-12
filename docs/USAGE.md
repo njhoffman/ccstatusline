@@ -117,7 +117,15 @@ Status lines use the full terminal width minus 5 columns of padding: longer line
 
 Settings files from earlier versions may still carry `flexMode` and `compactThreshold`, from the removed **Full width minus 40** and **Full width until compact** modes. They are ignored, and the next save from the TUI removes them.
 
-Flex separators expand against the detected width in both regular and Powerline rendering. If width detection is unavailable, they render like normal separators until a terminal width is available.
+Flex separators expand against the detected width in both regular and Powerline rendering. If width detection is unavailable, they render like normal separators until a terminal width is available, unless a maximum line width is set (below), which then stands in for it.
+
+### Maximum line width
+
+On a wide terminal, flex separators can leave a gap wide enough to lose the right-hand widgets. **Max Line Width** under **Configure Status Line** caps every line at a number of columns: flex separators fill only up to it, and a longer line is truncated there. A terminal narrower than the cap still wins, with its 5 columns of padding. In `settings.json` it is `maxLineWidth` (`0-9999`; `0`, the default, is no limit), and `CCSTATUSLINE_MAX_WIDTH` overrides it:
+
+```bash
+CCSTATUSLINE_MAX_WIDTH=140 ccstatusline
+```
 
 If ccstatusline cannot detect your terminal width, set `CCSTATUSLINE_WIDTH` to a positive integer to override probing:
 

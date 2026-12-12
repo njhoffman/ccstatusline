@@ -308,6 +308,7 @@ export const MAIN: Command = {
     switches: GLOBAL_SWITCHES,
     environment: [
         ['CCSTATUSLINE_WIDTH', 'The terminal width to lay lines out for, before COLUMNS and probing the terminal; lines use the width minus 5 columns'],
+        ['CCSTATUSLINE_MAX_WIDTH', 'The widest a line gets, in columns, over the maxLineWidth setting: flex separators fill only up to it'],
         ['CCSTATUSLINE_CONTEXT_WINDOW_SIZE', 'The context window size in tokens, over the size Claude Code reports'],
         ['CCSTATUSLINE_CONTEXT_SIZE_FALLBACK', 'The context window size when none is known (default: 200000)'],
         ['CCSTATUSLINE_STDIN_TIMEOUT_MS', 'How long to wait for the status JSON on stdin, in milliseconds (default: 5000)'],

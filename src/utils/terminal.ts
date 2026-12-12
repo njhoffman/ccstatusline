@@ -81,7 +81,7 @@ function probeTerminalWidth(): number | null {
     return null;
 }
 
-function parsePositiveInteger(value: string): number | null {
+export function parsePositiveInteger(value: string): number | null {
     const parsed = Number.parseInt(value, 10);
     if (Number.isNaN(parsed) || parsed <= 0) {
         return null;

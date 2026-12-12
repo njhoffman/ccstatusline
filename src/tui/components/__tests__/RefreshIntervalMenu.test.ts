@@ -14,6 +14,7 @@ import {
     buildConfigureStatusLineItems,
     validateCustomCommandCacheTtlInput,
     validateGitCacheTtlInput,
+    validateMaxLineWidthInput,
     validateRefreshIntervalInput,
     validateTerminalWidthCacheTtlInput
 } from '../RefreshIntervalMenu';
@@ -213,6 +214,23 @@ describe('buildConfigureStatusLineItems', () => {
     });
 });
 
+describe('max line width', () => {
+    it('shows the cap in columns, and no limit at 0', () => {
+        const capped = buildConfigureStatusLineItems(10, true, 5, 5, 5, true, 300, 140).find(item => item.value === 'maxLineWidth');
+        expect(capped?.label).toContain('Max Line Width');
+        expect(capped?.sublabel).toBe('(140 columns)');
+        expect(buildConfigureStatusLineItems(10, true, 5, 5, 5).find(item => item.value === 'maxLineWidth')?.sublabel).toBe('(no limit)');
+    });
+
+    it('accepts 0 to 9999 columns', () => {
+        expect(validateMaxLineWidthInput('0')).toBeNull();
+        expect(validateMaxLineWidthInput('140')).toBeNull();
+        expect(validateMaxLineWidthInput('9999')).toBeNull();
+        expect(validateMaxLineWidthInput('10000')).toContain('9999 columns');
+        expect(validateMaxLineWidthInput('')).toContain('valid number');
+    });
+});
+
 describe('validateTerminalWidthCacheTtlInput', () => {
     it('should accept valid values within range', () => {
         expect(validateTerminalWidthCacheTtlInput('0')).toBeNull();
@@ -232,6 +250,62 @@ describe('validateTerminalWidthCacheTtlInput', () => {
 });
 
 describe('RefreshIntervalMenu', () => {
+    it('edits the max line width in columns', async () => {
+        const stdin = createMockStdin();
+        const stdout = createMockStdout();
+        const stderr = createMockStdout();
+        const onMaxLineWidthUpdate = vi.fn();
+        const onStickyWidthHoldUpdate = vi.fn();
+        const instance = render(
+            React.createElement(RefreshIntervalMenu, {
+                currentInterval: 10,
+                supportsRefreshInterval: true,
+                gitCacheTtlSeconds: 5,
+                customCommandCacheTtlSeconds: 5,
+                terminalWidthCacheTtlSeconds: 5,
+                maxLineWidth: 0,
+                onUpdate: vi.fn(),
+                onGitCacheTtlUpdate: vi.fn(),
+                onCustomCommandCacheTtlUpdate: vi.fn(),
+                onTerminalWidthCacheTtlUpdate: vi.fn(),
+                onStickyWidthHoldUpdate,
+                onMaxLineWidthUpdate,
+                onBack: vi.fn()
+            }),
+            {
+                stdin,
+                stdout,
+                stderr,
+                debug: true,
+                exitOnCtrlC: false,
+                patchConsole: false
+            }
+        );
+
+        try {
+            await waitFor(() => {
+                expect(stdout.getOutput()).toMatch(selected('Refresh Interval'));
+            });
+            for (const label of ['Git Cache TTL', 'Custom Command Cache TTL', 'Terminal Width Cache TTL', 'Sticky Width Hold', 'Max Line Width']) {
+                await press(stdin, stdout, '\u001B[B', selected(label));
+            }
+            await press(stdin, stdout, '\r', 'Enter maximum line width in columns (0-9999):');
+            await press(stdin, stdout, '\u007F', 'Enter maximum line width');
+            await press(stdin, stdout, '140', '140 columns');
+            stdin.write('\r');
+            await waitFor(() => {
+                expect(onMaxLineWidthUpdate).toHaveBeenCalledWith(140);
+            });
+            expect(onStickyWidthHoldUpdate).not.toHaveBeenCalled();
+        } finally {
+            instance.unmount();
+            instance.cleanup();
+            stdin.destroy();
+            stdout.destroy();
+            stderr.destroy();
+        }
+    });
+
     it('saves a three-digit Terminal Width cache TTL without changing the other settings', async () => {
         const stdin = createMockStdin();
         const stdout = createMockStdout();

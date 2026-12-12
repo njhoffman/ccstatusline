@@ -39,7 +39,10 @@ import {
     parseGradientSpec
 } from './gradient';
 import { timeWidget } from './profile';
-import { getTerminalWidth } from './terminal';
+import {
+    getTerminalWidth,
+    parsePositiveInteger
+} from './terminal';
 import { sanitizeTerminalText } from './terminal-sanitize';
 import { isThresholdColored } from './threshold-colors';
 import {
@@ -116,14 +119,35 @@ function resolvePaddingSides(padding: string, side: DefaultPaddingSide | undefin
 // around the status line.
 const RESERVED_COLUMNS = 5;
 
-function resolveEffectiveTerminalWidth(detectedWidth: number | null): number | null {
+/**
+ * The widest a line may be, in columns, or null for no limit:
+ * CCSTATUSLINE_MAX_WIDTH when it holds a positive number, else the
+ * maxLineWidth setting (0 is no limit).
+ */
+export function getMaxLineWidth(settings: Pick<Settings, 'maxLineWidth'>): number | null {
+    const envRaw = process.env.CCSTATUSLINE_MAX_WIDTH;
+    const fromEnv = envRaw ? parsePositiveInteger(envRaw) : null;
+    if (fromEnv !== null) {
+        return fromEnv;
+    }
+    const setting = settings.maxLineWidth;
+    return setting > 0 ? setting : null;
+}
+
+/**
+ * The width a line is laid out in: the terminal's, less the reserve, and no
+ * more than the maximum line width. With the terminal's width unknown, the
+ * maximum stands in for it, so flex separators still fill up to it.
+ */
+export function resolveEffectiveTerminalWidth(detectedWidth: number | null, maxLineWidth: number | null = null): number | null {
     if (!detectedWidth) {
-        return null;
+        return maxLineWidth;
     }
 
     // A reserve that takes the whole terminal leaves 0 columns, which still
     // truncates; a negative width would read as "unknown" and skip truncation.
-    return Math.max(0, detectedWidth - RESERVED_COLUMNS);
+    const available = Math.max(0, detectedWidth - RESERVED_COLUMNS);
+    return maxLineWidth === null ? available : Math.min(available, maxLineWidth);
 }
 
 function renderPowerlineStatusLine(
@@ -198,7 +222,7 @@ function renderPowerlineStatusLine(
     if (filteredWidgets.length === 0)
         return '';
 
-    const terminalWidth = resolveEffectiveTerminalWidth(context.terminalWidth ?? getTerminalWidth());
+    const terminalWidth = resolveEffectiveTerminalWidth(context.terminalWidth ?? getTerminalWidth(), getMaxLineWidth(settings));
 
     // Build widget elements (similar to regular mode but without separators)
     const widgetElements: {
@@ -1166,7 +1190,7 @@ export function renderStatusLine(
         return applyColors(text, fgColor, bgColor, shouldBold, colorLevel, dim, keepColoredRuns);
     };
 
-    const terminalWidth = resolveEffectiveTerminalWidth(context.terminalWidth ?? getTerminalWidth());
+    const terminalWidth = resolveEffectiveTerminalWidth(context.terminalWidth ?? getTerminalWidth(), getMaxLineWidth(settings));
 
     const elements: { content: string; type: string; widget?: WidgetItem; mergesWithNext?: boolean }[] = [];
     let hasFlexSeparator = false;

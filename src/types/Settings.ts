@@ -92,6 +92,10 @@ export const SettingsSchema = z.object({
     terminalWidthCacheTtlSeconds: z.number().min(0).max(300).default(5),
     // How long a sticky-width widget keeps its widest width before shrinking
     stickyWidthSeconds: z.number().int().min(0).max(3600).default(300),
+    // The widest a status line gets, in columns, however wide the terminal:
+    // flex separators fill up to it and a longer line is cut there. 0 is no
+    // limit; CCSTATUSLINE_MAX_WIDTH overrides it
+    maxLineWidth: z.number().int().min(0).max(9999).default(0),
     // Progress bars: glyphs, gradient (traffic, a preset name or a gradient
     // spec), its direction, the animation (true is shimmer), the color the
     // animation brightens toward and how fast it moves, for every bar whose

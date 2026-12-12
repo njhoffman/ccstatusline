@@ -6,6 +6,10 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- A maximum line width, so flex separators on a wide terminal leave no wider gap than you want: **Max Line Width** under **Configure Status Line** (`maxLineWidth` in `settings.json`, or `CCSTATUSLINE_MAX_WIDTH`), in columns. Lines are laid out and truncated within it; a narrower terminal still wins, and `0`, the default, is no limit.
+
 ## [2.39.1] - 2026-12-12
 
 ### Fixed

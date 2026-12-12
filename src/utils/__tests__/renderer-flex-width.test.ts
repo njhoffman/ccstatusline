@@ -1,4 +1,5 @@
 import {
+    afterEach,
     describe,
     expect,
     it
@@ -18,6 +19,7 @@ import { getColorAnsiCode } from '../colors';
 import {
     calculateMaxWidthsFromPreRendered,
     countPowerlineStartCapSlots,
+    getMaxLineWidth,
     preRenderAllWidgets,
     renderStatusLine
 } from '../renderer';
@@ -630,5 +632,69 @@ describe('flex-separator widget', () => {
 
         const unknown = renderLine(widgets, { colorLevel: 0 }, { terminalWidth: 0 });
         expect(stripSgrCodes(unknown)).toBe('left | FLEXright');
+    });
+});
+
+describe('maximum line width', () => {
+    const left: WidgetItem = { id: 'left', type: 'custom-text', customText: 'LEFT' };
+    const right: WidgetItem = { id: 'right', type: 'custom-text', customText: 'RIGHT' };
+    const flex: WidgetItem = { id: 'flex', type: 'flex-separator' };
+    const powerline = { powerline: { ...DEFAULT_SETTINGS.powerline, enabled: true } };
+    const envBefore = process.env.CCSTATUSLINE_MAX_WIDTH;
+
+    afterEach(() => {
+        if (envBefore === undefined) {
+            delete process.env.CCSTATUSLINE_MAX_WIDTH;
+        } else {
+            process.env.CCSTATUSLINE_MAX_WIDTH = envBefore;
+        }
+    });
+
+    it('fills flex separators only up to it', () => {
+        const line = stripSgrCodes(renderLine([left, flex, right], { maxLineWidth: 30 }, { terminalWidth: 200 }));
+
+        expect(line).toBe(`LEFT${' '.repeat(30 - 9)}RIGHT`);
+    });
+
+    it('caps a Powerline line the same way', () => {
+        const line = renderLine([left, flex, right], { ...powerline, maxLineWidth: 30 }, { terminalWidth: 200 });
+
+        expect(getVisibleWidth(line)).toBe(30);
+    });
+
+    it('gives way to a narrower terminal, which keeps its reserve', () => {
+        const line = renderLine([left, flex, right], { maxLineWidth: 120 }, { terminalWidth: 50 });
+
+        expect(getVisibleWidth(line)).toBe(45);
+    });
+
+    it('cuts a longer line at it', () => {
+        const long: WidgetItem = { id: 'long', type: 'custom-text', customText: 'abcdefghijklmnopqrstuvwxyz1234567890' };
+        const line = renderLine([long], { maxLineWidth: 20 }, { terminalWidth: 200 });
+
+        expect(getVisibleWidth(line)).toBe(20);
+        expect(line.endsWith('...')).toBe(true);
+    });
+
+    it('stands in for a terminal width that is unknown', () => {
+        const line = stripSgrCodes(renderLine([left, flex, right], { maxLineWidth: 20 }, { terminalWidth: 0 }));
+
+        expect(line).toBe(`LEFT${' '.repeat(20 - 9)}RIGHT`);
+    });
+
+    it('leaves the line alone at 0, the default', () => {
+        expect(DEFAULT_SETTINGS.maxLineWidth).toBe(0);
+        expect(getVisibleWidth(renderLine([left, flex, right], {}, { terminalWidth: 200 }))).toBe(195);
+    });
+
+    it('takes CCSTATUSLINE_MAX_WIDTH over the setting, ignoring a value that is not a positive number', () => {
+        process.env.CCSTATUSLINE_MAX_WIDTH = '25';
+        expect(getMaxLineWidth({ maxLineWidth: 80 })).toBe(25);
+        expect(getVisibleWidth(renderLine([left, flex, right], { maxLineWidth: 80 }, { terminalWidth: 200 }))).toBe(25);
+
+        process.env.CCSTATUSLINE_MAX_WIDTH = 'wide';
+        expect(getMaxLineWidth({ maxLineWidth: 80 })).toBe(80);
+        process.env.CCSTATUSLINE_MAX_WIDTH = '0';
+        expect(getMaxLineWidth({ maxLineWidth: 0 })).toBeNull();
     });
 });
