@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import type * as childProcess from 'node:child_process';
 import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
@@ -42,6 +43,10 @@ import {
     splitValueSwitches,
     wantsCli
 } from '../wants';
+
+// Other suites mock child_process globally under Bun: the real one, as git-conflicts.test.ts takes it
+const require = createRequire(import.meta.url);
+const { spawnSync } = require('node:child_process') as typeof childProcess;
 
 const ROOT = path.resolve(import.meta.dir, '../../..');
 const ALL: Command[] = [MAIN, ...COMMANDS];

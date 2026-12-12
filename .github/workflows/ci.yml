@@ -40,6 +40,8 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile --ignore-scripts
+      # zsh for the completion tests (zsh -n, and the zpty capture of its groups)
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
       - run: bun test
 
   build:
