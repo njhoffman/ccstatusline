@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.41.0] - 2026-12-12
+
 ### Added
 
 - Widget width padding can be centered: with a minimum or sticky width, "Padding goes" in the (W)idth editor now cycles left, center and right, and center splits the blanks between both sides (`widthAlign: "center"`).
