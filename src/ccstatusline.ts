@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { runPiped } from './piped';
 import {
-    getHelpText,
-    wantsHelp
-} from './utils/cli-help';
+    splitValueSwitches,
+    wantsCli
+} from './cli/wants';
+import { runPiped } from './piped';
 import {
     initConfigPath,
     loadSettings,
@@ -79,10 +79,16 @@ async function main() {
         return;
     }
 
-    if (wantsHelp(process.argv.slice(2))) {
-        console.log(getHelpText(getPackageVersion()));
-        process.exit(0);
+    // --help and the commands (help, completion, manpage); bin.ts sends them
+    // there before importing this module, this is for running it directly
+    if (wantsCli(process.argv.slice(2))) {
+        const { runCliProcess } = await import('./cli/main');
+        process.exitCode = await runCliProcess(process.argv.slice(2));
+        return;
     }
+
+    // --config=FILE and --test-view=VIEW as two arguments each
+    process.argv.splice(2, process.argv.length, ...splitValueSwitches(process.argv.slice(2)));
 
     // Print version and exit (#461). Standard CLI behavior, runs before any other mode.
     if (process.argv.includes('--version')) {

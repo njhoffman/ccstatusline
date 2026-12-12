@@ -17,4 +17,14 @@ try {
     // Without the cache the status line only starts slower
 }
 
-await import('./ccstatusline');
+// --help and the commands go to cli/main.ts without loading the status line.
+// cli/wants.ts is imported here, not statically, so the cache is on first;
+// src/ccstatusline.ts imports it too, so a draw loads nothing more for it.
+const args = process.argv.slice(2);
+const { wantsCli } = await import('./cli/wants');
+if (wantsCli(args)) {
+    const { runCliProcess } = await import('./cli/main');
+    process.exitCode = await runCliProcess(args);
+} else {
+    await import('./ccstatusline');
+}

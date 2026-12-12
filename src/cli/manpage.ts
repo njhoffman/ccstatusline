@@ -1,0 +1,96 @@
+import { MANPAGE_PROSE } from './manpage-prose';
+import {
+    COMMANDS,
+    MAIN,
+    PROGRAM,
+    switchText,
+    type Command,
+    type Row,
+    type Switch
+} from './spec';
+
+// ccstatusline(1) from the spec: ccstatusline manpage prints it with the
+// version, and docs/ccstatusline.1 is the same without one.
+
+/** Text as roff shows it: backslashes, hyphens that copy as hyphens, no line read as a request. */
+function escaped(text: string): string {
+    return text
+        .replace(/\\/g, '\\e')
+        .replace(/-/g, '\\-')
+        .split('\n')
+        .map(line => (/^[.']/.test(line) ? `\\&${line}` : line))
+        .join('\n');
+}
+
+const bold = (text: string) => `\\fB${escaped(text)}\\fR`;
+const italic = (text: string) => `\\fI${escaped(text)}\\fR`;
+
+function item(label: string, text: string): string[] {
+    return ['.TP', label, escaped(text)];
+}
+
+function rows(list: Row[] | undefined, label: (text: string) => string): string[] {
+    return (list ?? []).flatMap(([name, text]) => item(label(name), text));
+}
+
+function switchItem(option: Switch): string {
+    const forms: string[] = [];
+    if (option.short) {
+        forms.push(option.value ? `${bold(`-${option.short}`)} ${italic(option.value)}` : bold(`-${option.short}`));
+    }
+    if (option.long) {
+        forms.push(option.value ? `${bold(`--${option.long}`)}=${italic(option.value)}` : bold(`--${option.long}`));
+    }
+    return forms.join(', ');
+}
+
+function lines(text: string[]): string[] {
+    return text.flatMap((line, i) => (i ? ['.br', escaped(line)] : [escaped(line)]));
+}
+
+function commandSection(command: Command): string[] {
+    return [
+        `.SS ${escaped(command.name)}`,
+        escaped(`${command.summary}.`),
+        '.PP',
+        ...lines(command.usage),
+        ...(command.description ? ['.PP', escaped(command.description)] : []),
+        ...rows(command.args, italic),
+        ...command.switches.flatMap(option => item(switchItem(option), switchText(option))),
+        '.PP',
+        'Examples:',
+        ...rows(command.examples, bold)
+    ];
+}
+
+/** The man page; version goes in its footer when given. */
+export function renderManpage(version?: string): string {
+    const source = version ? `${PROGRAM} ${version}` : PROGRAM;
+    return [
+        `.TH CCSTATUSLINE 1 "" "${escaped(source)}" "User Commands"`,
+        '.nh',
+        '.SH NAME',
+        `${PROGRAM} \\- ${escaped(MAIN.summary)}`,
+        '.SH SYNOPSIS',
+        ...lines([...MAIN.usage, `${PROGRAM} COMMAND --help`]),
+        '.SH DESCRIPTION',
+        escaped(MAIN.description ?? ''),
+        '.SH COMMANDS',
+        ...COMMANDS.flatMap(commandSection),
+        '.SH ARGUMENTS',
+        ...rows(MAIN.args, bold),
+        '.SH OPTIONS',
+        ...MAIN.switches.flatMap(option => item(switchItem(option), switchText(option))),
+        MANPAGE_PROSE,
+        '.SH ENVIRONMENT',
+        ...rows(MAIN.environment, bold),
+        '.SH FILES',
+        ...rows(MAIN.files, italic),
+        '.SH EXAMPLES',
+        ...rows(MAIN.examples, bold),
+        '.SH EXIT STATUS',
+        escaped('0 on success; 1 when the status JSON is missing or invalid, a switch is missing its value, --test-view fails, or a command is unknown.'),
+        '.SH SEE ALSO',
+        escaped((MAIN.seeAlso ?? []).join(', '))
+    ].join('\n') + '\n';
+}

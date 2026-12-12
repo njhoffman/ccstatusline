@@ -28,12 +28,25 @@ install:
     done
     just install-docs
 
-# the man page to ~/.local/share/man/man1 and the completions to ~/.local/share/{bash-completion/completions,zsh/site-functions}
+# the man page to ~/.local/share/man/man1 and the completions to ~/.local/share/{bash-completion/completions,zsh/site-functions}, from the build (`ccstatusline manpage`, `ccstatusline completion zsh|bash`)
 install-docs:
-    install -Dm644 docs/ccstatusline.1 "{{ datadir }}/man/man1/ccstatusline.1"
-    install -Dm644 completions/ccstatusline.bash "{{ datadir }}/bash-completion/completions/ccstatusline"
-    install -Dm644 completions/_ccstatusline "{{ datadir }}/zsh/site-functions/_ccstatusline"
-    @echo "man page and completions in {{ datadir }}"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    build=dist/ccstatusline.js
+    [[ -f $build ]] || { echo "install-docs: no $build; run just install" >&2; exit 1; }
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    node "$build" manpage >"$tmp/ccstatusline.1"
+    node "$build" completion bash >"$tmp/ccstatusline.bash"
+    node "$build" completion zsh >"$tmp/_ccstatusline"
+    install -Dm644 "$tmp/ccstatusline.1" "{{ datadir }}/man/man1/ccstatusline.1"
+    install -Dm644 "$tmp/ccstatusline.bash" "{{ datadir }}/bash-completion/completions/ccstatusline"
+    install -Dm644 "$tmp/_ccstatusline" "{{ datadir }}/zsh/site-functions/_ccstatusline"
+    echo "man page and completions in {{ datadir }}"
+
+# write docs/ccstatusline.1, completions/ and README.md's usage block from src/cli/spec.ts (a test fails while they differ)
+cli-docs:
+    bun run scripts/cli-docs.ts
 
 # the test suite, through test-progress when it is installed (TEST_PROGRESS_MODE=pane|events|bar|live picks its view); args go to bun test
 [positional-arguments]

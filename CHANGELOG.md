@@ -6,6 +6,20 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.37.0] - 2026-12-12
+
+### Added
+
+- `ccstatusline completion zsh|bash` prints the completion scripts, `ccstatusline manpage` the man page, and `ccstatusline help [COMMAND]` the help; `COMMAND --help` and `COMMAND -h` print the same. `just install` now installs the man page and completions from the build.
+- `--config=FILE` and `--test-view=VIEW` work as well as `--config FILE` and `--test-view VIEW`.
+- The zsh completion completes `-t` with the tmux panes, and offers `--global` and `-t` after `--test-view`.
+
+### Changed
+
+- `--help` is in the layout fzf-tab's previews read: a summary line, then Usage, Description, Commands, Arguments, Switches, Environment, Files and Examples, wrapped to `FZF_PREVIEW_COLUMNS`, `COLUMNS` or the terminal (at most 100 columns), in color on a terminal or with `CLICOLOR_FORCE`, never with `NO_COLOR`. It answers in about 70 ms, without loading the status line.
+- The help, the man page, both completions and the README's usage block come from one spec, `src/cli/spec.ts`; a test fails when a committed copy differs (`just cli-docs` writes them).
+- A word that is not a command, such as `ccstatusline foo`, is refused with an error instead of being ignored.
+
 ## [2.36.0] - 2026-12-11
 
 ### Added
