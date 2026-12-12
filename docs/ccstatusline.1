@@ -37,22 +37,28 @@ Examples:
 \fBccstatusline completion zsh > ~/.local/share/zsh/site\-functions/_ccstatusline\fR
 Install the zsh completion for new shells
 .TP
-\fBsource <(ccstatusline completion bash)\fR
-Complete ccstatusline in this bash
+\fBccstatusline completion bash > ~/.local/share/bash\-completion/completions/ccstatusline\fR
+Install the bash completion for new shells
 .SS help
-Print the help of ccstatusline or of one of its commands.
+Print the help of ccstatusline, of a command or of a topic.
 .PP
-ccstatusline help [COMMAND]
+ccstatusline help [COMMAND | TOPIC]
 .PP
-ccstatusline help COMMAND, ccstatusline COMMAND \-\-help and ccstatusline COMMAND \-h print the same.
+ccstatusline help COMMAND, ccstatusline COMMAND \-\-help and ccstatusline COMMAND \-h print the same. A topic is a value the completions offer, a view for \-\-test\-view or a shell for completion, and has a page of its own.
 .TP
 \fICOMMAND\fR
 completion, help or manpage (default: the help of ccstatusline)
+.TP
+\fITOPIC\fR
+A view or a shell: off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, notify, default, next, toggle, zsh, bash
 .PP
 Examples:
 .TP
 \fBccstatusline help completion\fR
 The help of the completion command
+.TP
+\fBccstatusline help compact\-bottom\fR
+What the compact\-bottom test view shows, and how to set it
 .TP
 \fBccstatusline help\fR
 The same as ccstatusline \-\-help
@@ -73,7 +79,7 @@ Install it for man ccstatusline
 .SH ARGUMENTS
 .TP
 \fBVIEW\fR
-A view for \-\-test\-view, one of these:
+A view for \-\-test\-view, one of these (ccstatusline help VIEW for its page):
 .TP
 \fBoff\fR
 No test pane
@@ -135,6 +141,176 @@ Print the version and exit
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print this help and exit
+.SH TOPICS
+ccstatusline help TOPIC prints the page of a view for \-\-test\-view or a shell for completion:
+.SS off
+No test pane.
+.PP
+ccstatusline \-\-test\-view off [\-\-global] [\-t PANE]
+.PP
+Test runs started from the pane open no test pane and send no notification; test\-progress still keeps every run, for test\-progress watch and show. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view off\fR
+No test pane for runs started from this pane
+.TP
+\fBccstatusline \-\-test\-view off \-\-global\fR
+No test pane in any pane without a view of its own
+.SS right
+The live view in a pane on the right of this one.
+.PP
+ccstatusline \-\-test\-view right [\-\-global] [\-t PANE]
+.PP
+A test run opens the live view, the test running, the counts and the failures as they come, in a pane on the right of the pane that started it. This is test\-progress's default view. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view right\fR
+The live view on the right of this pane
+.TP
+\fBccstatusline \-\-test\-view right \-\-global\fR
+The live view on the right for every pane without a view of its own
+.SS bottom
+The live view in a pane below this one, half its height.
+.PP
+ccstatusline \-\-test\-view bottom [\-\-global] [\-t PANE]
+.PP
+A test run opens the live view in a pane below the pane that started it, half that pane's height. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view bottom\fR
+The live view below this pane
+.TP
+\fBccstatusline \-\-test\-view bottom \-\-global\fR
+The live view below every pane without a view of its own
+.SS left
+The live view in a pane on the left of this one.
+.PP
+ccstatusline \-\-test\-view left [\-\-global] [\-t PANE]
+.PP
+A test run opens the live view in a pane on the left of the pane that started it. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view left\fR
+The live view on the left of this pane
+.TP
+\fBccstatusline \-\-test\-view left \-\-global\fR
+The live view on the left for every pane without a view of its own
+.SS top
+The live view in a pane above this one, half its height.
+.PP
+ccstatusline \-\-test\-view top [\-\-global] [\-t PANE]
+.PP
+A test run opens the live view in a pane above the pane that started it, half that pane's height. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view top\fR
+The live view above this pane
+.TP
+\fBccstatusline \-\-test\-view top \-\-global\fR
+The live view above every pane without a view of its own
+.SS compact\-bottom
+Four rows below this pane: the test, its file, the progress bar.
+.PP
+ccstatusline \-\-test\-view compact\-bottom [\-\-global] [\-t PANE]
+.PP
+A test run opens a pane of four rows below the pane that started it: the test running, its file and a progress bar. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view compact\-bottom\fR
+Four rows below this pane
+.TP
+\fBccstatusline \-\-test\-view compact\-bottom \-\-global\fR
+Four rows below every pane without a view of its own
+.SS compact\-top
+Four rows above this pane: the test, its file, the progress bar.
+.PP
+ccstatusline \-\-test\-view compact\-top [\-\-global] [\-t PANE]
+.PP
+A test run opens a pane of four rows above the pane that started it: the test running, its file and a progress bar. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view compact\-top\fR
+Four rows above this pane
+.TP
+\fBccstatusline \-\-test\-view compact\-top \-\-global\fR
+Four rows above every pane without a view of its own
+.SS verbose
+A pane beside this one, half its width, listing every test.
+.PP
+ccstatusline \-\-test\-view verbose [\-\-global] [\-t PANE]
+.PP
+A test run opens a pane beside the pane that started it, half its width, that lists every test as it finishes rather than only the failures. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view verbose\fR
+Every test listed beside this pane
+.TP
+\fBccstatusline \-\-test\-view verbose \-\-global\fR
+Every test listed beside every pane without a view of its own
+.SS notify
+No pane: a notification with the count, the test and the result.
+.PP
+ccstatusline \-\-test\-view notify [\-\-global] [\-t PANE]
+.PP
+A test run opens no pane: a notifyd notification follows it instead, with the count, the test running and, at the end, the result. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view notify\fR
+A notification for runs from this pane
+.TP
+\fBccstatusline \-\-test\-view notify \-\-global\fR
+A notification for runs from every pane without a view of its own
+.SS default
+Remove the setting here: back to the global one or the default.
+.PP
+ccstatusline \-\-test\-view default [\-\-global] [\-t PANE]
+.PP
+Removes the view set on the pane, which then follows the global view; with \-\-global, removes the global view, so panes without a view of their own go back to test\-progress's default, right. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view default\fR
+This pane follows the global view again
+.TP
+\fBccstatusline \-\-test\-view default \-\-global\fR
+Panes without a view of their own go back to right
+.SS next
+Step to the view after this pane's current one.
+.PP
+ccstatusline \-\-test\-view next [\-\-global] [\-t PANE]
+.PP
+Sets the view after the one the pane uses now, in the order right, bottom, left, top, compact\-bottom, compact\-top, notify, off and round again, as test\-progress layout next does; meant for a tmux key. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+.TP
+\fBccstatusline \-\-test\-view next\fR
+The next view for this pane
+.TP
+\fBccstatusline \-\-test\-view next \-\-global\fR
+The next view for every pane without a view of its own
+.SS toggle
+Close the open test pane, or open it again.
+.PP
+ccstatusline \-\-test\-view toggle [\-t PANE]
+.PP
+Closes the test pane of the pane, keeping its layout, or opens it again in that layout with the latest run of the pane's project; meant for a tmux key. It needs test\-progress, and takes no \-\-global.
+.TP
+\fBccstatusline \-\-test\-view toggle\fR
+Close the test pane of this pane, or open it again
+.TP
+\fBccstatusline \-\-test\-view toggle \-t "$TMUX_PANE"\fR
+The same, naming the pane as a tmux key would
+.SS zsh
+The zsh completion, a _ccstatusline function for a directory on $fpath.
+.PP
+ccstatusline completion zsh
+.PP
+Prints the zsh completion: it describes each command, switch, view and topic, with commands, switches, views and topics in groups of their own. just install puts it in ~/.local/share/zsh/site\-functions/_ccstatusline.
+.TP
+\fBccstatusline completion zsh > ~/.local/share/zsh/site\-functions/_ccstatusline\fR
+Install the zsh completion for new shells
+.TP
+\fBccstatusline completion zsh | head \-20\fR
+The start of the script
+.SS bash
+The bash completion, for bash\-completion or to source.
+.PP
+ccstatusline completion bash
+.PP
+Prints the bash completion: commands, switches, views and topics, without descriptions. just install puts it in ~/.local/share/bash\-completion/completions/ccstatusline, where bash\-completion loads it on first use.
+.TP
+\fBccstatusline completion bash > ~/.local/share/bash\-completion/completions/ccstatusline\fR
+Install the bash completion for new shells
+.TP
+\fBccstatusline completion bash | bash \-n\fR
+Check that the script parses
 .SH THE EDITOR
 Lists move with the arrow keys or
 .BR j / k ,

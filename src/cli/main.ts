@@ -2,16 +2,18 @@ import { renderCompletion } from './completion';
 import {
     helpColor,
     helpWidth,
-    renderHelp
+    renderHelp,
+    renderTopic
 } from './help';
 import {
     COMMANDS,
     MAIN,
     PROGRAM,
-    findCommand
+    findCommand,
+    findTopic
 } from './spec';
 
-// The commands (help, completion, manpage) and --help. src/bin.ts and
+// The commands (help, completion, manpage), --help and help TOPIC. src/bin.ts and
 // src/ccstatusline.ts send the arguments here when wantsCli (cli/wants.ts)
 // says so, before anything of the status line loads.
 
@@ -31,6 +33,11 @@ function unknown(name: string, io: CliIo): number {
     return 1;
 }
 
+function unknownTopic(name: string, io: CliIo): number {
+    io.err(`${PROGRAM}: unknown command or topic '${name}' (${PROGRAM} help --help lists them)`);
+    return 1;
+}
+
 /** Runs the command args ask for and returns its exit status. */
 export async function runCli(args: string[], io: CliIo): Promise<number> {
     const options = { width: helpWidth(io.env, io.columns), color: helpColor(io.env, io.isTTY) };
@@ -43,7 +50,13 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
         const name = first === 'help' && !helpOfHelp ? (isWord(second) ? second : undefined) : (isWord(first) ? first : undefined);
         const command = name === undefined ? MAIN : findCommand(name);
         if (!command || (command === MAIN && name !== undefined)) {
-            return unknown(name ?? '', io);
+            // help TOPIC: a value the completions offer
+            const topic = first === 'help' && name !== undefined ? findTopic(name) : undefined;
+            if (topic) {
+                io.out(renderTopic(topic, options));
+                return 0;
+            }
+            return first === 'help' ? unknownTopic(name ?? '', io) : unknown(name ?? '', io);
         }
         io.out(renderHelp(command, options));
         return 0;

@@ -14,7 +14,8 @@ export type Row = [label: string, text: string];
 
 /** What completes a switch's value or an operand. */
 export type Completer
-    = | { kind: 'words'; words: Row[] }
+    = | { kind: 'words'; words: Row[]; /** The zsh tag, singular: view for views. */ tag?: string }
+        | { kind: 'groups'; groups: { tag: string; label: string; words: Row[] }[] }
         | { kind: 'files'; glob: string }
         | { kind: 'tmux-pane' };
 
@@ -52,25 +53,132 @@ export interface Command {
 
 export const PROGRAM = 'ccstatusline';
 
-const MODE_TEXT: Record<TestProgressMode, string> = {
-    'off': 'No test pane',
-    'right': 'The live view in a pane on the right of this one',
-    'bottom': 'The live view in a pane below this one, half its height',
-    'left': 'The live view in a pane on the left of this one',
-    'top': 'The live view in a pane above this one, half its height',
-    'compact-bottom': 'Four rows below this pane: the test, its file, the progress bar',
-    'compact-top': 'Four rows above this pane: the test, its file, the progress bar',
-    'verbose': 'A pane beside this one, half its width, listing every test',
-    'notify': 'No pane: a notification with the count, the test and the result',
-    'default': 'Remove the setting here: back to the global one or the default'
+/**
+ * A page of its own for a literal value the completions offer (a view, a
+ * shell): ccstatusline help TOPIC prints it, and its summary is the value's
+ * description in the help and the completions.
+ */
+export interface Topic {
+    name: string;
+    /** Line 1 and the value's description wherever it is listed: at most 70 characters. */
+    summary: string;
+    usage: string[];
+    description: string;
+    examples: Row[];
+    seeAlso?: string[];
+}
+
+// Where a view is kept and how it is set, the end of every view's page
+const VIEW_SETTING = 'ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with --global, of every pane without one of its own; when test-progress is installed it sets it through test-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell\'s environment overrides the option there.';
+
+function viewTopic(name: TestProgressMode | 'next' | 'toggle', summary: string, description: string, examples: Row[]): Topic {
+    const withGlobal = name !== 'toggle';
+    return {
+        name,
+        summary,
+        usage: [`${PROGRAM} --test-view ${name}${withGlobal ? ' [--global]' : ''} [-t PANE]`],
+        description: name === 'toggle' ? description : `${description} ${VIEW_SETTING}`,
+        examples,
+        seeAlso: [`${PROGRAM} --help (--test-view)`, 'test-progress layout --help']
+    };
+}
+
+const VIEW_TOPICS: Record<TestProgressMode | 'next' | 'toggle', Topic> = {
+    'off': viewTopic('off', 'No test pane', 'Test runs started from the pane open no test pane and send no notification; test-progress still keeps every run, for test-progress watch and show.', [
+        [`${PROGRAM} --test-view off`, 'No test pane for runs started from this pane'],
+        [`${PROGRAM} --test-view off --global`, 'No test pane in any pane without a view of its own']
+    ]),
+    'right': viewTopic('right', 'The live view in a pane on the right of this one', 'A test run opens the live view, the test running, the counts and the failures as they come, in a pane on the right of the pane that started it. This is test-progress\'s default view.', [
+        [`${PROGRAM} --test-view right`, 'The live view on the right of this pane'],
+        [`${PROGRAM} --test-view right --global`, 'The live view on the right for every pane without a view of its own']
+    ]),
+    'bottom': viewTopic('bottom', 'The live view in a pane below this one, half its height', 'A test run opens the live view in a pane below the pane that started it, half that pane\'s height.', [
+        [`${PROGRAM} --test-view bottom`, 'The live view below this pane'],
+        [`${PROGRAM} --test-view bottom --global`, 'The live view below every pane without a view of its own']
+    ]),
+    'left': viewTopic('left', 'The live view in a pane on the left of this one', 'A test run opens the live view in a pane on the left of the pane that started it.', [
+        [`${PROGRAM} --test-view left`, 'The live view on the left of this pane'],
+        [`${PROGRAM} --test-view left --global`, 'The live view on the left for every pane without a view of its own']
+    ]),
+    'top': viewTopic('top', 'The live view in a pane above this one, half its height', 'A test run opens the live view in a pane above the pane that started it, half that pane\'s height.', [
+        [`${PROGRAM} --test-view top`, 'The live view above this pane'],
+        [`${PROGRAM} --test-view top --global`, 'The live view above every pane without a view of its own']
+    ]),
+    'compact-bottom': viewTopic('compact-bottom', 'Four rows below this pane: the test, its file, the progress bar', 'A test run opens a pane of four rows below the pane that started it: the test running, its file and a progress bar.', [
+        [`${PROGRAM} --test-view compact-bottom`, 'Four rows below this pane'],
+        [`${PROGRAM} --test-view compact-bottom --global`, 'Four rows below every pane without a view of its own']
+    ]),
+    'compact-top': viewTopic('compact-top', 'Four rows above this pane: the test, its file, the progress bar', 'A test run opens a pane of four rows above the pane that started it: the test running, its file and a progress bar.', [
+        [`${PROGRAM} --test-view compact-top`, 'Four rows above this pane'],
+        [`${PROGRAM} --test-view compact-top --global`, 'Four rows above every pane without a view of its own']
+    ]),
+    'verbose': viewTopic('verbose', 'A pane beside this one, half its width, listing every test', 'A test run opens a pane beside the pane that started it, half its width, that lists every test as it finishes rather than only the failures.', [
+        [`${PROGRAM} --test-view verbose`, 'Every test listed beside this pane'],
+        [`${PROGRAM} --test-view verbose --global`, 'Every test listed beside every pane without a view of its own']
+    ]),
+    'notify': viewTopic('notify', 'No pane: a notification with the count, the test and the result', 'A test run opens no pane: a notifyd notification follows it instead, with the count, the test running and, at the end, the result.', [
+        [`${PROGRAM} --test-view notify`, 'A notification for runs from this pane'],
+        [`${PROGRAM} --test-view notify --global`, 'A notification for runs from every pane without a view of its own']
+    ]),
+    'default': viewTopic('default', 'Remove the setting here: back to the global one or the default', 'Removes the view set on the pane, which then follows the global view; with --global, removes the global view, so panes without a view of their own go back to test-progress\'s default, right.', [
+        [`${PROGRAM} --test-view default`, 'This pane follows the global view again'],
+        [`${PROGRAM} --test-view default --global`, 'Panes without a view of their own go back to right']
+    ]),
+    'next': viewTopic('next', 'Step to the view after this pane\'s current one', 'Sets the view after the one the pane uses now, in the order right, bottom, left, top, compact-bottom, compact-top, notify, off and round again, as test-progress layout next does; meant for a tmux key.', [
+        [`${PROGRAM} --test-view next`, 'The next view for this pane'],
+        [`${PROGRAM} --test-view next --global`, 'The next view for every pane without a view of its own']
+    ]),
+    'toggle': viewTopic('toggle', 'Close the open test pane, or open it again', 'Closes the test pane of the pane, keeping its layout, or opens it again in that layout with the latest run of the pane\'s project; meant for a tmux key. It needs test-progress, and takes no --global.', [
+        [`${PROGRAM} --test-view toggle`, 'Close the test pane of this pane, or open it again'],
+        [`${PROGRAM} --test-view toggle -t "$TMUX_PANE"`, 'The same, naming the pane as a tmux key would']
+    ])
 };
 
-/** The words --test-view takes, each with what it does. */
-export const TEST_VIEW_WORDS: Row[] = [
-    ...TEST_PROGRESS_MODES.map((mode): Row => [mode, MODE_TEXT[mode]]),
-    ['next', 'Step to the view after this pane\'s current one'],
-    ['toggle', 'Close the open test pane, or open it again']
+const SHELL_TOPICS: Topic[] = [
+    {
+        name: 'zsh',
+        summary: 'The zsh completion, a _ccstatusline function for a directory on $fpath',
+        usage: [`${PROGRAM} completion zsh`],
+        description: 'Prints the zsh completion: it describes each command, switch, view and topic, with commands, switches, views and topics in groups of their own. just install puts it in ~/.local/share/zsh/site-functions/_ccstatusline.',
+        examples: [
+            [`${PROGRAM} completion zsh > ~/.local/share/zsh/site-functions/_ccstatusline`, 'Install the zsh completion for new shells'],
+            [`${PROGRAM} completion zsh | head -20`, 'The start of the script']
+        ],
+        seeAlso: [`${PROGRAM} completion`, `${PROGRAM} bash`]
+    },
+    {
+        name: 'bash',
+        summary: 'The bash completion, for bash-completion or to source',
+        usage: [`${PROGRAM} completion bash`],
+        description: 'Prints the bash completion: commands, switches, views and topics, without descriptions. just install puts it in ~/.local/share/bash-completion/completions/ccstatusline, where bash-completion loads it on first use.',
+        examples: [
+            [`${PROGRAM} completion bash > ~/.local/share/bash-completion/completions/ccstatusline`, 'Install the bash completion for new shells'],
+            [`${PROGRAM} completion bash | bash -n`, 'Check that the script parses']
+        ],
+        seeAlso: [`${PROGRAM} completion`, `${PROGRAM} zsh`]
+    }
 ];
+
+/** The topics ccstatusline help TOPIC prints, in the order help lists them: the views, then the shells. */
+export const TOPICS: Topic[] = [
+    ...TEST_PROGRESS_MODES.map(mode => VIEW_TOPICS[mode]),
+    VIEW_TOPICS.next,
+    VIEW_TOPICS.toggle,
+    ...SHELL_TOPICS
+];
+
+const row = (topic: Topic): Row => [topic.name, topic.summary];
+
+/** The words --test-view takes, each with what it does. */
+export const TEST_VIEW_WORDS: Row[] = [...TEST_PROGRESS_MODES, 'next', 'toggle'].map(name => row(VIEW_TOPICS[name as keyof typeof VIEW_TOPICS]));
+
+/** The shells completion takes, each with what it prints. */
+export const SHELL_WORDS: Row[] = SHELL_TOPICS.map(row);
+
+/** The topic a name asks for. */
+export function findTopic(name: string): Topic | undefined {
+    return TOPICS.find(topic => topic.name === name);
+}
 
 const HELP_SWITCH: Switch = {
     long: 'help',
@@ -100,7 +208,7 @@ export const GLOBAL_SWITCHES: Switch[] = [
         value: 'VIEW',
         values: TEST_VIEW_WORDS.map(([word]) => word),
         description: 'Show the test-progress view of this tmux pane, or set it to VIEW; without a VIEW it prints the current one and where it is set',
-        complete: { kind: 'words', words: TEST_VIEW_WORDS },
+        complete: { kind: 'words', words: TEST_VIEW_WORDS, tag: 'view' },
         alone: true
     },
     {
@@ -128,23 +236,14 @@ const COMPLETION: Command = {
     summary: 'Print the zsh or bash completion script',
     usage: [`${PROGRAM} completion zsh | bash`],
     description: 'just install puts both where the shells load them: _ccstatusline in ~/.local/share/zsh/site-functions and ccstatusline in ~/.local/share/bash-completion/completions.',
-    args: [
-        ['zsh', 'The zsh completion, a _ccstatusline function for a directory on $fpath'],
-        ['bash', 'The bash completion, for bash-completion or to source']
-    ],
-    operand: {
-        kind: 'words',
-        words: [
-            ['zsh', 'The zsh completion'],
-            ['bash', 'The bash completion']
-        ]
-    },
+    args: SHELL_WORDS,
+    operand: { kind: 'words', words: SHELL_WORDS, tag: 'shell' },
     switches: [],
     examples: [
         [`${PROGRAM} completion zsh > ~/.local/share/zsh/site-functions/_ccstatusline`, 'Install the zsh completion for new shells'],
-        [`source <(${PROGRAM} completion bash)`, 'Complete ccstatusline in this bash']
+        [`${PROGRAM} completion bash > ~/.local/share/bash-completion/completions/ccstatusline`, 'Install the bash completion for new shells']
     ],
-    seeAlso: [`${PROGRAM} manpage`]
+    seeAlso: [`${PROGRAM} manpage`, `${PROGRAM} help zsh`, `${PROGRAM} help bash`]
 };
 
 const MANPAGE: Command = {
@@ -162,14 +261,18 @@ const MANPAGE: Command = {
 
 const HELP: Command = {
     name: 'help',
-    summary: 'Print the help of ccstatusline or of one of its commands',
-    usage: [`${PROGRAM} help [COMMAND]`],
-    description: `${PROGRAM} help COMMAND, ${PROGRAM} COMMAND --help and ${PROGRAM} COMMAND -h print the same.`,
-    args: [['COMMAND', 'completion, help or manpage (default: the help of ccstatusline)']],
+    summary: 'Print the help of ccstatusline, of a command or of a topic',
+    usage: [`${PROGRAM} help [COMMAND | TOPIC]`],
+    description: `${PROGRAM} help COMMAND, ${PROGRAM} COMMAND --help and ${PROGRAM} COMMAND -h print the same. A topic is a value the completions offer, a view for --test-view or a shell for completion, and has a page of its own.`,
+    args: [
+        ['COMMAND', 'completion, help or manpage (default: the help of ccstatusline)'],
+        ['TOPIC', `A view or a shell: ${TOPICS.map(topic => topic.name).join(', ')}`]
+    ],
     operand: { kind: 'words', words: [] },
     switches: [],
     examples: [
         [`${PROGRAM} help completion`, 'The help of the completion command'],
+        [`${PROGRAM} help compact-bottom`, 'What the compact-bottom test view shows, and how to set it'],
         [`${PROGRAM} help`, 'The same as ccstatusline --help']
     ]
 };
@@ -177,7 +280,13 @@ const HELP: Command = {
 /** The commands, in the order help lists them. */
 export const COMMANDS: Command[] = [COMPLETION, HELP, MANPAGE];
 
-HELP.operand = { kind: 'words', words: COMMANDS.map((command): Row => [command.name, command.summary]) };
+HELP.operand = {
+    kind: 'groups',
+    groups: [
+        { tag: 'commands', label: 'command', words: COMMANDS.map((command): Row => [command.name, command.summary]) },
+        { tag: 'topics', label: 'topic', words: TOPICS.map(row) }
+    ]
+};
 
 export const MAIN: Command = {
     name: PROGRAM,
@@ -193,7 +302,7 @@ export const MAIN: Command = {
     description: 'Claude Code runs ccstatusline with the session\'s status JSON on stdin, and it prints the status lines: the model, git state, token and context use, plan usage, costs, timers and other widgets. Run on a terminal with nothing on stdin, it opens an editor for the lines, their widgets, colors and the other settings, which can also install it as Claude Code\'s status line command.',
     commands: COMMANDS.map((command): Row => [command.name, command.summary]),
     args: [
-        ['VIEW', 'A view for --test-view, one of these:'],
+        ['VIEW', `A view for --test-view, one of these (${PROGRAM} help VIEW for its page):`],
         ...TEST_VIEW_WORDS
     ],
     switches: GLOBAL_SWITCHES,

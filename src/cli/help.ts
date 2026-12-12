@@ -4,7 +4,8 @@ import {
     switchLabel,
     switchText,
     type Command,
-    type Row
+    type Row,
+    type Topic
 } from './spec';
 
 // --help in help-format v1: line 1 NAME [SUB] - summary, then Usage,
@@ -149,6 +150,21 @@ export function renderHelp(command: Command, { width, color }: HelpOptions): str
     }
     if (top) {
         sections.push([`Run ${PROGRAM} COMMAND --help for details.`]);
+    }
+    return sections.map(lines => lines.join('\n')).join('\n\n');
+}
+
+/** The page of a topic (ccstatusline help TOPIC): line 1, Usage, Description, Examples and See also. */
+export function renderTopic(topic: Topic, { width, color }: HelpOptions): string {
+    const paint = painter(color);
+    const sections: string[][] = [
+        [`${paint.heading(`${PROGRAM} ${topic.name}`)} - ${topic.summary}`],
+        [paint.heading('Usage:'), ...topic.usage.map(line => `  ${line}`)],
+        [paint.heading('Description:'), ...paragraph(topic.description, width)],
+        [paint.heading('Examples:'), ...examples(topic.examples, width, paint)]
+    ];
+    if (topic.seeAlso?.length) {
+        sections.push([paint.heading('See also:'), ...paragraph(topic.seeAlso.join(', '), width)]);
     }
     return sections.map(lines => lines.join('\n')).join('\n\n');
 }

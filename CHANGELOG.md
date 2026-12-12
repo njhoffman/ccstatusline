@@ -6,6 +6,17 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.38.0] - 2026-12-12
+
+### Added
+
+- `ccstatusline help TOPIC` prints a page of its own for each value the completions offer: every `--test-view` view (`off`, `right`, ..., `next`, `toggle`) and both shells of `completion` (`zsh`, `bash`), with its usage, what it does and examples. fzf-tab's previews show it for a highlighted value; the man page has them under TOPICS. An unknown topic exits 1.
+- The zsh completion of `ccstatusline help` offers the topics as well as the commands, each in a group of its own; shells and views come in groups of their own too.
+
+### Changed
+
+- Every example in the help starts with `ccstatusline` and can be pasted as it is: the bash completion example is now `ccstatusline completion bash > ~/.local/share/bash-completion/completions/ccstatusline`.
+
 ## [2.37.0] - 2026-12-12
 
 ### Added

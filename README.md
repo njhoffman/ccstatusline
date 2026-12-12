@@ -161,7 +161,7 @@ This fork adds the following on top of upstream, which is merged through v2.2.34
 - **Threshold colors** - A numeric widget's color can follow its number, with stops such as green below 50%, yellow to 80%, red above, in hard steps or blended; percent widgets and Cache Hit Rate come with presets (`T` in the line editor).
 - **Test Progress field lists** - Pick the fields shown with no run going and while one runs, each with its own separator: `right · ✓4712 · 12m ago`, then `[█████░░░░░] 2358/4716 ✗1`.
 - **Tab between line and colors** - Tab moves between Configure Line and Configure Colors for the same line and widget.
-- **`--help`, a man page and completions** - `ccstatusline --help`, `ccstatusline manpage` and `ccstatusline completion zsh|bash` come from one spec in the code; `just install` installs the man page and both completions.
+- **`--help`, a man page and completions** - `ccstatusline --help`, `ccstatusline manpage` and `ccstatusline completion zsh|bash` come from one spec in the code; `just install` installs the man page and both completions. `ccstatusline help TOPIC` explains each value the completions offer, such as a view for `--test-view` (`ccstatusline help compact-bottom`).
 
 #### Command line
 
@@ -186,11 +186,12 @@ Description:
 
 Commands:
   completion  Print the zsh or bash completion script
-  help        Print the help of ccstatusline or of one of its commands
+  help        Print the help of ccstatusline, of a command or of a topic
   manpage     Print the man page, ccstatusline(1), in roff
 
 Arguments:
-  VIEW            A view for --test-view, one of these:
+  VIEW            A view for --test-view, one of these (ccstatusline help VIEW
+                  for its page):
   off             No test pane
   right           The live view in a pane on the right of this one
   bottom          The live view in a pane below this one, half its height

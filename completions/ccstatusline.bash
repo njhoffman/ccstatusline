@@ -10,7 +10,7 @@ _ccstatusline() {
 
   case ${COMP_WORDS[1]-} in
     completion) (( COMP_CWORD == 2 )) && mapfile -t COMPREPLY < <(compgen -W 'zsh bash -h --help' -- "$cur"); return ;;
-    help) (( COMP_CWORD == 2 )) && mapfile -t COMPREPLY < <(compgen -W 'completion help manpage -h --help' -- "$cur"); return ;;
+    help) (( COMP_CWORD == 2 )) && mapfile -t COMPREPLY < <(compgen -W 'completion help manpage off right bottom left top compact-bottom compact-top verbose notify default next toggle zsh bash -h --help' -- "$cur"); return ;;
     manpage) (( COMP_CWORD == 2 )) && mapfile -t COMPREPLY < <(compgen -W '-h --help' -- "$cur"); return ;;
   esac
 

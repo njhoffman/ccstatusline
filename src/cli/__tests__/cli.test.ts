@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import {
     describe,
@@ -18,7 +19,8 @@ import { cliDocs } from '../docs';
 import {
     helpColor,
     helpWidth,
-    renderHelp
+    renderHelp,
+    renderTopic
 } from '../help';
 import {
     runCli,
@@ -29,8 +31,12 @@ import {
     COMMANDS,
     MAIN,
     PROGRAM,
+    TOPICS,
     switchLabel,
-    type Command
+    type Command,
+    type Completer,
+    type Row,
+    type Topic
 } from '../spec';
 import {
     splitValueSwitches,
@@ -86,10 +92,41 @@ function switchEntry(help: string, form: string): string {
     return out.join('\n');
 }
 
-/** The words a zsh completion helper function offers. */
+/** The words a zsh completion helper function offers, every group's. */
 function zshWords(script: string, fn: string): string[] {
-    const body = new RegExp(`${fn}\\(\\) \\{\\n\\s+local -a words=\\((.*)\\)`).exec(script)?.[1] ?? '';
-    return [...body.matchAll(/'((?:[^'\\:]|\\.)+):/g)].map(m => m[1] ?? '');
+    const body = new RegExp(`\\n${fn}\\(\\) \\{\\n([^]*?)\\n\\}`).exec(script)?.[1] ?? '';
+    const lists = [...body.matchAll(/local -a \w+=\((.*)\)/g)].map(m => m[1] ?? '').join(' ');
+    return [...lists.matchAll(/'((?:[^'\\:]|\\.)+):/g)].map(m => m[1] ?? '');
+}
+
+/** The literal words a completer offers, with their descriptions. */
+function completerRows(completer: Completer | undefined): Row[] {
+    if (completer?.kind === 'words') {
+        return completer.words;
+    }
+    if (completer?.kind === 'groups') {
+        return completer.groups.flatMap(group => group.words);
+    }
+    return [];
+}
+
+/** Every literal word the completions offer: switch values and operands, with their descriptions. */
+const OFFERED: Row[] = ALL.flatMap(command => [
+    ...command.switches.flatMap(option => completerRows(option.complete)),
+    ...completerRows(command.operand)
+]);
+
+function topicNamed(name: string): Topic {
+    const topic = TOPICS.find(t => t.name === name);
+    if (!topic) {
+        throw new Error(`no topic ${name}`);
+    }
+    return topic;
+}
+
+/** Whether a line parses as shell, the way it would be pasted. */
+function parses(line: string): boolean {
+    return spawnSync('bash', ['-n'], { input: `${line}\n` }).status === 0;
 }
 
 describe('the help', () => {
@@ -122,8 +159,10 @@ describe('the help', () => {
     it.each(ALL.map(command => [command.name, command] as const))('of %s has 1 to 5 examples that start with the program', (_name, command) => {
         expect(command.examples.length).toBeGreaterThanOrEqual(1);
         expect(command.examples.length).toBeLessThanOrEqual(5);
-        for (const [line] of command.examples) {
-            expect(line).toContain(PROGRAM);
+        for (const [line, text] of command.examples) {
+            expect(line === PROGRAM || line.startsWith(`${PROGRAM} `)).toBe(true);
+            expect(parses(line)).toBe(true);
+            expect(text).not.toBe('');
         }
         for (const line of command.usage) {
             expect(line.startsWith(PROGRAM)).toBe(true);
@@ -232,6 +271,103 @@ describe('allowed values', () => {
     );
 });
 
+describe('completion data', () => {
+    const zsh = renderZsh();
+
+    it('offers some words', () => {
+        expect(OFFERED.length).toBeGreaterThan(10);
+    });
+
+    it.each(OFFERED.map(([word, text]) => [word, text] as const))('%s has a summary and a page whose line 1 is it', (word, text) => {
+        expect(text).not.toBe('');
+        expect(text.length).toBeLessThanOrEqual(70);
+        expect(text).not.toMatch(/\.$/);
+        const command = COMMANDS.find(c => c.name === word);
+        const topic = TOPICS.find(t => t.name === word);
+        expect(Boolean(command) !== Boolean(topic)).toBe(true);
+        const page = command ? renderHelp(command, plain) : renderTopic(topicNamed(word), plain);
+        expect(page.split('\n')[0]).toBe(`${PROGRAM} ${word} - ${text}`);
+    });
+
+    it('offers every topic somewhere, and help offers every command and topic', () => {
+        const offered = new Set(OFFERED.map(([word]) => word));
+        for (const topic of TOPICS) {
+            expect(offered.has(topic.name)).toBe(true);
+        }
+        expect(zshWords(zsh, `_${PROGRAM}_help_args`)).toEqual([...COMMANDS.map(c => c.name), ...TOPICS.map(t => t.name)]);
+    });
+
+    it('names no topic after a command, so help TOPIC is never ambiguous', () => {
+        for (const topic of TOPICS) {
+            expect(COMMANDS.map(c => c.name)).not.toContain(topic.name);
+        }
+    });
+
+    it.each(TOPICS.map(topic => [topic.name, topic] as const))('the page of %s follows help-format v1', (_name, topic) => {
+        const page = renderTopic(topic, plain);
+        const [first, ...rest] = page.split('\n\n');
+        expect(first).toBe(`${PROGRAM} ${topic.name} - ${topic.summary}`);
+        expect(rest.map(block => block.split('\n')[0])).toEqual(['Usage:', 'Description:', 'Examples:', ...(topic.seeAlso ? ['See also:'] : [])]);
+        for (const block of rest) {
+            for (const line of block.split('\n').slice(1)) {
+                expect(line).toMatch(/^( {2}| {6})\S/);
+            }
+        }
+        expect(topic.examples.length).toBeGreaterThanOrEqual(2);
+        expect(topic.examples.length).toBeLessThanOrEqual(5);
+        for (const [line, text] of topic.examples) {
+            expect(line.startsWith(`${PROGRAM} `)).toBe(true);
+            expect(parses(line)).toBe(true);
+            expect(page).toContain(`\n  ${line}\n      ${text}`);
+        }
+        for (const line of topic.usage) {
+            expect(line.startsWith(`${PROGRAM} `)).toBe(true);
+        }
+        expect(stripAnsi(renderTopic(topic, { width: 80, color: true }))).toBe(page);
+        for (const width of [60, 100]) {
+            const lines = renderTopic(topic, { width, color: false }).split('\n').slice(1);
+            const whole = new Set([...topic.examples.map(([line]) => `  ${line}`), ...topic.usage.map(line => `  ${line}`)]);
+            for (const line of lines.filter(l => !whole.has(l))) {
+                expect(line.length).toBeLessThanOrEqual(width);
+            }
+        }
+    });
+
+    const hasZpty = spawnSync('zsh', ['-fc', 'zmodload zsh/zpty'], { stdio: 'ignore' }).status === 0;
+    const capture = path.join(import.meta.dir, 'zsh-capture.zsh');
+
+    /** The matches zsh offers for a line, by their completion tag. */
+    function offeredByTag(line: string): Record<string, string[]> {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-zsh-'));
+        try {
+            fs.writeFileSync(path.join(dir, '_ccstatusline'), zsh);
+            const out = path.join(dir, 'out');
+            spawnSync('zsh', ['-f', capture, dir, line, out], { stdio: 'ignore', timeout: 15000, env: { ...process.env, SHELL_HISTORY: 'off', HISTFILE: '' } });
+            const tags: Record<string, Set<string>> = {};
+            for (const entry of (fs.existsSync(out) ? fs.readFileSync(out, 'utf-8') : '').split('\n').filter(Boolean)) {
+                const [tag = '', word = ''] = entry.split('\t');
+                (tags[tag] ??= new Set()).add(word);
+            }
+            return Object.fromEntries(Object.entries(tags).map(([tag, set]) => [tag, [...set].sort()]));
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+
+    const mainSwitches = MAIN.switches.filter(option => !option.after).flatMap(option => [option.short ? `-${option.short}` : '', option.long ? `--${option.long}` : '']).filter(Boolean).sort();
+
+    it.skipIf(!hasZpty).each([
+        ['ccstatusline ', { commands: COMMANDS.map(c => c.name).sort() }],
+        ['ccstatusline -', { options: mainSwitches }],
+        ['ccstatusline help ', { commands: COMMANDS.map(c => c.name).sort(), topics: TOPICS.map(t => t.name).sort() }],
+        ['ccstatusline completion ', { shells: ['bash', 'zsh'] }],
+        ['ccstatusline --test-view ', { views: TOPICS.filter(t => t.usage[0]?.includes('--test-view')).map(t => t.name).sort() }],
+        ['ccstatusline --test-view right -', { options: ['--global', '-t'] }]
+    ] as const)('zsh completes "%s" in groups of their own', (line, want) => {
+        expect(offeredByTag(line)).toEqual(want);
+    }, 20000);
+});
+
 describe('runCli', () => {
     it.each(COMMANDS.map(command => command.name))('prints the same for %s --help, %s -h and help %s', async (name) => {
         const outputs: string[] = [];
@@ -257,7 +393,22 @@ describe('runCli', () => {
             const io = fakeIo();
             expect(await runCli(args, io)).toBe(1);
             expect(io.stdout).toEqual([]);
-            expect(io.stderr.join('')).toContain('unknown command \'bogus\'');
+            expect(io.stderr.join('')).toMatch(args[0] === 'help' ? /unknown command or topic 'bogus'/ : /unknown command 'bogus'/);
+        }
+    });
+
+    it.each(TOPICS.map(topic => topic.name))('prints the page of the topic %s for help %s', async (name) => {
+        const io = fakeIo();
+        expect(await runCli(['help', name], io)).toBe(0);
+        expect(io.stderr).toEqual([]);
+        expect(io.stdout.join('\n')).toBe(renderTopic(topicNamed(name), plain));
+    });
+
+    it('takes a topic only after help', async () => {
+        for (const args of [['right'], ['right', '--help'], ['zsh', '-h']]) {
+            const io = fakeIo();
+            expect(await runCli(args, io)).toBe(1);
+            expect(io.stdout).toEqual([]);
         }
     });
 
@@ -320,22 +471,29 @@ describe('the files made from the spec', () => {
         for (const command of COMMANDS) {
             expect(man).toContain(`.SS ${command.name}`);
         }
+        for (const topic of TOPICS) {
+            expect(man).toContain(`.SS ${topic.name}\n${topic.summary}.`);
+        }
     });
 });
 
 describe('help speed', () => {
     const entry = path.join(ROOT, 'src/bin.ts');
 
-    const cases: [string, string[]][] = [[PROGRAM, []], ...COMMANDS.map((command): [string, string[]] => [`${PROGRAM} ${command.name}`, [command.name]])];
+    const cases: [string, string[]][] = [
+        [`${PROGRAM} --help`, ['--help']],
+        ...COMMANDS.map((command): [string, string[]] => [`${PROGRAM} ${command.name} --help`, [command.name, '--help']]),
+        ...['right', 'zsh'].map((topic): [string, string[]] => [`${PROGRAM} help ${topic}`, ['help', topic]])
+    ];
 
-    it.each(cases)('%s --help takes under 2 s (a warning over 300 ms)', (_name, args) => {
+    it.each(cases)('%s takes under 2 s (a warning over 300 ms)', (name, args) => {
         const started = performance.now();
-        const result = spawnSync(process.execPath, [entry, ...args, '--help'], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1' } });
+        const result = spawnSync(process.execPath, [entry, ...args], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1' } });
         const took = performance.now() - started;
         expect(result.status).toBe(0);
         expect(result.stdout.startsWith(PROGRAM)).toBe(true);
         if (took > 300) {
-            console.warn(`ccstatusline ${[...args, '--help'].join(' ')} took ${Math.round(took)} ms (over 300)`);
+            console.warn(`${name} took ${Math.round(took)} ms (over 300)`);
         }
         expect(took).toBeLessThan(2000);
     });

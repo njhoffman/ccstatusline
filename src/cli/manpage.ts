@@ -3,10 +3,12 @@ import {
     COMMANDS,
     MAIN,
     PROGRAM,
+    TOPICS,
     switchText,
     type Command,
     type Row,
-    type Switch
+    type Switch,
+    type Topic
 } from './spec';
 
 // ccstatusline(1) from the spec: ccstatusline manpage prints it with the
@@ -48,6 +50,19 @@ function lines(text: string[]): string[] {
     return text.flatMap((line, i) => (i ? ['.br', escaped(line)] : [escaped(line)]));
 }
 
+/** A topic's page, as ccstatusline help TOPIC prints it. */
+function topicSection(topic: Topic): string[] {
+    return [
+        `.SS ${escaped(topic.name)}`,
+        escaped(`${topic.summary}.`),
+        '.PP',
+        ...lines(topic.usage),
+        '.PP',
+        escaped(topic.description),
+        ...rows(topic.examples, bold)
+    ];
+}
+
 function commandSection(command: Command): string[] {
     return [
         `.SS ${escaped(command.name)}`,
@@ -81,6 +96,9 @@ export function renderManpage(version?: string): string {
         ...rows(MAIN.args, bold),
         '.SH OPTIONS',
         ...MAIN.switches.flatMap(option => item(switchItem(option), switchText(option))),
+        '.SH TOPICS',
+        escaped(`${PROGRAM} help TOPIC prints the page of a view for --test-view or a shell for completion:`),
+        ...TOPICS.flatMap(topicSection),
         MANPAGE_PROSE,
         '.SH ENVIRONMENT',
         ...rows(MAIN.environment, bold),

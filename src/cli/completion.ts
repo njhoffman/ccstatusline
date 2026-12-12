@@ -47,12 +47,28 @@ function zshAction(completer: Completer, name: string, helpers: Map<string, stri
             ]);
             return fn;
         }
+        case 'groups': {
+            const fn = zshFunctionName(name);
+            helpers.set(fn, [
+                `# ${completer.groups.map(group => group.tag).join(' and ')}, each a group of its own`,
+                `${fn}() {`,
+                '  local ret=1',
+                ...completer.groups.flatMap(group => [
+                    `  local -a ${group.tag}=(${group.words.map(described).join(' ')})`,
+                    `  _describe -t ${group.tag} ${group.label} ${group.tag} "$@" && ret=0`
+                ]),
+                '  return ret',
+                '}'
+            ]);
+            return fn;
+        }
         case 'words': {
             const fn = zshFunctionName(name);
+            const wordTag = completer.tag ?? tag;
             helpers.set(fn, [
                 `${fn}() {`,
                 `  local -a words=(${completer.words.map(described).join(' ')})`,
-                `  _describe -t ${tag}s ${tag} words "$@"`,
+                `  _describe -t ${wordTag}s ${wordTag} words "$@"`,
                 '}'
             ]);
             return fn;
@@ -147,14 +163,25 @@ function words(list: Row[] | undefined): string {
     return (list ?? []).map(([word]) => word).join(' ');
 }
 
+/** The words a completer offers, every group's together; none for files and panes. */
+function completerWords(completer: Completer | undefined): string {
+    if (completer?.kind === 'words') {
+        return words(completer.words);
+    }
+    if (completer?.kind === 'groups') {
+        return completer.groups.map(group => words(group.words)).join(' ');
+    }
+    return '';
+}
+
 export function renderBash(): string {
     const forms = (option: Switch) => [option.short ? `-${option.short}` : null, option.long ? `--${option.long}` : null].filter(Boolean).join(' ');
     const main = MAIN.switches.filter(option => !option.after).map(forms).join(' ');
     const testView = MAIN.switches.filter(option => option.after === 'test-view').map(forms).join(' ');
     const viewSwitch = MAIN.switches.find(option => option.long === 'test-view');
-    const views = viewSwitch?.complete?.kind === 'words' ? words(viewSwitch.complete.words) : '';
+    const views = completerWords(viewSwitch?.complete);
     const commandCases = COMMANDS.map((command) => {
-        const operand = command.operand?.kind === 'words' ? words(command.operand.words) : '';
+        const operand = completerWords(command.operand);
         return `    ${command.name}) (( COMP_CWORD == 2 )) && mapfile -t COMPREPLY < <(compgen -W ${quote(`${operand} -h --help`.trim())} -- "$cur"); return ;;`;
     });
 
