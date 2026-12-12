@@ -8,7 +8,7 @@ import type {
 } from '../types/Widget';
 
 import { getColorRgb } from './colors';
-import { sampleGradient } from './gradient';
+import { blendOklch } from './gradient';
 import { getWidget } from './widgets';
 
 // Threshold colors: an item's color follows the number its widget shows. The
@@ -105,7 +105,8 @@ function toHexColor(rgb: { r: number; g: number; b: number }): string {
 /**
  * The color for a value: the color of the last stop at or below it (the
  * first stop's below them all). With `blend`, a value between two stops gets
- * the color between theirs, as hex:RRGGBB; it falls back to the step's color
+ * the color between theirs, as hex:RRGGBB, turning through the hues between
+ * them (blendOklch) rather than fading through gray; it falls back to the step's color
  * when either stop's color has no RGB value.
  */
 export function resolveThresholdColor(stops: ThresholdStop[], value: number, blend: boolean): string | undefined {
@@ -133,7 +134,7 @@ export function resolveThresholdColor(stops: ThresholdStop[], value: number, ble
         return lower.color;
     }
     const fraction = (value - lower.value) / (upper.value - lower.value);
-    return toHexColor(sampleGradient([lowerRgb, upperRgb], fraction));
+    return toHexColor(blendOklch(lowerRgb, upperRgb, fraction));
 }
 
 /** The item list's note for an item with thresholds, e.g. "(thresholds: 0 50 80, blend)". */

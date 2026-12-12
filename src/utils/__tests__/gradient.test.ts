@@ -18,6 +18,7 @@ import {
 import {
     GRADIENT_PRESET_NAMES,
     applyGradientToText,
+    blendOklch,
     gradientCodeAt,
     isGradientSpec,
     parseGradientSpec,
@@ -347,5 +348,50 @@ describe('renderStatusLine with a gradient override', () => {
         expect(getVisibleText(line)).toContain('def');
         expect(codes).toHaveLength(6);
         expect(codes[0]).not.toBe(codes[3]);
+    });
+});
+
+describe('blendOklch', () => {
+    const blue = { r: 0, g: 0, b: 255 };
+    const yellow = { r: 255, g: 255, b: 0 };
+    const red = { r: 255, g: 0, b: 0 };
+    const magenta = { r: 255, g: 0, b: 255 };
+    const gray = { r: 128, g: 128, b: 128 };
+    const spread = (rgb: { r: number; g: number; b: number }) => Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b);
+
+    it('lands on each end exactly, and clamps past them', () => {
+        expect(blendOklch(blue, yellow, 0)).toEqual(blue);
+        expect(blendOklch(blue, yellow, 1)).toEqual(yellow);
+        expect(blendOklch(blue, yellow, -1)).toEqual(blue);
+        expect(blendOklch(blue, yellow, 2)).toEqual(yellow);
+    });
+
+    it('keeps opposite hues saturated, turning through the hues between, where OKLab goes gray', () => {
+        expect(spread(blendOklch(blue, yellow, 0.5))).toBeGreaterThan(180);
+        // The theme's blue and yellow two thirds of the way: OKLab's olive gray
+        // against OKLCH's green
+        const themeBlue = { r: 52, g: 101, b: 164 };
+        const themeYellow = { r: 196, g: 160, b: 0 };
+        expect(spread(sampleGradient([themeBlue, themeYellow], 2 / 3))).toBeLessThan(60);
+        const middle = blendOklch(themeBlue, themeYellow, 2 / 3);
+        expect(spread(middle)).toBeGreaterThan(70);
+        // Blue to yellow the short way passes cyan and green, not magenta and red
+        expect(middle.g).toBeGreaterThan(middle.r);
+        expect(middle.g).toBeGreaterThan(middle.b);
+    });
+
+    it('turns the short way round: red to magenta stays clear of green', () => {
+        const middle = blendOklch(red, magenta, 0.5);
+        expect(middle.r).toBeGreaterThan(200);
+        expect(middle.g).toBeLessThan(60);
+        expect(middle.b).toBeGreaterThan(80);
+    });
+
+    it('keeps the hue of the colored end when the other is gray', () => {
+        const middle = blendOklch(gray, red, 0.5);
+        // A faded red: no hue of its own comes from the gray
+        expect(middle).toEqual(sampleGradient([gray, red], 0.5));
+        expect(middle.r).toBeGreaterThan(middle.g + 80);
+        expect(middle.r).toBeGreaterThan(middle.b + 80);
     });
 });

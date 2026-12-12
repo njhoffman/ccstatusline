@@ -208,6 +208,48 @@ export function sampleGradient(stops: Rgb[], t: number): Rgb {
     });
 }
 
+// Below this chroma a color is gray: its hue means nothing, so a blend with
+// it keeps the other color's hue and only fades the chroma and lightness
+const ACHROMATIC_CHROMA = 0.02;
+
+/**
+ * The color a fraction t of the way from one color to another, in OKLCH:
+ * lightness and chroma move in a straight line, and hue turns around the
+ * shorter way. Two far-apart hues (blue and yellow) pass through the hues
+ * between them (cyan, green) at full color, where OKLab's straight line
+ * would cross the gray middle.
+ */
+export function blendOklch(from: Rgb, to: Rgb, t: number): Rgb {
+    const fraction = Math.min(1, Math.max(0, t));
+    const labFrom = rgbToOklab(from);
+    const labTo = rgbToOklab(to);
+    const chromaFrom = Math.hypot(labFrom.a, labFrom.b);
+    const chromaTo = Math.hypot(labTo.a, labTo.b);
+    let hueFrom = Math.atan2(labFrom.b, labFrom.a);
+    let hueTo = Math.atan2(labTo.b, labTo.a);
+    if (chromaFrom < ACHROMATIC_CHROMA) {
+        hueFrom = hueTo;
+    }
+    if (chromaTo < ACHROMATIC_CHROMA) {
+        hueTo = hueFrom;
+    }
+
+    let turn = hueTo - hueFrom;
+    if (turn > Math.PI) {
+        turn -= 2 * Math.PI;
+    } else if (turn < -Math.PI) {
+        turn += 2 * Math.PI;
+    }
+
+    const hue = hueFrom + turn * fraction;
+    const chroma = chromaFrom + (chromaTo - chromaFrom) * fraction;
+    return oklabToRgb({
+        L: labFrom.L + (labTo.L - labFrom.L) * fraction,
+        a: chroma * Math.cos(hue),
+        b: chroma * Math.sin(hue)
+    });
+}
+
 // Map an RGB color to the nearest xterm-256 palette index (6x6x6 cube plus the
 // grayscale ramp) for ansi256 terminals.
 export function rgbToAnsi256(rgb: Rgb): number {
