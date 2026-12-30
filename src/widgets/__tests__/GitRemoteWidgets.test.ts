@@ -41,20 +41,30 @@ const getWidget = (type: string): Widget | undefined => WIDGETS_BY_TYPE[type];
 const mockExecFileSync = execFileSync as unknown as { mockImplementation: (impl: (command: string, args: string[], options?: { cwd?: string }) => string) => void };
 
 // A fork (origin and upstream on different owners), a clone with only origin,
-// and a repository with no remotes, keyed by working directory
+// and a repository with no remotes, keyed by working directory; any other
+// directory is outside a repository
 const repos = { fork: '/repos/fork', clone: '/repos/clone', bare: '/repos/bare' };
+const NOT_A_REPO = '/tmp/not-a-repo';
 const REMOTE_URLS: Record<string, Record<string, string>> = {
     [repos.fork]: { origin: 'https://github.com/me/proj.git', upstream: 'git@github.com:them/proj.git' },
     [repos.clone]: { origin: 'https://gitlab.com/me/tool.git' },
     [repos.bare]: {}
 };
 
-// Answers `git remote get-url -- <name>` like git would; anything else, such as
-// the tracking-branch lookup, fails as it does with no upstream branch set
+// Answers `git rev-parse --is-inside-work-tree` and `git remote get-url -- <name>`
+// like git would; anything else, such as the tracking-branch lookup, fails as
+// it does with no upstream branch set
 beforeEach(() => {
     clearGitCache();
     mockExecFileSync.mockImplementation((_command, args, options) => {
-        const [subcommand, action, , remote] = gitCommandOf(args).split(' ');
+        const command = gitCommandOf(args);
+        if (command === 'rev-parse --is-inside-work-tree') {
+            if (REMOTE_URLS[options?.cwd ?? ''] === undefined) {
+                throw new Error('fatal: not a git repository');
+            }
+            return 'true\n';
+        }
+        const [subcommand, action, , remote] = command.split(' ');
         const url = subcommand === 'remote' && action === 'get-url' ? REMOTE_URLS[options?.cwd ?? '']?.[remote ?? ''] : undefined;
         if (url === undefined) {
             throw new Error('fatal: no such remote');
@@ -77,12 +87,12 @@ function render(type: string, context: RenderContext, metadata?: Record<string, 
 // Each widget: its preview text and link, what it shows in the fork and the
 // clone, its placeholder without the remote, and the state that hides it
 const WIDGETS = [
-    { type: 'git-origin-owner', preview: ['owner', 'https://github.com/owner/repo'], fork: 'me', clone: 'me', missing: 'no remote', hideKey: 'no-remote' },
-    { type: 'git-origin-repo', preview: ['repo', 'https://github.com/owner/repo'], fork: 'proj', clone: 'tool', missing: 'no remote', hideKey: 'no-remote' },
-    { type: 'git-origin-owner-repo', preview: ['owner/repo', 'https://github.com/owner/repo'], fork: 'me/proj', clone: 'me/tool', missing: 'no remote', hideKey: 'no-remote' },
-    { type: 'git-upstream-owner', preview: ['upstream-owner', 'https://github.com/upstream-owner/repo'], fork: 'them', clone: null, missing: 'no upstream', hideKey: 'no-upstream' },
-    { type: 'git-upstream-repo', preview: ['upstream-repo', 'https://github.com/upstream-owner/upstream-repo'], fork: 'proj', clone: null, missing: 'no upstream', hideKey: 'no-upstream' },
-    { type: 'git-upstream-owner-repo', preview: ['upstream-owner/upstream-repo', 'https://github.com/upstream-owner/upstream-repo'], fork: 'them/proj', clone: null, missing: 'no upstream', hideKey: 'no-upstream' }
+    { type: 'git-origin-owner', preview: ['owner', 'https://github.com/owner/repo'], fork: 'me', clone: 'me', missing: '(no remote)', hideKey: 'no-remote' },
+    { type: 'git-origin-repo', preview: ['repo', 'https://github.com/owner/repo'], fork: 'proj', clone: 'tool', missing: '(no remote)', hideKey: 'no-remote' },
+    { type: 'git-origin-owner-repo', preview: ['owner/repo', 'https://github.com/owner/repo'], fork: 'me/proj', clone: 'me/tool', missing: '(no remote)', hideKey: 'no-remote' },
+    { type: 'git-upstream-owner', preview: ['upstream-owner', 'https://github.com/upstream-owner/repo'], fork: 'them', clone: null, missing: '(no upstream)', hideKey: 'no-upstream' },
+    { type: 'git-upstream-repo', preview: ['upstream-repo', 'https://github.com/upstream-owner/upstream-repo'], fork: 'proj', clone: null, missing: '(no upstream)', hideKey: 'no-upstream' },
+    { type: 'git-upstream-owner-repo', preview: ['upstream-owner/upstream-repo', 'https://github.com/upstream-owner/upstream-repo'], fork: 'them/proj', clone: null, missing: '(no upstream)', hideKey: 'no-upstream' }
 ] as const;
 
 mockExecutableResolution();
@@ -104,6 +114,12 @@ describe.each(WIDGETS)('$type', ({ type, preview: [previewText, previewUrl], for
         expect(render(type, live(repos.bare), { hide: hideKey })).toBeNull();
     });
 
+    it('shows (no git) outside a repository, or nothing when no-git is hidden', () => {
+        expect(render(type, live(NOT_A_REPO))).toBe('(no git)');
+        expect(render(type, live(NOT_A_REPO), { hide: 'no-git' })).toBeNull();
+        expect(render(type, live(NOT_A_REPO), { hide: hideKey })).toBe('(no git)');
+    });
+
     it('reads the clone too', () => {
         expect(render(type, live(repos.clone))).toBe(clone ?? missing);
     });
@@ -112,7 +128,7 @@ describe.each(WIDGETS)('$type', ({ type, preview: [previewText, previewUrl], for
         const widget = getWidget(type);
         expect(widget?.getCustomKeybinds?.().map(keybind => keybind.key)).toContain('l');
         expect(widget?.getEditorDisplay({ id: 'w', type, metadata: { linkToRepo: 'true' } }).modifierText).toContain('link');
-        expect(widget?.getHideableStates?.().map(state => state.key)).toEqual([hideKey]);
+        expect(widget?.getHideableStates?.().map(state => state.key)).toEqual(['no-git', hideKey]);
         const toggled = widget?.handleEditorAction?.('toggle-link', { id: 'w', type });
         expect(toggled?.metadata?.linkToRepo).toBe('true');
         expect(widget?.supportsRawValue()).toBe(false);

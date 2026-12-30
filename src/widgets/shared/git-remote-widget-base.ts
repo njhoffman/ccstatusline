@@ -7,6 +7,7 @@ import type {
     WidgetEditorDisplay,
     WidgetItem
 } from '../../types/Widget';
+import { isInsideGitWorkTree } from '../../utils/git';
 import {
     buildRepoWebUrl,
     getRemoteInfo,
@@ -22,6 +23,7 @@ import {
     isLinkToRepoEnabled
 } from './git-remote';
 import {
+    NO_GIT_HIDEABLE_STATE,
     NO_REMOTE_HIDEABLE_STATE,
     NO_UPSTREAM_HIDEABLE_STATE,
     isHidden
@@ -32,12 +34,12 @@ const REMOTES = {
     origin: {
         find: (context: RenderContext) => getRemoteInfo('origin', context),
         hideableState: NO_REMOTE_HIDEABLE_STATE,
-        placeholder: 'no remote'
+        placeholder: '(no remote)'
     },
     upstream: {
         find: getUpstreamRemoteInfo,
         hideableState: NO_UPSTREAM_HIDEABLE_STATE,
-        placeholder: 'no upstream'
+        placeholder: '(no upstream)'
     }
 };
 
@@ -66,7 +68,7 @@ export abstract class GitRemoteWidgetBase implements Widget {
     }
 
     getHideableStates(): HideableState[] {
-        return [REMOTES[this.remote].hideableState];
+        return [NO_GIT_HIDEABLE_STATE, REMOTES[this.remote].hideableState];
     }
 
     handleEditorAction(action: string, item: WidgetItem): WidgetItem | null {
@@ -79,6 +81,10 @@ export abstract class GitRemoteWidgetBase implements Widget {
         if (context.isPreview) {
             const text = this.getPreviewText(item);
             return linkEnabled ? renderOsc8Link(this.previewUrl, text) : text;
+        }
+
+        if (!isInsideGitWorkTree(context)) {
+            return isHidden(item, NO_GIT_HIDEABLE_STATE.key) ? null : '(no git)';
         }
 
         const { find, hideableState, placeholder } = REMOTES[this.remote];

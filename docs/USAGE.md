@@ -535,15 +535,15 @@ supports; toggle entries with `Space` and confirm with `Enter`. Enabled states
 appear in the editor as `(hide: no-git, zero)`.
 
 Supported states by widget family:
-- **Git widgets**: `no-git` hides the `(no git)` placeholder outside a repo
+- **Git widgets** (the remote and fork widgets included): `no-git` hides the `(no git)` placeholder outside a repo (Git Branch and Git Worktree show it after their glyph)
 - **Git count widgets** (`Git Changes`, `Git Insertions`, `Git Deletions`, `Git Staged/Unstaged/Untracked Files`, `Git Conflicts`): `zero` hides the widget while its count is zero
 - **JJ widgets**: `no-jj` hides the `(no jj)` placeholder outside a jj repo, and the placeholder a widget shows when its jj command fails
-- **Git Origin widgets**: `no-remote` hides the `no remote` placeholder
-- **Git Upstream widgets / Git Ahead/Behind**: `no-upstream` hides the `no upstream` placeholder
+- **Git Origin widgets**: `no-remote` hides the `(no remote)` placeholder
+- **Git Upstream widgets / Git Ahead/Behind**: `no-upstream` hides the `(no upstream)` placeholder
 - **Git Ahead/Behind**: `zero` hides `↑0↓0` when the branch is not diverged (enabled by default; uncheck it to show zeros)
 - **Git PR** (rendered as "MR" for GitLab origins): `no-data` hides the `(no PR)` placeholder, `status` and `title` hide those segments of the PR display
 - **Git CI Status**: `no-data` hides the `-` placeholder when neither the branch's pull request nor its pushed commit has CI jobs
-- **Git Is Fork**: `not-fork` hides the widget when the repo is not a fork
+- **Git Is Fork**: `not-fork` hides the `isFork: false` display when the repo is not a fork
 - **Token widgets**: `zero` hides `0` token counts at session start
 - **Session Cost**: `zero` hides `$0.00`
 - **Session Lines Changed**: `zero` hides `(+0,-0)`
@@ -574,7 +574,9 @@ Ahead/Behind's `zero`. Configs from older versions that used per-widget
 boolean keys (`hideNoGit`, `hideNoJj`, `hideNoRemote`, `hideZero`,
 `hideWhenEmpty`, `hideIfDisabled`, `hideStatus`, `hideTitle`,
 `hideWhenNotFork`) are converted to the unified key automatically by the
-settings migration on first load. After that, downgrading to an older
+settings migration on first load. `hideNoRemote` and `hideWhenNotFork` also
+turn on `no-git`, since those widgets used to hide outside a repo through them.
+After that, downgrading to an older
 ccstatusline keeps the config readable, but older versions ignore the `hide`
 key, so previously hidden placeholders show again until you upgrade back.
 

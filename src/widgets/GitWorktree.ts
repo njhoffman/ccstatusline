@@ -69,7 +69,7 @@ export class GitWorktreeWidget implements Widget {
         }
 
         if (!isInsideGitWorkTree(context)) {
-            return hideNoGit ? null : `${prefix}no git`;
+            return hideNoGit ? null : `${prefix}(no git)`;
         }
 
         const worktree = this.getGitWorktree(context);
@@ -78,7 +78,7 @@ export class GitWorktreeWidget implements Widget {
             return item.rawValue ? displayWorktree : `${prefix}${displayWorktree}`;
         }
 
-        return hideNoGit ? null : `${prefix}no git`;
+        return hideNoGit ? null : `${prefix}(no git)`;
     }
 
     // Same fish-style rule as Git Branch: every segment but the last collapses

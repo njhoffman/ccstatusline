@@ -141,8 +141,11 @@ const NO_GIT_ZERO_HIDE_RULE: HideFlagRule = { legacy: { hideNoGit: ['no-git'] },
 // only a hand-written list can enable it.
 const NO_GIT_NO_DATA_HIDE_RULE: HideFlagRule = { legacy: { hideNoGit: ['no-git'] }, stateOrder: ['no-git', 'no-data'] };
 const NO_JJ_HIDE_RULE: HideFlagRule = { legacy: { hideNoJj: ['no-jj'] }, stateOrder: ['no-jj'] };
-const NO_REMOTE_HIDE_RULE: HideFlagRule = { legacy: { hideNoRemote: ['no-remote'] }, stateOrder: ['no-remote'] };
-const NO_UPSTREAM_HIDE_RULE: HideFlagRule = { legacy: { hideNoRemote: ['no-upstream'] }, stateOrder: ['no-upstream'] };
+// The remote and fork widgets once showed their no-remote or not-fork state
+// outside a repository too, so the flag that hid it there also hides the
+// '(no git)' placeholder they show now.
+const NO_REMOTE_HIDE_RULE: HideFlagRule = { legacy: { hideNoRemote: ['no-git', 'no-remote'] }, stateOrder: ['no-git', 'no-remote'] };
+const NO_UPSTREAM_HIDE_RULE: HideFlagRule = { legacy: { hideNoRemote: ['no-git', 'no-upstream'] }, stateOrder: ['no-git', 'no-upstream'] };
 const GIT_REVIEW_HIDE_RULE: HideFlagRule = {
     legacy: {
         hideNoGit: ['no-git', 'no-data'],
@@ -188,7 +191,7 @@ export const V4_HIDE_FLAG_RULES: Record<string, HideFlagRule> = {
     'git-upstream-owner': NO_UPSTREAM_HIDE_RULE,
     'git-upstream-repo': NO_UPSTREAM_HIDE_RULE,
     'git-upstream-owner-repo': NO_UPSTREAM_HIDE_RULE,
-    'git-is-fork': { legacy: { hideWhenNotFork: ['not-fork'] }, stateOrder: ['not-fork'] },
+    'git-is-fork': { legacy: { hideWhenNotFork: ['no-git', 'not-fork'] }, stateOrder: ['no-git', 'not-fork'] },
     'jj-bookmarks': NO_JJ_HIDE_RULE,
     'jj-workspace': NO_JJ_HIDE_RULE,
     'jj-root-dir': NO_JJ_HIDE_RULE,

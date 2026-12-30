@@ -11,6 +11,7 @@ import type { RenderContext } from '../../types/RenderContext';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
 import { mockExecutableResolution } from '../../utils/__tests__/executable-path-test-helpers';
+import { gitCommandOf } from '../../utils/__tests__/git-test-helpers';
 import { clearGitCache } from '../../utils/git';
 import { GitIsForkWidget } from '../GitIsFork';
 
@@ -20,10 +21,30 @@ vi.mock('child_process', () => ({
     spawnSync: vi.fn()
 }));
 
-const mockExecFileSync = execFileSync as unknown as {
-    mockReturnValue: (value: string) => void;
-    mockReturnValueOnce: (value: string) => void;
-};
+const mockExecFileSync = execFileSync as unknown as { mockImplementation: (impl: (command: string, args: string[]) => string) => void };
+
+// Answers git like a repository with these remotes would; with none given, like
+// a directory outside any repository
+function useRepo(remotes: Record<string, string> | null): void {
+    mockExecFileSync.mockImplementation((_command, args) => {
+        const command = gitCommandOf(args);
+        if (remotes === null) {
+            throw new Error('fatal: not a git repository');
+        }
+        if (command === 'rev-parse --is-inside-work-tree') {
+            return 'true\n';
+        }
+        const match = /^remote get-url -- (\S+)$/.exec(command);
+        const url = match?.[1] ? remotes[match[1]] : undefined;
+        if (url === undefined) {
+            throw new Error('fatal: no such remote');
+        }
+        return `${url}\n`;
+    });
+}
+
+const FORK = { origin: 'git@github.com:axisrow/ccstatusline.git', upstream: 'git@github.com:sirmalloc/ccstatusline.git' };
+const CLONE = { origin: 'git@github.com:axisrow/ccstatusline.git' };
 
 function render(options: {
     character?: string;
@@ -58,31 +79,35 @@ describe('GitIsForkWidget', () => {
     });
 
     it('renders the glyph when origin and upstream diverge', () => {
-        mockExecFileSync.mockReturnValueOnce('git@github.com:axisrow/ccstatusline.git\n');
-        mockExecFileSync.mockReturnValueOnce('git@github.com:sirmalloc/ccstatusline.git\n');
-
+        useRepo(FORK);
         expect(render()).toBe('⑂');
 
         clearGitCache();
-        mockExecFileSync.mockReturnValueOnce('git@github.com:axisrow/ccstatusline.git\n');
-        mockExecFileSync.mockReturnValueOnce('git@github.com:sirmalloc/ccstatusline.git\n');
         expect(render({ rawValue: true })).toBe('true');
     });
 
     it('renders isFork: false outside a fork and hides via the unified state', () => {
-        mockExecFileSync.mockReturnValue('git@github.com:axisrow/ccstatusline.git\n');
-
+        useRepo(CLONE);
         expect(render()).toBe('isFork: false');
 
         clearGitCache();
-        mockExecFileSync.mockReturnValue('git@github.com:axisrow/ccstatusline.git\n');
         expect(render({ hide: 'not-fork' })).toBeNull();
     });
 
-    it('honors a glyph override', () => {
-        mockExecFileSync.mockReturnValueOnce('git@github.com:axisrow/ccstatusline.git\n');
-        mockExecFileSync.mockReturnValueOnce('git@github.com:sirmalloc/ccstatusline.git\n');
+    it('renders (no git) outside a repository, hidden by no-git but not by not-fork', () => {
+        useRepo(null);
+        expect(render()).toBe('(no git)');
+        expect(render({ rawValue: true })).toBe('(no git)');
+        expect(render({ hide: 'no-git' })).toBeNull();
+        expect(render({ hide: 'not-fork' })).toBe('(no git)');
+    });
 
+    it('offers no-git and not-fork as hideable states', () => {
+        expect(new GitIsForkWidget().getHideableStates().map(state => state.key)).toEqual(['no-git', 'not-fork']);
+    });
+
+    it('honors a glyph override', () => {
+        useRepo(FORK);
         expect(render({ character: 'Ψ' })).toBe('Ψ');
     });
 });

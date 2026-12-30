@@ -145,7 +145,7 @@ export class GitRootDirWidget implements Widget {
             dotbare = rootDir !== null;
         }
         if (!rootDir) {
-            return hideNoGit ? null : 'no git';
+            return hideNoGit ? null : '(no git)';
         }
 
         const text = this.getDisplayText(rootDir, item, context, dotbare, paint);

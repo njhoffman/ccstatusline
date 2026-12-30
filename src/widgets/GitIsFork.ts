@@ -8,9 +8,13 @@ import type {
     WidgetEditorProps,
     WidgetItem
 } from '../types/Widget';
+import { isInsideGitWorkTree } from '../utils/git';
 import { getForkStatus } from '../utils/git-remote';
 
-import { isHidden } from './shared/hideable';
+import {
+    NO_GIT_HIDEABLE_STATE,
+    isHidden
+} from './shared/hideable';
 import {
     getSymbol,
     getSymbolKeybind,
@@ -31,7 +35,7 @@ export class GitIsForkWidget implements Widget {
     }
 
     getHideableStates(): HideableState[] {
-        return [NOT_FORK_HIDEABLE_STATE];
+        return [NO_GIT_HIDEABLE_STATE, NOT_FORK_HIDEABLE_STATE];
     }
 
     getCustomKeybinds(): CustomKeybind[] {
@@ -47,6 +51,10 @@ export class GitIsForkWidget implements Widget {
 
         if (context.isPreview) {
             return item.rawValue ? 'true' : symbol;
+        }
+
+        if (!isInsideGitWorkTree(context)) {
+            return isHidden(item, NO_GIT_HIDEABLE_STATE.key) ? null : '(no git)';
         }
 
         const forkStatus = getForkStatus(context);

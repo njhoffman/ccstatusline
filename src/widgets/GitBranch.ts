@@ -144,7 +144,7 @@ export class GitBranchWidget implements Widget {
                 const shown = dotbareBranch.startsWith('(') ? dotbareBranch : this.abbreviateBranch(dotbareBranch, fishStyle);
                 return paintDotbare(applyMaxWidth(item.rawValue ? shown : `${prefix}${shown}`, item.maxWidth), item, settings);
             }
-            return hideNoGit ? null : `${prefix}no git`;
+            return hideNoGit ? null : `${prefix}(no git)`;
         }
 
         // A detached HEAD (rebase, bisect, tag checkout) has no branch, so
@@ -154,7 +154,7 @@ export class GitBranchWidget implements Widget {
         const branch = this.getGitBranch(context);
         const ref = branch ?? (this.isColocatedJjRepo(context) ? null : getGitShortSha(context));
         if (!ref) {
-            return hideNoGit ? null : `${prefix}no git`;
+            return hideNoGit ? null : `${prefix}(no git)`;
         }
 
         // A detached HEAD renders as "(sha)" and must not be fish-abbreviated

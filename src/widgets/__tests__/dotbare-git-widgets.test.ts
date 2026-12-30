@@ -61,7 +61,7 @@ describe('Git Branch in a dotbare directory', () => {
     it('says no git outside both a repo and a dotbare directory', () => {
         vi.spyOn(git, 'isInsideGitWorkTree').mockReturnValue(false);
         vi.spyOn(dotbareGit, 'isInDotbareDir').mockReturnValue(false);
-        expect(new GitBranchWidget().render(item, CONTEXT, TRUECOLOR)).toBe('⎇ no git');
+        expect(new GitBranchWidget().render(item, CONTEXT, TRUECOLOR)).toBe('⎇ (no git)');
     });
 
     it('offers p for the dotbare color', () => {

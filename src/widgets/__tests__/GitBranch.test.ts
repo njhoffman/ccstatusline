@@ -192,7 +192,7 @@ describe('GitBranchWidget', () => {
         // one the user checked out: Git Branch reads it as no branch, as before
         // it showed detached commits
         it.each([
-            [false, '⎇ no git'],
+            [false, '⎇ (no git)'],
             [true, null]
         ])('should treat a colocated jj repo\'s detached HEAD as no branch (hide no git: %s)', (hideNoGit, expected) => {
             mockExecFileSync.mockReturnValueOnce('true\n');
@@ -237,7 +237,7 @@ describe('GitBranchWidget', () => {
     it('should render no git when probe returns false', () => {
         mockExecFileSync.mockReturnValue('false\n');
 
-        expect(render()).toBe('⎇ no git');
+        expect(render()).toBe('⎇ (no git)');
     });
 
     it('should hide no git when configured', () => {
@@ -252,13 +252,13 @@ describe('GitBranchWidget', () => {
         mockExecFileSync.mockReturnValueOnce('');
         mockExecFileSync.mockReturnValueOnce('');
 
-        expect(render()).toBe('⎇ no git');
+        expect(render()).toBe('⎇ (no git)');
     });
 
     it('should render no git when command fails', () => {
         mockExecFileSync.mockImplementation(() => { throw new Error('No git'); });
 
-        expect(render()).toBe('⎇ no git');
+        expect(render()).toBe('⎇ (no git)');
     });
 
     it('should keep plain text when origin remote cannot be parsed', () => {

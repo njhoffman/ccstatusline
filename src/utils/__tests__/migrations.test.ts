@@ -153,13 +153,13 @@ describe('v3 to v4 hide flag migration', () => {
     it.each([
         ['git-branch', { hideNoGit: 'true' }, 'no-git'],
         ['jj-changes', { hideNoJj: 'true' }, 'no-jj'],
-        ['git-origin-owner', { hideNoRemote: 'true' }, 'no-remote'],
-        ['git-upstream-owner', { hideNoRemote: 'true' }, 'no-upstream'],
+        ['git-origin-owner', { hideNoRemote: 'true' }, 'no-git,no-remote'],
+        ['git-upstream-owner', { hideNoRemote: 'true' }, 'no-git,no-upstream'],
         ['compaction-counter', { hideZero: 'true' }, 'zero'],
         ['skills', { hideWhenEmpty: 'true' }, 'empty'],
         ['extra-usage-remaining', { hideIfDisabled: 'true' }, 'disabled'],
         ['extra-usage-utilization', { hideIfDisabled: 'true' }, 'disabled'],
-        ['git-is-fork', { hideWhenNotFork: 'true' }, 'not-fork']
+        ['git-is-fork', { hideWhenNotFork: 'true' }, 'no-git,not-fork']
     ])('converts %s legacy flags to the unified hide list', (type, metadata, expected) => {
         const item = migrateItem({ id: '1', type, metadata });
 
@@ -277,10 +277,11 @@ describe('v3 to v4 hide flag migration', () => {
         // declaring them have no legacy flag to convert.
         // One state can come from different flags depending on the widget:
         // Ahead/Behind reached 'no-upstream' through hideNoGit, while the
-        // upstream remote widgets reached it through hideNoRemote. Any one
-        // candidate converting is enough.
+        // upstream remote widgets reached it through hideNoRemote, and the remote
+        // and fork widgets reach 'no-git' through hideNoRemote and
+        // hideWhenNotFork. Any one candidate converting is enough.
         const LEGACY_FLAGS_FOR_STATE: Record<string, string[]> = {
-            'no-git': ['hideNoGit'],
+            'no-git': ['hideNoGit', 'hideNoRemote', 'hideWhenNotFork'],
             'no-jj': ['hideNoJj'],
             'no-remote': ['hideNoRemote'],
             'no-upstream': ['hideNoRemote', 'hideNoGit'],

@@ -127,13 +127,13 @@ describe('GitWorktreeWidget', () => {
     it('should render with no git when probe returns false', () => {
         mockExecFileSync.mockReturnValue('false\n');
 
-        expect(render()).toBe('𖠰 no git');
+        expect(render()).toBe('𖠰 (no git)');
     });
 
     it('should render with no git', () => {
         mockExecFileSync.mockImplementation(() => { throw new Error('No git'); });
 
-        expect(render()).toBe('𖠰 no git');
+        expect(render()).toBe('𖠰 (no git)');
     });
 
     it('should hide no git when configured', () => {
@@ -146,7 +146,7 @@ describe('GitWorktreeWidget', () => {
         mockExecFileSync.mockReturnValueOnce('true\n');
         mockExecFileSync.mockReturnValueOnce('');
 
-        expect(render()).toBe('𖠰 no git');
+        expect(render()).toBe('𖠰 (no git)');
     });
 
     it('should render with bare repo worktree', () => {

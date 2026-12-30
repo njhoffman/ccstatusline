@@ -183,13 +183,13 @@ describe('GitRootDirWidget', () => {
     it('should render no git when probe returns false', () => {
         mockExecFileSync.mockReturnValue('false\n');
 
-        expect(render()).toBe('no git');
+        expect(render()).toBe('(no git)');
     });
 
     it('should render no git when command fails', () => {
         mockExecFileSync.mockImplementation(() => { throw new Error('No git'); });
 
-        expect(render()).toBe('no git');
+        expect(render()).toBe('(no git)');
     });
 
     it('should hide no git when configured', () => {
@@ -525,7 +525,7 @@ describe('GitRootDirWidget', () => {
             notInGit();
             const lookup = vi.spyOn(dotbare, 'findDotbareRootCached').mockReturnValue(null);
             try {
-                expect(renderItem()).toBe('no git');
+                expect(renderItem()).toBe('(no git)');
                 expect(renderItem({ metadata: { hide: 'no-git' } })).toBeNull();
             } finally {
                 lookup.mockRestore();
