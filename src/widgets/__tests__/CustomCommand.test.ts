@@ -330,11 +330,14 @@ describe('CustomCommandWidget', () => {
         });
 
         it.each([0, -5])('gives a command with a timeout of %i the default deadline', (timeout) => {
-            respondWith('x');
+            let request: CustomCommandRequest | null = null;
+            mockSpawnSync.mockImplementation((_command, _args, options) => {
+                request = JSON.parse(options.input ?? '{}') as CustomCommandRequest;
+                return { pid: 4242, output: [], stdout: JSON.stringify({ status: 'ok', stdout: 'x' }), stderr: '', status: 0, signal: null };
+            });
             widget.render({ ...createItem(), timeout }, createContext(200), settings);
 
-            const request = JSON.parse(mockSpawnSync.mock.calls.at(-1)?.[2]?.input ?? '{}') as CustomCommandRequest;
-            expect(request.timeoutMs).toBe(1000);
+            expect((request as CustomCommandRequest | null)?.timeoutMs).toBe(1000);
         });
 
         it('leaves coloured output that fits alone', () => {
