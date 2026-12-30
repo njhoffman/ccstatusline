@@ -21,10 +21,22 @@ import {
 // While a fetch is in flight, concurrent sessions
 // serve the expired cache instead of all fetching at once, and an unreachable
 // status page cannot trigger a network attempt on every render.
-const CACHE_DIR = path.join(os.homedir(), '.cache', 'ccstatusline');
-const CACHE_FILE = path.join(CACHE_DIR, 'claude-status.json');
-const LOCK_FILE = path.join(CACHE_DIR, 'claude-status.lock');
-const FETCH_LOCK_DIR = path.join(CACHE_DIR, 'claude-status.inflight');
+// Resolved on each use: the render server renders for sessions with their own HOME
+function cacheDir(): string {
+    return path.join(os.homedir(), '.cache', 'ccstatusline');
+}
+
+function cacheFile(): string {
+    return path.join(cacheDir(), 'claude-status.json');
+}
+
+function lockFile(): string {
+    return path.join(cacheDir(), 'claude-status.lock');
+}
+
+function fetchLockDir(): string {
+    return path.join(cacheDir(), 'claude-status.inflight');
+}
 const CACHE_MAX_AGE = 300;       // seconds - refresh service status every ~5 minutes
 const FAILURE_BACKOFF = 30;      // seconds - wait before retrying after a failed or in-flight fetch
 // Longest the last fetched status stands in while the status page can't be
@@ -225,14 +237,15 @@ type CachedClaudeStatus = z.infer<typeof CachedClaudeStatusSchema>;
 let memoryCache: CachedClaudeStatus | null = null;
 
 function ensureCacheDirExists(): void {
-    if (!fs.existsSync(CACHE_DIR)) {
-        fs.mkdirSync(CACHE_DIR, { recursive: true });
+    const dir = cacheDir();
+    if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
     }
 }
 
 function readCachedClaudeStatus(): CachedClaudeStatus | null {
     try {
-        return parseJsonWithSchema(fs.readFileSync(CACHE_FILE, 'utf8'), CachedClaudeStatusSchema);
+        return parseJsonWithSchema(fs.readFileSync(cacheFile(), 'utf8'), CachedClaudeStatusSchema);
     } catch {
         return null;
     }
@@ -241,7 +254,7 @@ function readCachedClaudeStatus(): CachedClaudeStatus | null {
 function writeCachedClaudeStatus(cache: CachedClaudeStatus): void {
     try {
         ensureCacheDirExists();
-        writeFileAtomic(CACHE_FILE, JSON.stringify(cache));
+        writeFileAtomic(cacheFile(), JSON.stringify(cache));
     } catch {
         // Best-effort caching
     }
@@ -259,7 +272,7 @@ function isWithinAge(stampSeconds: number, nowSeconds: number, maxAgeSeconds: nu
 // version still blocks for FAILURE_BACKOFF.
 function isFailureLockActive(nowSeconds: number): boolean {
     try {
-        const lockMtime = Math.floor(fs.statSync(LOCK_FILE).mtimeMs / 1000);
+        const lockMtime = Math.floor(fs.statSync(lockFile()).mtimeMs / 1000);
         return isWithinAge(lockMtime, nowSeconds, FAILURE_BACKOFF);
     } catch {
         return false;
@@ -269,7 +282,7 @@ function isFailureLockActive(nowSeconds: number): boolean {
 function writeFailureLock(): void {
     try {
         ensureCacheDirExists();
-        fs.writeFileSync(LOCK_FILE, '');
+        fs.writeFileSync(lockFile(), '');
     } catch {
         // Ignore lock file errors
     }
@@ -280,16 +293,17 @@ function writeFailureLock(): void {
 // Each claim has a unique marker: stale cleanup removes that marker and uses
 // nonrecursive rmdir, which cannot remove a newer, nonempty claim.
 function acquireFetchLock(nowMs: number): string | null {
+    const lockDir = fetchLockDir();
     let stagingDir: string | undefined;
     try {
         ensureCacheDirExists();
-        stagingDir = fs.mkdtempSync(`${FETCH_LOCK_DIR}-`);
+        stagingDir = fs.mkdtempSync(`${lockDir}-`);
         const owner = path.basename(stagingDir);
         fs.writeFileSync(path.join(stagingDir, owner), '');
 
         for (let attempt = 0; attempt < 2; attempt++) {
             try {
-                fs.renameSync(stagingDir, FETCH_LOCK_DIR);
+                fs.renameSync(stagingDir, lockDir);
                 return owner;
             } catch (error) {
                 const code = (error as NodeJS.ErrnoException).code;
@@ -298,9 +312,9 @@ function acquireFetchLock(nowMs: number): string | null {
                 }
             }
 
-            const [existingOwner] = fs.readdirSync(FETCH_LOCK_DIR);
+            const [existingOwner] = fs.readdirSync(lockDir);
             if (!existingOwner
-                || isWithinAge(Math.floor(fs.statSync(path.join(FETCH_LOCK_DIR, existingOwner)).mtimeMs / 1000), Math.floor(nowMs / 1000), FAILURE_BACKOFF)) {
+                || isWithinAge(Math.floor(fs.statSync(path.join(lockDir, existingOwner)).mtimeMs / 1000), Math.floor(nowMs / 1000), FAILURE_BACKOFF)) {
                 return null;
             }
             clearOwnFetchLock(existingOwner);
@@ -321,8 +335,9 @@ function acquireFetchLock(nowMs: number): string | null {
 
 function clearOwnFetchLock(owner: string): void {
     try {
-        fs.unlinkSync(path.join(FETCH_LOCK_DIR, owner));
-        fs.rmdirSync(FETCH_LOCK_DIR);
+        const lockDir = fetchLockDir();
+        fs.unlinkSync(path.join(lockDir, owner));
+        fs.rmdirSync(lockDir);
     } catch {
         // The old claim may be gone, or another owner may have replaced it.
     }

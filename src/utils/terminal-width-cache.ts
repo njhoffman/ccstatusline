@@ -31,15 +31,18 @@ function defaultCachePath(): string {
     return path.join(os.homedir(), '.cache', 'ccstatusline', 'terminal-width.json');
 }
 
-const defaultDeps: WidthCacheDeps = {
-    readFileSync: (p: string) => fs.readFileSync(p, 'utf-8'),
-    writeFileSync: (p: string, data: string) => { fs.writeFileSync(p, data, 'utf-8'); },
-    renameSync: (from: string, to: string) => { fs.renameSync(from, to); },
-    unlinkSync: (p: string) => { fs.unlinkSync(p); },
-    mkdirSync: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
-    now: () => Date.now(),
-    cachePath: defaultCachePath()
-};
+// Built for each call: the path follows the HOME of the session being rendered
+function defaultDeps(): WidthCacheDeps {
+    return {
+        readFileSync: (p: string) => fs.readFileSync(p, 'utf-8'),
+        writeFileSync: (p: string, data: string) => { fs.writeFileSync(p, data, 'utf-8'); },
+        renameSync: (from: string, to: string) => { fs.renameSync(from, to); },
+        unlinkSync: (p: string) => { fs.unlinkSync(p); },
+        mkdirSync: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
+        now: () => Date.now(),
+        cachePath: defaultCachePath()
+    };
+}
 
 function isEntry(value: unknown): value is WidthCacheEntry {
     if (typeof value !== 'object' || value === null) {
@@ -94,7 +97,7 @@ function readCache(deps: WidthCacheDeps): PersistentWidthCache {
 export function readCachedWidth(
     sessionId: string,
     ttlSeconds: number,
-    deps: WidthCacheDeps = defaultDeps
+    deps: WidthCacheDeps = defaultDeps()
 ): { width: number | null } | null {
     if (ttlSeconds <= 0) {
         return null;
@@ -116,7 +119,7 @@ export function readCachedWidth(
 export function writeCachedWidth(
     sessionId: string,
     width: number | null,
-    deps: WidthCacheDeps = defaultDeps
+    deps: WidthCacheDeps = defaultDeps()
 ): void {
     try {
         // Ensure the directory exists before locking: the lock file lives

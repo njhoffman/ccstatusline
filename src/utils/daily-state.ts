@@ -42,17 +42,20 @@ export interface DailyStateDeps {
     statePath: string;
 }
 
-const defaultDeps: DailyStateDeps = {
-    readFileSync: (p: string) => fs.readFileSync(p, 'utf-8'),
-    writeFileSync: (p: string, data: string) => { fs.writeFileSync(p, data, 'utf-8'); },
-    renameSync: (from: string, to: string) => { fs.renameSync(from, to); },
-    unlinkSync: (p: string) => { fs.unlinkSync(p); },
-    readdirSync: (p: string) => fs.readdirSync(p),
-    statSync: (p: string) => fs.statSync(p),
-    mkdirSync: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
-    now: () => Date.now(),
-    statePath: path.join(os.homedir(), '.cache', 'ccstatusline', 'daily.json')
-};
+// Built for each call: the path follows the HOME of the session being rendered
+function defaultDeps(): DailyStateDeps {
+    return {
+        readFileSync: (p: string) => fs.readFileSync(p, 'utf-8'),
+        writeFileSync: (p: string, data: string) => { fs.writeFileSync(p, data, 'utf-8'); },
+        renameSync: (from: string, to: string) => { fs.renameSync(from, to); },
+        unlinkSync: (p: string) => { fs.unlinkSync(p); },
+        readdirSync: (p: string) => fs.readdirSync(p),
+        statSync: (p: string) => fs.statSync(p),
+        mkdirSync: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
+        now: () => Date.now(),
+        statePath: path.join(os.homedir(), '.cache', 'ccstatusline', 'daily.json')
+    };
+}
 
 /** The UTC calendar day of a timestamp, as `YYYY-MM-DD`. */
 export function utcDayKey(nowMs: number): string {
@@ -86,7 +89,7 @@ function emptyState(): DailyState {
 }
 
 /** Reads the state file. A missing or corrupt file, or an invalid record, reads as absent; never throws. */
-export function readDailyState(deps: DailyStateDeps = defaultDeps): DailyState {
+export function readDailyState(deps: DailyStateDeps = defaultDeps()): DailyState {
     try {
         const parsed = JSON.parse(deps.readFileSync(deps.statePath)) as unknown;
         if (typeof parsed !== 'object' || parsed === null) {
@@ -168,7 +171,7 @@ function removeOrphanedTempFiles(deps: DailyStateDeps, nowMs: number): void {
  */
 export function updateDailyState(
     update: (state: DailyState) => DailyState | null,
-    deps: DailyStateDeps = defaultDeps
+    deps: DailyStateDeps = defaultDeps()
 ): boolean {
     let ran = false;
     try {
