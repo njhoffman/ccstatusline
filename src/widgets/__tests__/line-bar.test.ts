@@ -116,13 +116,13 @@ describe('line bars across usage and timer widgets', () => {
         });
     }
 
-    it('renders an empty line for an inactive block and retains no-data hiding', () => {
+    it('shows loading instead of an empty line for an inactive block and retains no-data hiding', () => {
         // Without a stub, the fallback reads this machine's own transcripts
         const blockMetrics = vi.spyOn(jsonl, 'getCachedBlockMetrics').mockReturnValue(null);
         try {
             const widget = new BlockTimerWidget();
             const item: WidgetItem = { id: 'block', type: 'block-timer', metadata: { display: 'line' } };
-            expect(widget.render(item, {}, DEFAULT_SETTINGS)).toBe('Block ──────────────── 0.0%');
+            expect(widget.render(item, {}, DEFAULT_SETTINGS)).toBe('Block [Loading]');
             expect(widget.render({ ...item, metadata: { display: 'line', hide: 'no-data' } }, {}, DEFAULT_SETTINGS)).toBeNull();
         } finally {
             blockMetrics.mockRestore();

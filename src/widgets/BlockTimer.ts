@@ -13,12 +13,14 @@ import {
     FIVE_HOUR_BLOCK_MS,
     USAGE_WINDOW_RESET_MESSAGE,
     formatUsageDuration,
+    getUsageErrorMessage,
     resolveUsageWindowWithFallback
 } from '../utils/usage';
 
 import { isHidden } from './shared/hideable';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 import {
+    USAGE_TIMER_LOADING_MESSAGE,
     cycleUsageDisplayMode,
     formatUsageBar,
     getUsageDisplayMode,
@@ -109,13 +111,14 @@ export class BlockTimerWidget implements Widget {
     }
 
     // The bar modes' percentage (elapsed, or remaining when inverted), else the
-    // elapsed minutes; 0 without an active block, as the widget then shows
+    // elapsed minutes; null without an active block, which the widget shows as
+    // loading or an error rather than a value
     getNumericValue(context: RenderContext, item: WidgetItem): number | null {
         const reading = readBlock(item, context);
-        if (usesUsageBar(item)) {
-            return reading?.barPercent ?? 0;
+        if (!reading) {
+            return null;
         }
-        return reading ? Math.floor(reading.elapsedMs / MINUTE_MS) : 0;
+        return usesUsageBar(item) ? reading.barPercent : Math.floor(reading.elapsedMs / MINUTE_MS);
     }
 
     getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
@@ -127,16 +130,16 @@ export class BlockTimerWidget implements Widget {
         const format = resolveNumberFormat('percent', item, settings);
         const reading = readBlock(item, context);
 
+        // As Block Reset Timer: the usage error, else loading, not an empty block
         if (!reading) {
             if (isHidden(item, NO_DATA_HIDEABLE_STATE.key)) {
                 return null;
             }
-            const bar = formatUsageBar(item, 0, format, { item, settings, context });
-            if (bar !== null) {
-                return formatRawOrLabeledValue(item, this.getLabelPrefix(item), bar);
+            const error = context.usageData?.error;
+            if (error) {
+                return getUsageErrorMessage(error);
             }
-
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(item), compact ? '0h' : '0hr 0m');
+            return formatRawOrLabeledValue(item, this.getLabelPrefix(item), USAGE_TIMER_LOADING_MESSAGE);
         }
 
         // The window's reset has passed: say so, rather than a run-out timer

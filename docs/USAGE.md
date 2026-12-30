@@ -384,6 +384,7 @@ The Block Timer widget helps you track your progress through Claude Code's 5-hou
 - Prefers the reported usage reset time and falls back to transcript timestamps, ignoring sidechain and rejected-request rows
 - Floors the transcript-derived block start time to the hour for consistent tracking
 - Shows "Block: 3hr 45m" in normal mode or just "3hr 45m" in raw value mode
+- Without an active block from the usage API or transcripts, shows the usage error (such as `[No credentials]`) or "Block: [Loading]", as Block Reset Timer does, and has no value for thresholds
 - Progress bars show completion percentage (e.g., "[████████████████████████░░░░░░░░] 73.9%")
 - Use **(p)** to cycle time/full bar/short bar, **(s)** for compact time mode, and **(v)** to invert fill in progress mode
 
@@ -549,7 +550,7 @@ Supported states by widget family:
 - **Session Cost**: `zero` hides `$0.00`
 - **Session Lines Changed**: `zero` hides `(+0,-0)`
 - **Session Clock**: `zero` hides durations under one minute
-- **Block Timer**: `no-data` hides the `0hr 0m` / empty-bar display when no block is active
+- **Block Timer**: `no-data` hides the `[Loading]` placeholder and the usage-error placeholders when no block is active
 - **Block Reset Timer / Weekly Reset Timer**: `no-data` hides both the `[Loading]` placeholder and the usage-error placeholders while no reset window is available
 - **Block Reset Timer**: `estimated` hides the timer when its reset time is estimated from local transcripts instead of reported by the status payload or usage API. Reported reset times remain visible. Enable both `estimated` and `no-data` to also hide placeholders when no estimate is available; transcript estimates remain visible by default.
 - **Block Reset Timer**: `under-limit` hides the timer until the 5-hour block's usage reaches 100%, so the reset countdown appears only once the block's limit is hit. It reads the block's raw percent from the usage API, so a usage percent shown as `100%` after rounding 99.7% still counts as under the limit. The status payload's percent comes from that session's last response and stops moving while the session sits idle, so it's used only when the API can't be reached. The API's answer is cached for 3 minutes and shared by every session. A cached answer from a block that has already reset (the cache outliving the reset, or the API failing since) is ignored, and the payload's percent stands in until a fresh one arrives.

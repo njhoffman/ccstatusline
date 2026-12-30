@@ -37,6 +37,7 @@ import {
 } from './shared/timezone-editor';
 import {
     USAGE_NO_DATA_HIDEABLE_STATE,
+    USAGE_TIMER_LOADING_MESSAGE,
     cycleUsageDisplayMode,
     formatUsageBar,
     getUsageDisplayMode,
@@ -65,7 +66,6 @@ const BAR_LABEL = 'Weekly Reset ';
 
 const WEEKLY_PREVIEW_DURATION_MS = 36.5 * 60 * 60 * 1000;
 const WEEKLY_RESET_PREVIEW_AT = '2026-03-15T08:30:00.000Z';
-const USAGE_TIMER_LOADING_MESSAGE = '[Loading]';
 const MINUTE_MS = 60 * 1000;
 // The preview's bars: 10% of the week elapsed
 const PREVIEW_ELAPSED_PERCENT = 10;

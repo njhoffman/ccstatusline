@@ -106,23 +106,32 @@ describe('BlockTimerWidget', () => {
         expect(render(widget, item, { usageData: {} })).toBe(`Block [${'█'.repeat(24)}${'░'.repeat(8)}] 73.9%`);
     });
 
-    it('renders empty values when no usage or fallback data exists', () => {
+    it('shows the usage error, as Block Reset Timer does, when no usage or fallback data exists', () => {
         const widget = new BlockTimerWidget();
 
         mockResolveUsageWindowWithFallback.mockReturnValue(null);
 
-        expect(render(widget, { id: 'block', type: 'block-timer' }, { usageData: { error: 'timeout' } })).toBe('Block: 0hr 0m');
+        expect(render(widget, { id: 'block', type: 'block-timer' }, { usageData: { error: 'timeout' } })).toBe('[Timeout]');
+        expect(render(widget, { id: 'block', type: 'block-timer' }, { usageData: { error: 'no-credentials' } })).toBe('[No credentials]');
         expect(render(widget, {
             id: 'block',
             type: 'block-timer',
             metadata: { display: 'progress' }
-        }, { usageData: { error: 'timeout' } })).toBe(`Block [${'░'.repeat(32)}] 0.0%`);
+        }, { usageData: { error: 'timeout' } })).toBe('[Timeout]');
+    });
+
+    it('shows a labeled loading placeholder while no data has arrived and no error is known', () => {
+        const widget = new BlockTimerWidget();
+
+        mockResolveUsageWindowWithFallback.mockReturnValue(null);
+
+        expect(render(widget, { id: 'block', type: 'block-timer' }, { usageData: {} })).toBe('Block: [Loading]');
+        expect(render(widget, { id: 'block', type: 'block-timer', rawValue: true }, {})).toBe('[Loading]');
         expect(render(widget, {
             id: 'block',
             type: 'block-timer',
-            metadata: { display: 'progress' },
-            numberFormat: { style: 'compact' }
-        }, { usageData: { error: 'timeout' } })).toBe(`Block [${'░'.repeat(32)}] 0%`);
+            metadata: { display: 'slider' }
+        }, { usageData: {} })).toBe('Block [Loading]');
     });
 
     it('hides empty values when the no-data hide state is enabled', () => {
@@ -215,29 +224,6 @@ describe('BlockTimerWidget', () => {
         expect(render(widget, item, { usageData: {} })).toBe('Block ▓▓░░░░░░░░ 20.0%');
     });
 
-    it('renders empty slider when no usage or fallback data exists', () => {
-        const widget = new BlockTimerWidget();
-
-        mockResolveUsageWindowWithFallback.mockReturnValue(null);
-
-        expect(render(widget, {
-            id: 'block',
-            type: 'block-timer',
-            metadata: { display: 'slider' }
-        }, { usageData: { error: 'timeout' } })).toBe('Block ░░░░░░░░░░ 0.0%');
-        expect(render(widget, {
-            id: 'block',
-            type: 'block-timer',
-            metadata: { display: 'slider' },
-            numberFormat: { style: 'whole' }
-        }, { usageData: { error: 'timeout' } })).toBe('Block ░░░░░░░░░░ 0%');
-        expect(render(widget, {
-            id: 'block',
-            type: 'block-timer',
-            metadata: { display: 'slider-only' }
-        }, { usageData: { error: 'timeout' } })).toBe('Block ░░░░░░░░░░');
-    });
-
     it('exposes invert keybind in slider mode', () => {
         const widget = new BlockTimerWidget();
 
@@ -328,11 +314,12 @@ describe('BlockTimerWidget threshold colors', () => {
         expect(widget.getNumericValue({ isPreview: true }, invertedBarItem)).toBe(26.1);
     });
 
-    it('reports 0 without an active block, as it shows 0hr 0m or an empty bar', () => {
+    it('reports no value without an active block, so an inverted threshold does not read it as used up', () => {
         vi.spyOn(usage, 'resolveUsageWindowWithFallback').mockReturnValue(null);
 
-        expect(widget.getNumericValue({ usageData: {} }, item)).toBe(0);
-        expect(widget.getNumericValue({ usageData: {} }, barItem)).toBe(0);
+        expect(widget.getNumericValue({ usageData: {} }, item)).toBeNull();
+        expect(widget.getNumericValue({ usageData: {} }, barItem)).toBeNull();
+        expect(widget.getNumericValue({ usageData: {} }, invertedBarItem)).toBeNull();
     });
 
     it('has no preset', () => {

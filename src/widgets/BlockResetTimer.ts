@@ -34,6 +34,7 @@ import {
 import {
     SESSION_UNDER_LIMIT_HIDEABLE_STATE,
     USAGE_NO_DATA_HIDEABLE_STATE,
+    USAGE_TIMER_LOADING_MESSAGE,
     cycleUsageDisplayMode,
     formatUsageBar,
     getUsageDisplayMode,
@@ -59,7 +60,6 @@ const LABEL = 'Reset: ';
 const BAR_LABEL = 'Reset ';
 
 const BLOCK_RESET_PREVIEW_AT = '2026-03-12T08:30:00.000Z';
-const USAGE_TIMER_LOADING_MESSAGE = '[Loading]';
 const ESTIMATED_HIDEABLE_STATE: HideableState = {
     key: 'estimated',
     label: 'when the reset time is estimated from transcripts'
