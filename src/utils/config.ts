@@ -5,6 +5,8 @@ import * as path from 'node:path';
 import {
     CURRENT_VERSION,
     FORK_CURRENT_VERSION,
+    KnownSettingsSchema,
+    REMOVED_SETTING_KEYS,
     SettingsSchema,
     SettingsSchema_v1,
     type InstallationMetadata,
@@ -49,6 +51,10 @@ let lastLoadRepaired = false;
 // Whether the last load couldn't back up a migration: its settings are in use, but the
 // file keeps the original until a backup of it can be written (see saveSettings)
 let unsavedMigration = false;
+// The version a newer ccstatusline wrote the file at (its settings version, and fork
+// version when that is newer), or null: saving writes this version's, so the first
+// save keeps the original beside it (see saveSettings)
+let newerFileVersion: string | null = null;
 
 export function getConfigLoadError(): string | null {
     return lastLoadError;
@@ -72,7 +78,34 @@ export function resolveConfigPath(filePath?: string): string {
 
 // Why the settings in use, though the user's own, differ from what the file holds
 export function getConfigLoadNotice(): string | null {
-    return unsavedMigration ? 'settings.json could not be backed up before migrating' : null;
+    if (unsavedMigration) {
+        return 'settings.json could not be backed up before migrating, so the migrated settings are shown';
+    }
+    return newerFileVersion === null ? null : `settings.json is from a newer ccstatusline (settings version ${newerFileVersion})`;
+}
+
+// The settings without those that were removed; other keys this version doesn't
+// know are kept (see SettingsSchema)
+function withoutRemovedSettings(data: unknown): unknown {
+    if (!isRecord(data)) {
+        return data;
+    }
+    return Object.fromEntries(Object.entries(data).filter(([key]) => !REMOVED_SETTING_KEYS.includes(key)));
+}
+
+// The version label of a file a newer ccstatusline wrote, else null
+function describeNewerVersion(data: unknown): string | null {
+    if (!isRecord(data)) {
+        return null;
+    }
+    const version = typeof data.version === 'number' ? data.version : null;
+    const forkVersion = typeof data.forkVersion === 'number' ? data.forkVersion : null;
+    const newerUpstream = version !== null && version > CURRENT_VERSION;
+    const newerFork = forkVersion !== null && forkVersion > FORK_CURRENT_VERSION;
+    if (!newerUpstream && !newerFork) {
+        return null;
+    }
+    return newerFork ? `${version ?? CURRENT_VERSION}-fork${forkVersion}` : String(version);
 }
 
 export function initConfigPath(filePath?: string): void {
@@ -364,6 +397,7 @@ export async function loadSettings(): Promise<Settings> {
     lastLoadIssuePath = null;
     lastLoadRepaired = false;
     unsavedMigration = false;
+    newerFileVersion = null;
     const paths = getSettingsPaths();
 
     try {
@@ -382,6 +416,7 @@ export async function loadSettings(): Promise<Settings> {
             lastLoadError = 'settings.json is not valid JSON';
             return inMemoryDefaults();
         }
+        newerFileVersion = describeNewerVersion(rawData);
 
         // A config without a version is v1, unless it holds settings that came after v1:
         // then needsMigration reports none and it is validated as the current version
@@ -407,6 +442,7 @@ export async function loadSettings(): Promise<Settings> {
 
         // At this point, data should be in current format
         // Parse with main schema which will apply all defaults (a missing version included)
+        rawData = withoutRemovedSettings(rawData);
         const result = SettingsSchema.safeParse(rawData);
         if (!result.success) {
             const repair = repairSettings(rawData);
@@ -477,6 +513,17 @@ export async function saveSettings(settings: Settings): Promise<SkippedWidgetHoo
             await writeMigrationBackup(unmigrated.original, unmigrated.fromVersion, paths);
         }
         unsavedMigration = false;
+    }
+    // A newer ccstatusline's file is kept as it was, since this writes its own version
+    if (newerFileVersion !== null) {
+        try {
+            await writeMigrationBackup(await readFile(paths.settingsPath), newerFileVersion, paths);
+        } catch (error) {
+            if (getErrorCode(error) !== 'ENOENT') {
+                throw error;
+            }
+        }
+        newerFileVersion = null;
     }
 
     // Always include version when saving
@@ -549,7 +596,9 @@ export async function validateImportFile(filePath: string): Promise<ImportValida
         ? migrateConfig(parsed, CURRENT_VERSION)
         : normalizeVersionlessConfig(parsed);
 
-    const result = SettingsSchema.safeParse(migrated);
+    // Only the settings this version knows: an import is someone else's choices,
+    // not a file of the user's to keep as it is
+    const result = KnownSettingsSchema.safeParse(migrated);
     if (!result.success) {
         return { status: 'invalid', reason: `Invalid config format: ${result.error.issues[0]?.message ?? 'unknown error'}` };
     }
@@ -606,8 +655,9 @@ export async function saveInstallationMetadata(metadata: InstallationMetadata | 
     }
     // Nor when the load just failed to back it up before migrating: writing would put
     // the migration over it with no copy of the original
+    // nor over a newer ccstatusline's file, which only a save backs up
     if (getConfigLoadNotice() !== null) {
-        console.error('Skipping installation-metadata write: settings.json could not be backed up before migrating (left unchanged).');
+        console.error(`Skipping installation-metadata write: ${getConfigLoadNotice()} (left unchanged).`);
         return;
     }
 

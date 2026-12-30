@@ -46,6 +46,7 @@ const SAFE_TO_SHARE: Record<string, string> = {
     'utils/config.ts lastLoadIssuePath': 'reset by every load',
     'utils/config.ts lastLoadRepaired': 'reset by every load',
     'utils/config.ts unsavedMigration': 'reset by every load',
+    'utils/config.ts newerFileVersion': 'reset by every load',
     'utils/custom-command.ts customCommandCache': 'keyed by command and directory, checked for age',
     'utils/dev-reload.ts reloadRequested': 'TUI only',
     'utils/git.ts gitCommandCache': 'keyed by directory and command, checked for age and repository changes',

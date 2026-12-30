@@ -53,8 +53,9 @@ export const SettingsSchema_v1 = z.object({
     globalBold: z.boolean().optional()
 });
 
-// Main settings schema with defaults
-export const SettingsSchema = z.object({
+// Main settings schema with defaults. The type names the keys this version knows,
+// and an import takes only those
+export const KnownSettingsSchema = z.object({
     version: z.number().default(CURRENT_VERSION),
     forkVersion: z.number().default(FORK_CURRENT_VERSION),
     lines: z.array(z.array(WidgetItemSchema))
@@ -128,8 +129,17 @@ export const SettingsSchema = z.object({
     installation: InstallationMetadataSchema.optional()
 });
 
+// Parsing keeps keys this version doesn't know (a newer release's, or a fork
+// setting an upstream merge dropped), so saving from the TUI writes them back
+// instead of deleting them
+export const SettingsSchema = KnownSettingsSchema.loose();
+
+// Settings that were removed (upstream's terminal width options, #765): a load
+// leaves them out, so the next save drops them from the file
+export const REMOVED_SETTING_KEYS: readonly string[] = ['flexMode', 'compactThreshold'];
+
 // Inferred type from schema
-export type Settings = z.infer<typeof SettingsSchema>;
+export type Settings = z.infer<typeof KnownSettingsSchema>;
 export type InstallationMetadata = z.infer<typeof InstallationMetadataSchema>;
 export type ResolvedInstallationMetadata
     = | Exclude<InstallationMetadata, { method: 'pinned' }>

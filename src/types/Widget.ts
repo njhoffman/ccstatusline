@@ -5,7 +5,7 @@ import type { RenderContext } from './RenderContext';
 import type { Settings } from './Settings';
 
 // Widget item schema - accepts any string type for forward compatibility
-export const WidgetItemSchema = z.object({
+const KnownWidgetItemSchema = z.object({
     id: z.string(),
     type: z.string(),
     color: z.string().optional(),
@@ -36,7 +36,10 @@ export const WidgetItemSchema = z.object({
 });
 
 // Inferred types from Zod schemas
-export type WidgetItem = z.infer<typeof WidgetItemSchema>;
+// Parsing keeps an item's keys this version doesn't know, so a save keeps them
+export const WidgetItemSchema = KnownWidgetItemSchema.loose();
+
+export type WidgetItem = z.infer<typeof KnownWidgetItemSchema>;
 export type WidgetItemType = string; // Allow any string for forward compatibility
 
 // A threshold color stop: from this value up (to the next stop), the item

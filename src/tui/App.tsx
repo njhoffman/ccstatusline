@@ -540,7 +540,7 @@ export function buildConfigLoadNotice(configLoadNotice: string | null): string |
         return null;
     }
 
-    return `⚠ ${configLoadNotice} — showing the migrated settings; saving here backs up the file first.`;
+    return `⚠ ${configLoadNotice}; saving here backs up the file first.`;
 }
 
 export function buildInvalidConfigSaveConfirm(

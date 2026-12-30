@@ -870,7 +870,7 @@ describe('App with a migration it could not back up', () => {
         expect(buildConfigLoadNotice(null)).toBeNull();
         const notice = buildConfigLoadNotice('settings.json could not be backed up before migrating');
         expect(notice).toContain('could not be backed up before migrating');
-        expect(notice).toContain('showing the migrated settings');
+        expect(notice).toContain('saving here backs up the file first');
         expect(notice).toContain('backs up the file first');
     });
 

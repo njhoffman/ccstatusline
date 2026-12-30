@@ -8,6 +8,7 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ### Fixed
 
+- Settings this version doesn't know (from a newer release, or a setting an upstream merge dropped) survive a save from the TUI instead of being deleted, in `settings.json` and in each widget. A file written by a newer ccstatusline is backed up beside it (`settings.json.v<version>.bak`) before the first save over it, and the TUI says so. Importing a config still takes only the settings this version knows.
 - One invalid value in `settings.json` no longer replaces your whole configuration with the defaults: that value is left out (its default applies), a widget too broken to keep shows as `⚠ <type>`, and the rest of your settings render. The badge names the first bad value, such as `⚠ config: lines[0][1].metadata.refreshSeconds`, and the file is left as it is for you to fix. A bad `version` still falls back to the defaults.
 - The TUI's **Install to Claude Code** offers only the local install (the `ccstatusline` that `just install` links): its Pinned and Auto-update choices installed upstream's npm package, which lacks this fork's widgets and would have replaced the local build.
 - Usage widgets no longer show a 5-hour or weekly window after its reset time: its usage reads 0% until new numbers arrive, and Block Timer, Block Reset Timer and Weekly Reset Timer say "reset" instead of `0m` or `5hr`.

@@ -503,6 +503,43 @@ describe('config utilities', () => {
         expect(repair?.repaired).toEqual(['lines[0][0].merge', 'lines[0][1].type']);
     });
 
+    it('keeps keys it does not know through a load and a save', async () => {
+        const { settingsPath, configDir } = getSettingsPaths();
+        fs.mkdirSync(configDir, { recursive: true });
+        fs.writeFileSync(settingsPath, JSON.stringify({
+            version: CURRENT_VERSION,
+            futureSetting: { on: true },
+            lines: [[{ id: 'a', type: 'model', futureItemOption: 3 }]]
+        }), 'utf-8');
+
+        const settings = await loadSettings();
+        await saveSettings(settings);
+        const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as Record<string, unknown>;
+
+        expect(saved.futureSetting).toEqual({ on: true });
+        expect(saved.lines).toEqual([[{ id: 'a', type: 'model', futureItemOption: 3 }]]);
+        expect(getConfigLoadNotice()).toBeNull();
+    });
+
+    it.each([
+        { name: 'settings version', fields: { version: CURRENT_VERSION + 1, forkVersion: FORK_CURRENT_VERSION }, label: String(CURRENT_VERSION + 1) },
+        { name: 'fork version', fields: { version: CURRENT_VERSION, forkVersion: 99 }, label: `${CURRENT_VERSION}-fork99` }
+    ])('backs up a file with a newer $name before the first save over it', async ({ fields, label }) => {
+        const { settingsPath, configDir } = getSettingsPaths();
+        fs.mkdirSync(configDir, { recursive: true });
+        const original = JSON.stringify({ ...fields, lines: [[{ id: 'a', type: 'model' }]] });
+        fs.writeFileSync(settingsPath, original, 'utf-8');
+
+        const settings = await loadSettings();
+        expect(getConfigLoadNotice()).toBe(`settings.json is from a newer ccstatusline (settings version ${label})`);
+        expect(fs.readFileSync(settingsPath, 'utf-8')).toBe(original);
+
+        await saveSettings(settings);
+
+        expect(fs.readFileSync(`${settingsPath}.v${label}.bak`, 'utf-8')).toBe(original);
+        expect((JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as { version: number }).version).toBe(CURRENT_VERSION);
+    });
+
     it('formats an issue path as JavaScript', () => {
         expect(formatSettingsPath(['lines', 0, 1, 'metadata', 'width'])).toBe('lines[0][1].metadata.width');
         expect(formatSettingsPath(['powerline', 'theme'])).toBe('powerline.theme');
@@ -699,7 +736,7 @@ describe('config utilities', () => {
         // Not a load error, as the file is valid, and nothing on stderr, which every
         // status line render would repeat
         expect(getConfigLoadError()).toBeNull();
-        expect(getConfigLoadNotice()).toBe('settings.json could not be backed up before migrating');
+        expect(getConfigLoadNotice()).toBe('settings.json could not be backed up before migrating, so the migrated settings are shown');
         expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
@@ -795,7 +832,7 @@ describe('config utilities', () => {
 
         expect(fs.readFileSync(settingsPath, 'utf-8')).toBe(original);
         expect(fs.readdirSync(configDir).filter(name => name.endsWith('.tmp'))).toEqual([]);
-        expect(getConfigLoadNotice()).toBe('settings.json could not be backed up before migrating');
+        expect(getConfigLoadNotice()).toBe('settings.json could not be backed up before migrating, so the migrated settings are shown');
     });
 
     it('does not record installation metadata over a migration it cannot back up', async () => {
