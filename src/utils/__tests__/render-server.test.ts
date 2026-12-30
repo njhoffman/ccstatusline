@@ -274,6 +274,39 @@ describe('serve', () => {
         await served;
     });
 
+    it('lets one of two servers take over a start lock left behind', async () => {
+        const lock = `${socketPath}.starting`;
+        fs.mkdirSync(lock, { recursive: true, mode: 0o700 });
+        const old = new Date(Date.now() - 60_000);
+        fs.utimesSync(lock, old, old);
+        const done: string[] = [];
+        const first = serve({ socketPath, entryFile: null, idleMs: 400, render: () => Promise.resolve(ok('first\n')) }).then(() => { done.push('first'); });
+        const second = serve({ socketPath, entryFile: null, idleMs: 400, render: () => Promise.resolve(ok('second\n')) }).then(() => { done.push('second'); });
+        await waitFor(() => fs.existsSync(socketPath) && fs.statSync(socketPath).isSocket());
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(done).toHaveLength(1);
+        expect(fs.readdirSync(path.dirname(socketPath)).filter(name => name.includes('.stale-'))).toEqual([]);
+        await Promise.all([first, second]);
+    });
+
+    it('stays up for a request that comes in as its idle time runs out', async () => {
+        const served = serve({
+            socketPath,
+            entryFile: null,
+            idleMs: 150,
+            render: () => new Promise(resolve => setTimeout(() => { resolve(ok('slow\n')); }, 400))
+        });
+        await waitFor(() => fs.existsSync(socketPath));
+        const answered = send(socketPath, request({ cwd: dir, env, input: '' }));
+        await new Promise(resolve => setTimeout(resolve, 300));
+        // Past the idle time, still rendering: still there for the next draw
+        expect(fs.existsSync(socketPath)).toBe(true);
+        expect(await answered).toBe('ok\nslow\n');
+        expect(fs.existsSync(socketPath)).toBe(true);
+        await served;
+    });
+
     it('runs its housekeeping after each answer, in that request\'s environment, and survives it throwing', async () => {
         const seen: (string | undefined)[] = [];
         const served = serve({
@@ -423,6 +456,42 @@ describe('serve', () => {
         await waitFor(() => events.includes('housekeeping'));
         expect(events.filter(event => event !== 'answered')).toEqual(['render', 'refresh in session', 'housekeeping']);
         expect((await askStatus()).staleWidgets).toBe(1);
+        await served;
+    });
+
+    it('ends the answer before it renders the stale widgets again', async () => {
+        const served = serve({
+            socketPath,
+            entryFile: null,
+            idleMs: 300,
+            render: () => {
+                renderBudget.deferWidgetRefresh(() => {
+                    const until = Date.now() + 600;
+                    while (Date.now() < until) {
+                        // A slow widget, holding the server
+                    }
+                });
+                return Promise.resolve(ok('line\n'));
+            }
+        });
+        await waitFor(() => fs.existsSync(socketPath));
+        // A client of its own process, as the slow widget holds this one: it
+        // prints the answer and how long its end took to come
+        const client = Bun.spawn([process.execPath, '-e', `
+            const net = require('node:net');
+            const body = Buffer.from(process.env.BODY, 'base64');
+            const chunks = [];
+            const socket = net.connect(process.env.SOCKET, () => { socket.write(body); });
+            const started = Date.now();
+            socket.on('data', chunk => chunks.push(chunk));
+            socket.on('end', () => { console.log(JSON.stringify({ answer: Buffer.concat(chunks).toString(), ms: Date.now() - started })); });
+        `], {
+            env: { ...process.env, BODY: request({ cwd: dir, env, input: '' }).toString('base64'), SOCKET: socketPath },
+            stdout: 'pipe'
+        });
+        const { answer, ms } = JSON.parse(await new Response(client.stdout).text()) as { answer: string; ms: number };
+        expect(answer).toBe('ok\nline\n');
+        expect(ms).toBeLessThan(400);
         await served;
     });
 

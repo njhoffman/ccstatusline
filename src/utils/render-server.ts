@@ -64,6 +64,8 @@ const IDLE_MS = 10 * 60 * 1000;
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 // A client that connects and never finishes its request
 const REQUEST_TIMEOUT_MS = 10 * 1000;
+// Longest the server waits for an answer to go out before its housekeeping
+const ANSWER_FLUSH_MS = 1000;
 // A start lock older than this was left by a server that died while starting
 const START_LOCK_STALE_MS = 10 * 1000;
 
@@ -79,16 +81,31 @@ function takeStartLock(lockPath: string): boolean {
     } catch {
         // Held, or left behind
     }
+    // Taken over by renaming it away first: of two servers that find it left
+    // behind, only one can rename it, so the other can't remove the lock the
+    // first has just made
+    const aside = `${lockPath}.stale-${process.pid}-${Date.now()}`;
     try {
-        if (Date.now() - fs.statSync(lockPath).mtimeMs > START_LOCK_STALE_MS) {
-            fs.rmSync(lockPath, { recursive: true, force: true });
-            fs.mkdirSync(lockPath);
-            return true;
+        if (Date.now() - fs.statSync(lockPath).mtimeMs <= START_LOCK_STALE_MS) {
+            return false;
         }
+        fs.renameSync(lockPath, aside);
     } catch {
         // Another server took it over first
+        return false;
     }
-    return false;
+    try {
+        // Renamed between the look and the rename: a fresh lock, put it back
+        if (Date.now() - fs.statSync(aside).mtimeMs <= START_LOCK_STALE_MS) {
+            fs.renameSync(aside, lockPath);
+            return false;
+        }
+        fs.rmSync(aside, { recursive: true, force: true });
+        fs.mkdirSync(lockPath);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 function getDefaultSocketPath(): string {
@@ -383,7 +400,17 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS, a
                     clientTimeouts++;
                 }
             }
-            connection.end(answer);
+            // Wait until the answer is sent whole, its end included: the client
+            // reads to the end, so the work below would otherwise hold it
+            await new Promise<void>((resolve) => {
+                const done = () => {
+                    clearTimeout(stuck);
+                    resolve();
+                };
+                const stuck = setTimeout(done, ANSWER_FLUSH_MS);
+                connection.once('close', done);
+                connection.end(answer, done);
+            });
             if (request) {
                 // Slow widgets shown from their last output render now, for the next draw
                 staleWidgets += runDeferredRefreshes();
@@ -463,7 +490,14 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS, a
             if (idleTimer) {
                 clearTimeout(idleTimer);
             }
-            idleTimer = setTimeout(close, idleMs);
+            // A request that came in as the time ran out is answered first
+            idleTimer = setTimeout(() => {
+                if (pending > 0) {
+                    restartIdleTimer();
+                } else {
+                    close();
+                }
+            }, idleMs);
         };
 
         // Another server bound the socket first
