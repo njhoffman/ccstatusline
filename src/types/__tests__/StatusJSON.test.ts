@@ -326,3 +326,93 @@ describe('StatusJSONSchema numeric coercion', () => {
         expect(result.data.prompt_cache).toBeUndefined();
     });
 });
+
+describe('StatusJSONSchema null fields', () => {
+    const full = {
+        hook_event_name: 'Status',
+        session_id: 's',
+        transcript_path: '/t.jsonl',
+        cwd: '/w',
+        model: { id: 'claude-opus', display_name: 'Opus' },
+        workspace: { current_dir: '/w', project_dir: '/w' },
+        version: '2.1.0',
+        output_style: { name: 'default' },
+        effort: { level: 'high' },
+        cost: {
+            total_cost_usd: 1,
+            total_duration_ms: 2,
+            total_api_duration_ms: 3,
+            total_lines_added: 4,
+            total_lines_removed: 5
+        },
+        context_window: {
+            context_window_size: 200000,
+            total_input_tokens: 1,
+            total_output_tokens: 2,
+            current_usage: {
+                input_tokens: 1,
+                output_tokens: 2,
+                cache_creation_input_tokens: 3,
+                cache_read_input_tokens: 4
+            },
+            used_percentage: 5,
+            remaining_percentage: 95
+        },
+        vim: { mode: 'NORMAL' },
+        fast_mode: false,
+        worktree: {
+            name: 'n',
+            path: '/p',
+            branch: 'b',
+            original_cwd: '/o',
+            original_branch: 'main'
+        },
+        prompt_cache: { warm: true, ttl: '5m', expires_at: 1 },
+        rate_limits: {
+            five_hour: { used_percentage: 1, resets_at: 2 },
+            seven_day: { used_percentage: 1, resets_at: 2 },
+            seven_day_sonnet: { used_percentage: 1, resets_at: 2 },
+            seven_day_opus: { used_percentage: 1, resets_at: 2 },
+            spend_limit: { used_percentage: 1, resets_at: 2, used_usd: 3, limit_usd: 4, period: 'month' }
+        }
+    };
+
+    // Every path to an object member of the payload above
+    function paths(value: unknown, prefix: string[] = []): string[][] {
+        if (typeof value !== 'object' || value === null)
+            return [];
+        return Object.entries(value).flatMap(([key, child]) => [[...prefix, key], ...paths(child, [...prefix, key])]);
+    }
+
+    function withNull(at: string[]): unknown {
+        const copy = structuredClone(full) as Record<string, unknown>;
+        const parents = at.slice(0, -1);
+        const last = at.slice(-1).join('');
+        let node = copy;
+        for (const key of parents)
+            node = node[key] as Record<string, unknown>;
+        node[last] = null;
+        return copy;
+    }
+
+    function valueAt(data: unknown, at: string[]): unknown {
+        return at.reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], data);
+    }
+
+    it.each(paths(full).map(at => [at.join('.'), at] as const))('accepts null in %s', (_name, at) => {
+        const result = StatusJSONSchema.safeParse(withNull(at));
+
+        expect(result.success).toBe(true);
+        if (!result.success)
+            return;
+        // Read as absent or kept as null, never as some other value
+        expect(valueAt(result.data, at) ?? null).toBeNull();
+    });
+
+    it('reads a null field as absent', () => {
+        const result = StatusJSONSchema.parse({ cost: { total_cost_usd: null, total_duration_ms: 5 }, model: null });
+
+        expect(result.cost).toEqual({ total_cost_usd: undefined, total_duration_ms: 5 });
+        expect(result.model).toBeUndefined();
+    });
+});

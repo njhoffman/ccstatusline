@@ -126,7 +126,7 @@ Reviewed: 2026-12-29
 
 Found by a full review of the render core, widgets, data sources and TUI/CLI/docs on 2026-12-29. Upstream links and npm/publish wording were left out on purpose (the fork is local only).
 
-- [ ] **A null in an optional status JSON field blanks the whole status line.** (p1) [bug] (added 2026-12-29) Only `prompt_cache` and `fast_mode` are tolerant in src/types/StatusJSON.ts:66-130, and src/piped.ts:318-320 fails the render on any schema issue.
+- [x] **A null in an optional status JSON field blanks the whole status line.** (p1) [bug] (added 2026-12-29) (done 2026-12-29 21:18) Only `prompt_cache` and `fast_mode` are tolerant in src/types/StatusJSON.ts:66-130, and src/piped.ts:318-320 fails the render on any schema issue.
   Confirmed: `{"cost":{"total_cost_usd":null}}` or `{"model":{"id":"x","display_name":null}}` print "Invalid status JSON format" to stderr and exit 1, so the user sees no line at all. Same for `rate_limits.five_hour`/`seven_day: null` (seven_day_sonnet/opus are already nullable), every `cost.*` and `workspace.*` field.
   Fix: wrap every leaf and sub-object except session_id, transcript_path and cwd in `tolerant()` (the policy the file's own comment at :33 states), and add a test that feeds null into each field and expects a render.
 - [ ] **A truncated line leaves its colors open.** (p2) [bug] (added 2026-12-29) truncateStyledText (src/utils/ansi.ts:713-720) returns `output + ellipsis` with no reset, and the Powerline path's `chalk.reset('')` (renderer.ts:824) is cut off by the truncation at 828-833; standard mode the same at 1520-1527.

@@ -63,31 +63,37 @@ const PromptCacheSchema = z.object({
     recache_tokens_if_cold: tolerant(CoercedNumberSchema)
 });
 
+// Claude Code may send null for a field it has no value for; read that as
+// absent, so one null leaves the rest of the payload (and the line) intact.
+function absent<T extends z.ZodType>(schema: T) {
+    return schema.nullable().transform(value => value ?? undefined).optional();
+}
+
 export const StatusJSONSchema = z.looseObject({
-    hook_event_name: z.string().optional(),
-    session_id: z.string().optional(),
-    transcript_path: z.string().optional(),
-    cwd: z.string().optional(),
-    model: z.union([
+    hook_event_name: absent(z.string()),
+    session_id: absent(z.string()),
+    transcript_path: absent(z.string()),
+    cwd: absent(z.string()),
+    model: absent(z.union([
         z.string(),
         z.object({
-            id: z.string().optional(),
-            display_name: z.string().optional()
+            id: absent(z.string()),
+            display_name: absent(z.string())
         })
-    ]).optional(),
+    ])),
     workspace: z.object({
-        current_dir: z.string().optional(),
-        project_dir: z.string().optional()
+        current_dir: absent(z.string()),
+        project_dir: absent(z.string())
     }).nullable().optional(),
     version: z.string().nullable().optional(),
-    output_style: z.object({ name: z.string().optional() }).nullable().optional(),
+    output_style: z.object({ name: absent(z.string()) }).nullable().optional(),
     effort: z.object({ level: z.string().nullable().optional() }).nullable().optional(),
     cost: z.object({
-        total_cost_usd: CoercedNumberSchema.optional(),
-        total_duration_ms: CoercedNumberSchema.optional(),
-        total_api_duration_ms: CoercedNumberSchema.optional(),
-        total_lines_added: CoercedNumberSchema.optional(),
-        total_lines_removed: CoercedNumberSchema.optional()
+        total_cost_usd: absent(CoercedNumberSchema),
+        total_duration_ms: absent(CoercedNumberSchema),
+        total_api_duration_ms: absent(CoercedNumberSchema),
+        total_lines_added: absent(CoercedNumberSchema),
+        total_lines_removed: absent(CoercedNumberSchema)
     }).nullable().optional(),
     context_window: z.object({
         context_window_size: CoercedNumberSchema.nullable().optional(),
@@ -96,33 +102,33 @@ export const StatusJSONSchema = z.looseObject({
         current_usage: z.union([
             CoercedNumberSchema,
             z.object({
-                input_tokens: CoercedNumberSchema.optional(),
-                output_tokens: CoercedNumberSchema.optional(),
-                cache_creation_input_tokens: CoercedNumberSchema.optional(),
-                cache_read_input_tokens: CoercedNumberSchema.optional()
+                input_tokens: absent(CoercedNumberSchema),
+                output_tokens: absent(CoercedNumberSchema),
+                cache_creation_input_tokens: absent(CoercedNumberSchema),
+                cache_read_input_tokens: absent(CoercedNumberSchema)
             })
         ]).nullable().optional(),
         used_percentage: CoercedNumberSchema.nullable().optional(),
         remaining_percentage: CoercedNumberSchema.nullable().optional()
     }).nullable().optional(),
-    vim: z.object({ mode: z.string().optional() }).nullable().optional(),
+    vim: z.object({ mode: absent(z.string()) }).nullable().optional(),
     // Only the Fast Mode widget reads it, so a malformed value is dropped
     // rather than failing the whole payload
     fast_mode: z.boolean().nullable().optional().catch(undefined),
     worktree: z.object({
-        name: z.string().optional(),
-        path: z.string().optional(),
-        branch: z.string().optional(),
-        original_cwd: z.string().optional(),
-        original_branch: z.string().optional()
+        name: absent(z.string()),
+        path: absent(z.string()),
+        branch: absent(z.string()),
+        original_cwd: absent(z.string()),
+        original_branch: absent(z.string())
     }).nullable().optional(),
     // Claude Code reports the live prompt-cache state, including the real
     // expiry timestamp, so consumers do not have to infer it from transcript
     // timings. Absent on older Claude Code versions.
     prompt_cache: tolerant(PromptCacheSchema),
     rate_limits: z.object({
-        five_hour: RateLimitPeriodSchema.optional(),
-        seven_day: RateLimitPeriodSchema.optional(),
+        five_hour: absent(RateLimitPeriodSchema),
+        seven_day: absent(RateLimitPeriodSchema),
         seven_day_sonnet: RateLimitPeriodSchema.nullable().optional(),
         seven_day_opus: RateLimitPeriodSchema.nullable().optional(),
         spend_limit: SpendLimitSchema.nullable().optional()
