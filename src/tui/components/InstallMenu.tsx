@@ -31,8 +31,15 @@ export interface InstallSelection {
     globalInstallCommand?: string;
 }
 
+// This fork is installed from its own build (`just install`). The npm
+// package is upstream's, without the fork's widgets and settings, so
+// installing or auto-updating it would replace the local build.
+export const NPM_INSTALLS = false;
+
 export interface InstallMenuProps {
     commandAvailability: PackageCommandAvailability;
+    // Offer the pinned and auto-update npm installs (upstream's menu)
+    npmInstalls?: boolean;
     localCommandAvailable?: boolean;
     clientAvailable?: boolean;
     currentVersion: string;
@@ -54,7 +61,18 @@ function getPinnedDescription(currentVersion: string): string {
     return `Installs \`ccstatusline@${currentVersion}\` globally and Claude Code runs \`ccstatusline\`. Fast on each render because Claude Code runs the installed ccstatusline binary directly. The version changes only when you update the global install.`;
 }
 
-function getStyleItems(currentVersion: string, localCommandAvailable: boolean, clientAvailable: boolean): ListEntry<InstallUpdateStyle>[] {
+function getStyleItems(currentVersion: string, localCommandAvailable: boolean, clientAvailable: boolean, npmInstalls: boolean): ListEntry<InstallUpdateStyle>[] {
+    const local: ListEntry<InstallUpdateStyle> = {
+        label: 'Use existing local install',
+        value: 'local',
+        disabled: !localCommandAvailable,
+        sublabel: localCommandAvailable ? undefined : (npmInstalls ? '(ccstatusline not found on PATH)' : '(ccstatusline not found on PATH: run just install)'),
+        description: clientAvailable ? LOCAL_CLIENT_DESCRIPTION : LOCAL_DESCRIPTION
+    };
+    if (!npmInstalls) {
+        return [local];
+    }
+
     return [
         {
             label: 'Pinned global install',
@@ -66,13 +84,7 @@ function getStyleItems(currentVersion: string, localCommandAvailable: boolean, c
             value: 'auto-update',
             description: AUTO_UPDATE_DESCRIPTION
         },
-        {
-            label: 'Use existing local install',
-            value: 'local',
-            disabled: !localCommandAvailable,
-            sublabel: localCommandAvailable ? undefined : '(ccstatusline not found on PATH)',
-            description: clientAvailable ? LOCAL_CLIENT_DESCRIPTION : LOCAL_DESCRIPTION
-        }
+        local
     ];
 }
 
@@ -165,6 +177,7 @@ function buildSelection(
 
 export const InstallMenu: React.FC<InstallMenuProps> = ({
     commandAvailability,
+    npmInstalls = NPM_INSTALLS,
     localCommandAvailable = true,
     clientAvailable = false,
     currentVersion,
@@ -210,7 +223,7 @@ export const InstallMenu: React.FC<InstallMenuProps> = ({
                     <List
                         color='blue'
                         marginTop={1}
-                        items={getStyleItems(currentVersion, localCommandAvailable, clientAvailable)}
+                        items={getStyleItems(currentVersion, localCommandAvailable, clientAvailable, npmInstalls)}
                         onSelect={(value) => {
                             if (value === 'back') {
                                 onCancel();

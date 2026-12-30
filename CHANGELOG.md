@@ -8,6 +8,7 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ### Fixed
 
+- The TUI's **Install to Claude Code** offers only the local install (the `ccstatusline` that `just install` links): its Pinned and Auto-update choices installed upstream's npm package, which lacks this fork's widgets and would have replaced the local build.
 - Usage widgets no longer show a 5-hour or weekly window after its reset time: its usage reads 0% until new numbers arrive, and Block Timer, Block Reset Timer and Weekly Reset Timer say "reset" instead of `0m` or `5hr`.
 
 ## [2.41.2] - 2026-12-29

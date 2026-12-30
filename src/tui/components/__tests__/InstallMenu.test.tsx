@@ -65,6 +65,51 @@ function createMockStdout(): CapturedWriteStream {
 }
 
 describe('InstallMenu', () => {
+    it('offers only the local install in this fork', async () => {
+        const stdin = createMockStdin();
+        const stdout = createMockStdout();
+        const stderr = createMockStdout();
+        const onSelect = vi.fn();
+        const instance = render(
+            React.createElement(InstallMenu, {
+                commandAvailability: ALL_AVAILABLE,
+                currentVersion: '2.41.2',
+                existingStatusLine: null,
+                onSelect,
+                onCancel: vi.fn()
+            }),
+            {
+                stdin,
+                stdout,
+                stderr,
+                debug: true,
+                exitOnCtrlC: false,
+                patchConsole: false
+            }
+        );
+
+        try {
+            await waitFor(() => {
+                expect(stdout.getOutput()).toContain('Use existing local install');
+            });
+            const output = stdout.getOutput();
+            expect(output).not.toContain('Pinned global install');
+            expect(output).not.toContain('Auto-update');
+
+            stdin.write('\r');
+            await waitFor(() => {
+                expect(onSelect).toHaveBeenCalledTimes(1);
+            });
+            expect(onSelect.mock.calls[0]?.[0]).toMatchObject({ updateStyle: 'local', metadata: { method: 'self-managed' } });
+        } finally {
+            instance.unmount();
+            instance.cleanup();
+            stdin.destroy();
+            stdout.destroy();
+            stderr.destroy();
+        }
+    });
+
     it('calls onCancel when escape is pressed', async () => {
         const stdin = createMockStdin();
         const stdout = createMockStdout();
@@ -72,6 +117,7 @@ describe('InstallMenu', () => {
         const onCancel = vi.fn();
         const instance = render(
             React.createElement(InstallMenu, {
+                npmInstalls: true,
                 commandAvailability: ALL_AVAILABLE,
                 currentVersion: '2.2.13',
                 existingStatusLine: null,
@@ -112,6 +158,7 @@ describe('InstallMenu', () => {
         const stderr = createMockStdout();
         const instance = render(
             React.createElement(InstallMenu, {
+                npmInstalls: true,
                 commandAvailability: ALL_AVAILABLE,
                 currentVersion: '2.2.13',
                 existingStatusLine: null,
@@ -150,6 +197,7 @@ describe('InstallMenu', () => {
         const stderr = createMockStdout();
         const instance = render(
             React.createElement(InstallMenu, {
+                npmInstalls: true,
                 commandAvailability: ALL_AVAILABLE,
                 currentVersion: '2.2.13',
                 existingStatusLine: null,
@@ -190,6 +238,7 @@ describe('InstallMenu', () => {
         const stderr = createMockStdout();
         const instance = render(
             React.createElement(InstallMenu, {
+                npmInstalls: true,
                 commandAvailability: {
                     npm: true,
                     npx: false,
@@ -240,6 +289,7 @@ describe('InstallMenu', () => {
         const onCancel = vi.fn();
         const instance = render(
             React.createElement(InstallMenu, {
+                npmInstalls: true,
                 commandAvailability: ALL_AVAILABLE,
                 currentVersion: '2.2.13',
                 existingStatusLine: null,
@@ -288,6 +338,7 @@ describe('InstallMenu', () => {
         const onSelect = vi.fn();
         const instance = render(
             React.createElement(InstallMenu, {
+                npmInstalls: true,
                 commandAvailability: ALL_AVAILABLE,
                 localCommandAvailable: true,
                 currentVersion: '2.2.13',
@@ -354,6 +405,7 @@ describe('InstallMenu', () => {
         const onSelect = vi.fn();
         const instance = render(
             React.createElement(InstallMenu, {
+                npmInstalls: true,
                 commandAvailability: ALL_AVAILABLE,
                 localCommandAvailable: true,
                 clientAvailable: true,
@@ -421,6 +473,7 @@ describe('InstallMenu', () => {
         const onSelect = vi.fn();
         const instance = render(
             React.createElement(InstallMenu, {
+                npmInstalls: true,
                 commandAvailability: ALL_AVAILABLE,
                 localCommandAvailable: false,
                 currentVersion: '2.2.13',
@@ -471,6 +524,7 @@ describe('InstallMenu', () => {
         const onCancel = vi.fn();
         const instance = render(
             React.createElement(InstallMenu, {
+                npmInstalls: true,
                 commandAvailability: ALL_AVAILABLE,
                 currentVersion: '2.2.13',
                 existingStatusLine: null,

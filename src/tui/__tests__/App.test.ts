@@ -1081,21 +1081,17 @@ describe('App while an install or update runs', () => {
         fs.rmSync(devReloadDir, { recursive: true, force: true });
     });
 
+    // The fork installs only its local build (InstallMenu's NPM_INSTALLS), so
+    // the install that runs is the Claude settings write
     it('runs a confirmed install once, ignoring Enter, ESC and Ctrl+R until it finishes', async () => {
         vi.spyOn(claudeStatus, 'loadClaudeStatusLineState').mockResolvedValue({ existingStatusLine: null, refreshInterval: null });
         vi.spyOn(claudeSettings, 'isInstalled').mockResolvedValue(false);
         vi.spyOn(claudeSettings, 'getExistingStatusLine').mockResolvedValue(null);
-        vi.spyOn(globalPackageManager, 'inspectActiveGlobalCommand').mockReturnValue({
-            packageManager: 'unknown',
-            resolvedPath: null,
-            resolvedPaths: [],
-            binDir: null,
-            version: null,
-            warning: null
-        });
-        const globalInstall = createPendingRun();
-        vi.spyOn(updateChecker, 'runGlobalPackageInstall').mockImplementation(globalInstall.run);
-        const writeClaudeSettings = vi.spyOn(claudeSettings, 'installStatusLine').mockResolvedValue(undefined);
+        vi.spyOn(claudeSettings, 'isLocalCommandAvailable').mockReturnValue(true);
+        vi.spyOn(claudeSettings, 'isRenderServerClientAvailable').mockReturnValue(false);
+        const settingsWrite = createPendingRun();
+        const writeClaudeSettings = vi.spyOn(claudeSettings, 'installStatusLine').mockImplementation(settingsWrite.run);
+        const globalInstall = vi.spyOn(updateChecker, 'runGlobalPackageInstall');
         const rendered = renderApp();
 
         try {
@@ -1106,13 +1102,13 @@ describe('App while an install or update runs', () => {
             await pressKey(rendered, KEYS.up, '▶  🚪 Exit');
             await pressKey(rendered, KEYS.up, '▶  📦 Install to Claude Code');
             await pressKey(rendered, KEYS.enter, 'Select update style');
-            await pressKey(rendered, KEYS.enter, 'Select package manager');
+            expect(rendered.getFrame()).not.toContain('Pinned global install');
             await pressKey(rendered, KEYS.enter, 'Continue?');
 
-            // Yes: the global install starts and doesn't finish yet
+            // Yes: the settings write starts and doesn't finish yet
             rendered.stdin.write(KEYS.enter);
             await waitFor(() => {
-                expect(globalInstall.run).toHaveBeenCalledOnce();
+                expect(writeClaudeSettings).toHaveBeenCalledOnce();
             });
 
             rendered.stdin.write(KEYS.enter);
@@ -1122,16 +1118,16 @@ describe('App while an install or update runs', () => {
             rendered.stdin.write('\u0012');
             await letReactCatchUp();
             expect(fs.existsSync(devReloadStateFile)).toBe(false);
-            expect(globalInstall.run).toHaveBeenCalledOnce();
+            expect(writeClaudeSettings).toHaveBeenCalledOnce();
             expect(rendered.getFrame()).toContain('Working...');
             expect(rendered.getFrame()).not.toContain('Select update style');
 
-            globalInstall.finish();
+            settingsWrite.finish();
             await waitFor(() => {
                 expect(rendered.getFrame()).toContain('✓ Installed to Claude Code');
             });
-            expect(globalInstall.run).toHaveBeenCalledOnce();
             expect(writeClaudeSettings).toHaveBeenCalledOnce();
+            expect(globalInstall).not.toHaveBeenCalled();
         } finally {
             rendered.cleanup();
         }
