@@ -323,6 +323,20 @@ describe('CustomCommandWidget', () => {
             expect(output.startsWith(SGR_ORANGE)).toBe(true);
         });
 
+        it('turns off bold and underline the output leaves on, keeping its colour for the renderer', () => {
+            const output = renderWith('\x1b[1;4mX', { preserveColors: true }) ?? '';
+
+            expect(output).toBe('\x1b[1;4mX\x1b[22;23;24;25;27;28;29m');
+        });
+
+        it.each([0, -5])('gives a command with a timeout of %i the default deadline', (timeout) => {
+            respondWith('x');
+            widget.render({ ...createItem(), timeout }, createContext(200), settings);
+
+            const request = JSON.parse(mockSpawnSync.mock.calls.at(-1)?.[2]?.input ?? '{}') as CustomCommandRequest;
+            expect(request.timeoutMs).toBe(1000);
+        });
+
         it('leaves coloured output that fits alone', () => {
             const stdout = `${SGR_ORANGE}main${SGR_RESET}`;
 

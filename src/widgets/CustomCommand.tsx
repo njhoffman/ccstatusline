@@ -10,6 +10,7 @@ import type {
     WidgetItem
 } from '../types/Widget';
 import {
+    closeSgrAttributes,
     getVisibleText,
     stripSgrCodes
 } from '../utils/ansi';
@@ -82,7 +83,9 @@ export class CustomCommandWidget implements Widget {
             const result = runCustomCommand({
                 command: item.commandPath,
                 input: jsonInput,
-                timeoutMs: item.timeout ?? 1000,
+                // The TUI takes only a positive timeout; a hand-edited 0 or less
+                // would leave the command no deadline and hold the status line
+                timeoutMs: item.timeout !== undefined && Number.isFinite(item.timeout) && item.timeout > 0 ? item.timeout : 1000,
                 ttlSeconds: context.customCommandCacheTtlSeconds,
                 sessionId: context.data.session_id,
                 terminalWidth: lineWidth
@@ -114,7 +117,7 @@ export class CustomCommandWidget implements Widget {
             if (truncated !== output && stripSgrCodes(truncated) !== truncated) {
                 output = `${truncated}\x1b[0m`;
             } else {
-                output = truncated;
+                output = closeSgrAttributes(truncated);
             }
 
             return output || null;

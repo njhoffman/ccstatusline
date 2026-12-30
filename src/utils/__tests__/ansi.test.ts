@@ -5,6 +5,7 @@ import {
 } from 'vitest';
 
 import {
+    closeSgrAttributes,
     getVisibleText,
     getVisibleWidth,
     restoreStyleAfterResets,
@@ -226,5 +227,18 @@ describe('restoreStyleAfterResets', () => {
     ])('restores bold when the last operation on it in SGR %s clears it', (params) => {
         expect(restoreStyleAfterResets(`\x1b[${params}mtext`, { bold: true }))
             .toBe(`\x1b[${params}m\x1b[1mtext`);
+    });
+});
+
+describe('closeSgrAttributes', () => {
+    it('turns the attributes off after text that leaves them on', () => {
+        expect(closeSgrAttributes('\x1b[1;4mX')).toBe('\x1b[1;4mX\x1b[22;23;24;25;27;28;29m');
+        expect(closeSgrAttributes('\x9b3mX')).toBe('\x9b3mX\x1b[22;23;24;25;27;28;29m');
+    });
+
+    it('leaves plain text, and text ending in a reset, as it is', () => {
+        for (const text of ['plain', '\x1b[1mX\x1b[0m', '\x1b[1mX\x1b[m', '\x9b1mX\x9b0m']) {
+            expect(closeSgrAttributes(text)).toBe(text);
+        }
     });
 });

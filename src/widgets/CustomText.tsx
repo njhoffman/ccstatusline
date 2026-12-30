@@ -11,6 +11,8 @@ import type {
     WidgetItem
 } from '../types/Widget';
 
+import { closeSgrAttributes } from '../utils/ansi';
+
 import { MERGE_TARGET_HIDDEN_HIDEABLE_STATE } from './shared/hideable';
 import {
     Box,
@@ -32,7 +34,7 @@ export class CustomTextWidget implements Widget {
     }
 
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
-        return item.customText ?? '';
+        return closeSgrAttributes(item.customText ?? '');
     }
 
     getCustomKeybinds(): CustomKeybind[] {
