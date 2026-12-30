@@ -259,8 +259,11 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS, a
                     // own. Under Bun its socket is destroyed by then; under Node,
                     // with half-open allowed, its close only ends the readable side.
                     // The clients never close their side while they wait, so an
-                    // ended side means the client has gone.
+                    // ended side means the client has gone. Destroy ours too: a
+                    // half-open connection left behind (as a probe for a running
+                    // server leaves) holds close() until it times out.
                     if (connection.destroyed || connection.readableEnded) {
+                        connection.destroy();
                         return;
                     }
                     connection.end(await answerRequest(request, render));
