@@ -185,20 +185,9 @@ describe('Git Staged, Unstaged and Untracked', () => {
         expect(editorSlots(widget, type)).toEqual([{ id: 'character', label: 'Glyph', defaultSymbol: glyph }]);
     });
 
-    it.each(FLAGS)('$type counts 1 while its change is present, 0 otherwise, and nothing outside a work tree', ({ type, widget, set, unset }) => {
-        const item: WidgetItem = { id: 'w', type };
-        expect(widget.getNumericValue?.(live(set), item)).toBe(1);
-        expect(widget.getNumericValue?.(live(unset), item)).toBe(0);
-        expect(widget.getNumericValue?.(live('none'), item)).toBeNull();
-    });
-
-    it.each(FLAGS)('$type counts nothing when git status fails', ({ type, widget }) => {
-        expect(widget.getNumericValue?.(live('broken'), { id: 'w', type })).toBeNull();
-    });
-
-    it('only these three report a numeric value', () => {
-        const others: Widget[] = [new GitCleanStatusWidget(), new GitStatusWidget(), new GitShaWidget()];
-        for (const widget of others) {
+    it('none of the status widgets offers a numeric value, having no threshold colors', () => {
+        const all: Widget[] = [...FLAGS.map(flag => flag.widget), new GitCleanStatusWidget(), new GitStatusWidget(), new GitShaWidget()];
+        for (const widget of all) {
             expect('getNumericValue' in widget).toBe(false);
         }
     });

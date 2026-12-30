@@ -83,15 +83,6 @@ export abstract class GitStatusFlagWidget extends GitStatusWidgetBase {
         return renderSymbolOverrideEditor(props, this.defaultSymbol);
     }
 
-    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
-        if (!isInsideGitWorkTree(context))
-            return null;
-        const status = getGitStatus(context);
-        if (!status)
-            return null;
-        return status[this.flag] ? 1 : 0;
-    }
-
     supportsRawValue(): boolean { return true; }
 
     private formatFlag(item: WidgetItem): string {
