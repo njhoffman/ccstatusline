@@ -50,6 +50,20 @@ describe('BlockTimerWidget', () => {
         expect(render(widget, item, { usageData: {} })).toBe('Block: 3hr 45m');
     });
 
+    it('says the window has reset once its reset time has passed', () => {
+        const widget = new BlockTimerWidget();
+        mockResolveUsageWindowWithFallback.mockReturnValue({
+            sessionDurationMs: 18000000,
+            elapsedMs: 18000000,
+            remainingMs: 0,
+            elapsedPercent: 100,
+            remainingPercent: 0
+        });
+
+        expect(render(widget, { id: 'block', type: 'block-timer' }, { usageData: {} })).toBe('Block: reset');
+        expect(render(widget, { ...{ id: 'block', type: 'block-timer' }, metadata: { display: 'progress' } }, { usageData: {} })).toBe('Block reset');
+    });
+
     it('renders short progress bar with inverted fill', () => {
         const widget = new BlockTimerWidget();
         const item: WidgetItem = {

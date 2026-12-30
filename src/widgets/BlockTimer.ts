@@ -10,6 +10,8 @@ import type {
 } from '../types/Widget';
 import { resolveNumberFormat } from '../utils/number-format';
 import {
+    FIVE_HOUR_BLOCK_MS,
+    USAGE_WINDOW_RESET_MESSAGE,
     formatUsageDuration,
     resolveUsageWindowWithFallback
 } from '../utils/usage';
@@ -47,6 +49,7 @@ interface BlockReading {
     // The share the bars fill: elapsed, or remaining when inverted
     barPercent: number;
     elapsedMs: number;
+    remainingMs: number;
 }
 
 // The preview's sample in preview, null without an active block
@@ -55,7 +58,8 @@ function readBlock(item: WidgetItem, context: RenderContext): BlockReading | nul
     if (context.isPreview) {
         return {
             barPercent: inverted ? PREVIEW_REMAINING_PERCENT : PREVIEW_ELAPSED_PERCENT,
-            elapsedMs: PREVIEW_ELAPSED_MS
+            elapsedMs: PREVIEW_ELAPSED_MS,
+            remainingMs: FIVE_HOUR_BLOCK_MS - PREVIEW_ELAPSED_MS
         };
     }
 
@@ -63,7 +67,11 @@ function readBlock(item: WidgetItem, context: RenderContext): BlockReading | nul
     if (!window) {
         return null;
     }
-    return { barPercent: inverted ? window.remainingPercent : window.elapsedPercent, elapsedMs: window.elapsedMs };
+    return {
+        barPercent: inverted ? window.remainingPercent : window.elapsedPercent,
+        elapsedMs: window.elapsedMs,
+        remainingMs: window.remainingMs
+    };
 }
 
 export class BlockTimerWidget implements Widget {
@@ -129,6 +137,11 @@ export class BlockTimerWidget implements Widget {
             }
 
             return formatRawOrLabeledValue(item, this.getLabelPrefix(item), compact ? '0h' : '0hr 0m');
+        }
+
+        // The window's reset has passed: say so, rather than a run-out timer
+        if (reading.remainingMs <= 0) {
+            return formatRawOrLabeledValue(item, this.getLabelPrefix(item), USAGE_WINDOW_RESET_MESSAGE);
         }
 
         const bar = formatUsageBar(item, reading.barPercent, format, { item, settings, context });

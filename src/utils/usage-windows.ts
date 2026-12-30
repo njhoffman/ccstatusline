@@ -5,6 +5,7 @@ import { getCachedBlockMetrics } from './jsonl';
 import {
     FIVE_HOUR_BLOCK_MS,
     SEVEN_DAY_WINDOW_MS,
+    WEEKLY_MODEL_USAGE_BUCKETS,
     type UsageData,
     type UsageError,
     type UsageWindowMetrics
@@ -100,6 +101,51 @@ export function resolveWeeklyOpusUsageWindow(usageData: UsageData, nowMs = Date.
 
 export function resolveFableUsageWindow(usageData: UsageData, nowMs = Date.now()): UsageWindowMetrics | null {
     return getWeeklyUsageWindowFromResetAt(usageData.fableResetAt ?? usageData.weeklyResetAt, nowMs);
+}
+
+// What a usage timer shows once its window's reset time has passed
+export const USAGE_WINDOW_RESET_MESSAGE = 'reset';
+
+function hasPassed(resetAt: string | undefined, nowMs: number): boolean {
+    if (!resetAt) {
+        return false;
+    }
+    const resetAtMs = Date.parse(resetAt);
+    return !Number.isNaN(resetAtMs) && resetAtMs <= nowMs;
+}
+
+/**
+ * Usage data with every window whose reset time has passed rolled over: its
+ * usage reads 0 until fresh numbers arrive, and its reset time stays, so the
+ * timers can say it has reset. Claude Code's rate_limits and a cached usage
+ * reading both outlive a reset (the next draw, or the next API answer, brings
+ * the new window). A per-model weekly window without its own reset time
+ * follows the weekly one, as the window resolvers above do.
+ */
+export function rollOverResetWindows(data: UsageData | null, nowMs = Date.now()): UsageData | null {
+    if (!data) {
+        return data;
+    }
+
+    const result: UsageData = { ...data };
+    if (hasPassed(data.sessionResetAt, nowMs)) {
+        if (result.sessionUsage !== undefined) {
+            result.sessionUsage = 0;
+        }
+        if (result.apiSessionUsage !== undefined) {
+            result.apiSessionUsage = 0;
+        }
+    }
+    if (hasPassed(data.weeklyResetAt, nowMs) && result.weeklyUsage !== undefined) {
+        result.weeklyUsage = 0;
+    }
+    for (const bucket of WEEKLY_MODEL_USAGE_BUCKETS) {
+        const resetAt = data[bucket.resetField] as string | undefined;
+        if (hasPassed(resetAt ?? data.weeklyResetAt, nowMs) && result[bucket.usageField] !== undefined) {
+            (result as Record<string, unknown>)[bucket.usageField] = 0;
+        }
+    }
+    return result;
 }
 
 export function formatUsageDuration(durationMs: number, compact = false, useDays = true): string {

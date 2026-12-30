@@ -42,6 +42,7 @@ import { applyThresholdColors } from './utils/threshold-colors';
 import { updateTurnCost } from './utils/turn-cost';
 import { fetchAccountEmail } from './utils/usage';
 import { prefetchUsageDataIfNeeded } from './utils/usage-prefetch';
+import { rollOverResetWindows } from './utils/usage-windows';
 import { loadWidgetOutputs } from './utils/widget-refresh';
 import { applyWidgetWidths } from './utils/widget-width';
 
@@ -127,7 +128,8 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
         : Promise.resolve(null);
     const [transcriptAnalysis, usageData, claudeStatusData, accountEmail] = await Promise.all([
         transcriptAnalysisPromise,
-        prefetchUsageDataIfNeeded(lines, data),
+        // A window whose reset has passed reads 0% until new numbers arrive
+        prefetchUsageDataIfNeeded(lines, data).then(fetched => rollOverResetWindows(fetched)),
         prefetchClaudeStatusIfNeeded(lines),
         hasAccountEmailWidget ? fetchAccountEmail() : Promise.resolve(undefined)
     ]);

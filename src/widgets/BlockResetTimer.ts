@@ -13,6 +13,7 @@ import type {
 } from '../types/Widget';
 import { resolveNumberFormat } from '../utils/number-format';
 import {
+    USAGE_WINDOW_RESET_MESSAGE,
     formatUsageDuration,
     formatUsageResetAt,
     getUsageErrorMessage,
@@ -200,6 +201,11 @@ export class BlockResetTimerWidget implements Widget {
         // No reported reset time that gives a window: it came from transcripts
         if (isHidden(item, ESTIMATED_HIDEABLE_STATE.key) && !getUsageWindowFromResetAt(usageData.sessionResetAt, nowMs)) {
             return null;
+        }
+
+        // The window's reset has passed: say so, rather than a run-out timer
+        if (reading.remainingMs <= 0) {
+            return formatRawOrLabeledValue(item, this.getLabelPrefix(item), USAGE_WINDOW_RESET_MESSAGE);
         }
 
         const bar = formatUsageBar(item, reading.barPercent, format, { item, settings, context });

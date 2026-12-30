@@ -70,6 +70,20 @@ describe('WeeklyResetTimerWidget', () => {
         expect(mockFormatUsageDuration).toHaveBeenCalledWith(484800000, false, true);
     });
 
+    it('says the window has reset once its reset time has passed', () => {
+        const widget = new WeeklyResetTimerWidget();
+        mockResolveWeeklyUsageWindow.mockReturnValue({
+            sessionDurationMs: 604800000,
+            elapsedMs: 604800000,
+            remainingMs: 0,
+            elapsedPercent: 100,
+            remainingPercent: 0
+        });
+
+        expect(render(widget, { id: 'weekly-reset', type: 'weekly-reset-timer' }, { usageData: {} })).toBe('Weekly Reset: reset');
+        expect(render(widget, { id: 'weekly-reset', type: 'weekly-reset-timer', metadata: { display: 'progress' } }, { usageData: {} })).toBe('Weekly Reset reset');
+    });
+
     it('renders remaining time in hours-only mode', () => {
         const widget = new WeeklyResetTimerWidget();
 

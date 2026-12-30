@@ -9,6 +9,7 @@ export {
     type UsageAccount
 } from './usage-fetch';
 export {
+    USAGE_WINDOW_RESET_MESSAGE,
     formatUsageDuration,
     formatUsageResetAt,
     getUsageErrorMessage,
