@@ -6,6 +6,13 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.41.1] - 2026-12-29
+
+### Changed
+
+- `npm run lint` runs `lint:types` (tsc) and `lint:eslint` as two scripts, so npm prints each tool as it
+  starts and test-progress reports them as separate steps.
+
 ## [2.41.0] - 2026-12-12
 
 ### Added
