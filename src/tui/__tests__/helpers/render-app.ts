@@ -25,7 +25,8 @@ export const KEYS = {
     down: '\u001B[B',
     enter: '\r',
     escape: '\u001B',
-    ctrlS: '\u0013'
+    ctrlS: '\u0013',
+    ctrlC: '\u0003'
 };
 
 class MockTtyStream extends PassThrough {

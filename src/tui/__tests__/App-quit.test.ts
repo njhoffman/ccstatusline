@@ -139,3 +139,77 @@ describe('App quit with q', () => {
         expect(rendered.getFrame()).toContain('▶  ▓ Color Level');
     });
 });
+
+describe('App quit with Ctrl+C', () => {
+    let sandbox: AppSandbox;
+    let rendered: RenderedApp;
+
+    function savedColorLevel(): number {
+        return (JSON.parse(fs.readFileSync(sandbox.settingsPath, 'utf-8')) as { colorLevel: number }).colorLevel;
+    }
+
+    // From the menu entry the cursor is on (Edit Lines at the start)
+    async function openExportDialog(from = '📝 Edit Lines'): Promise<void> {
+        const labels = ['📝 Edit Lines', '🎨 Edit Colors', '⚡ Powerline Setup', '🎭 Widget Style', '💻 Terminal Options', '🌐 Global Overrides', '🔧 Configure Status Line', '📤 Export Config'];
+        for (const label of labels.slice(labels.indexOf(from) + 1)) {
+            await pressKey(rendered, KEYS.down, `▶  ${label}`);
+        }
+        await pressKey(rendered, KEYS.enter, 'Enter the file path to export');
+    }
+
+    beforeEach(async () => {
+        sandbox = setUpAppSandbox();
+        fs.writeFileSync(sandbox.settingsPath, JSON.stringify({ ...DEFAULT_SETTINGS, colorLevel: 2 }));
+        vi.spyOn(claudeStatus, 'loadClaudeStatusLineState').mockResolvedValue({ existingStatusLine: null, refreshInterval: null });
+        vi.spyOn(claudeSettings, 'isInstalled').mockResolvedValue(false);
+        rendered = renderApp();
+        await waitFor(() => {
+            expect(rendered.getFrame()).toContain('Main Menu');
+        });
+    });
+
+    afterEach(() => {
+        rendered.cleanup();
+        sandbox.restore();
+    });
+
+    it('exits straight away with nothing unsaved', async () => {
+        rendered.stdin.write(KEYS.ctrlC);
+        await rendered.waitUntilExit();
+        expect(rendered.getFrame()).not.toContain('unsaved changes');
+    });
+
+    it('exits from a text field with nothing unsaved', async () => {
+        await openExportDialog();
+        rendered.stdin.write(KEYS.ctrlC);
+        await rendered.waitUntilExit();
+    });
+
+    it('offers to save unsaved changes, from any screen', async () => {
+        await makeUnsavedEdit(rendered);
+        await pressKey(rendered, KEYS.enter, '▶  ▓ Color Level');
+        await pressKey(rendered, KEYS.ctrlC, 'You have unsaved changes');
+        expect(savedColorLevel()).toBe(2);
+
+        rendered.stdin.write(KEYS.enter);
+        await rendered.waitUntilExit();
+        expect(savedColorLevel()).toBe(3);
+    });
+
+    it('offers to save unsaved changes from a text field', async () => {
+        await makeUnsavedEdit(rendered);
+        await openExportDialog('💻 Terminal Options');
+        await pressKey(rendered, KEYS.ctrlC, 'You have unsaved changes');
+        await pressKey(rendered, KEYS.escape, 'Main Menu');
+        expect(rendered.getFrame()).toContain('💾 Save & Exit');
+    });
+
+    it('quits without saving on a second Ctrl+C', async () => {
+        await makeUnsavedEdit(rendered);
+        await pressKey(rendered, KEYS.ctrlC, 'You have unsaved changes');
+
+        rendered.stdin.write(KEYS.ctrlC);
+        await rendered.waitUntilExit();
+        expect(savedColorLevel()).toBe(2);
+    });
+});

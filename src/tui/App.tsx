@@ -713,8 +713,17 @@ export const App: React.FC = () => {
     }, [flashMessage]);
 
     useInput((input, key) => {
+        // ink's own Ctrl+C exit is off (runTUI), so this sees every Ctrl+C,
+        // whatever screen or text field has the keys. Unsaved changes get the
+        // prompt q shows; a Ctrl+C on that prompt quits without saving, so
+        // the TUI can always be left.
         if (key.ctrl && input === 'c') {
-            exit();
+            if (hasChanges && screen !== 'quitPrompt') {
+                setScreen('quitPrompt');
+            } else {
+                exit();
+            }
+            return;
         }
         if (devReloadStateFile && key.ctrl && input === 'r' && settings && originalSettings) {
             if (actionInFlightRef.current) {
@@ -1827,7 +1836,8 @@ export const App: React.FC = () => {
 export function runTUI() {
     // Clear the terminal before starting the TUI
     process.stdout.write('\x1b[2J\x1b[H');
-    const instance = render(<App />);
+    // Ctrl+C is the App's: it asks before dropping unsaved changes
+    const instance = render(<App />, { exitOnCtrlC: false });
     // ctrl+r under the dev reload supervisor: exit with the code that tells
     // it to start a fresh process, once Ink has restored the terminal
     void instance.waitUntilExit().finally(() => {
