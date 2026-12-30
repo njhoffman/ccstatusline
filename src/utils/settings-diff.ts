@@ -11,6 +11,7 @@ import { getWidget } from './widgets';
 export type SettingsChange
     = | { kind: 'line-added'; line: number; widgetCount: number }
         | { kind: 'line-removed'; line: number; widgetCount: number }
+        | { kind: 'line-moved'; from: number; line: number }
         | { kind: 'widget-added' | 'widget-removed' | 'widget-moved'; line: number; widget: string; name: string }
         | { kind: 'widget-changed'; line: number; widget: string; name: string; options: string[] }
         | { kind: 'widget-replaced'; line: number; widget: string; name: string; newName: string; options: string[] }
@@ -322,7 +323,22 @@ function diffLines(original: WidgetItem[][], current: WidgetItem[][]): SettingsC
         j = anchorJ + 1;
     }
 
+    // A line that left one place and turned up in another moved: lines that
+    // swap places pair this way, as only one of them can be an anchor
     const changes: SettingsChange[] = [];
+    for (const from of [...removed]) {
+        const before = original[from] ?? [];
+        const to = added.find(index => before.length === 0
+            ? (current[index] ?? []).length === 0
+            : linesMatch(before, current[index] ?? []));
+        if (to === undefined) {
+            continue;
+        }
+        removed.splice(removed.indexOf(from), 1);
+        added.splice(added.indexOf(to), 1);
+        changes.push({ kind: 'line-moved', from: from + 1, line: to + 1 });
+        pairs.push([from, to]);
+    }
     for (const index of removed) {
         changes.push({ kind: 'line-removed', line: index + 1, widgetCount: (original[index] ?? []).length });
     }
@@ -354,6 +370,8 @@ export function describeSettingsChange(change: SettingsChange): string {
             return `Line ${change.line} added (${plural(change.widgetCount, 'widget')})`;
         case 'line-removed':
             return `Line ${change.line} removed (${plural(change.widgetCount, 'widget')})`;
+        case 'line-moved':
+            return `Line ${change.from} moved to line ${change.line}`;
         case 'widget-added':
             return `Line ${change.line}: ${change.name} added`;
         case 'widget-removed':
@@ -380,6 +398,7 @@ export function summarizeSettingsChanges(changes: SettingsChange[]): string | nu
     const widgetsByLine = new Map<number, Set<string>>();
     let linesAdded = 0;
     let linesRemoved = 0;
+    let linesMoved = 0;
     let settings = 0;
 
     for (const change of changes) {
@@ -389,6 +408,9 @@ export function summarizeSettingsChanges(changes: SettingsChange[]): string | nu
                 break;
             case 'line-removed':
                 linesRemoved++;
+                break;
+            case 'line-moved':
+                linesMoved++;
                 break;
             case 'setting':
                 settings++;
@@ -410,6 +432,9 @@ export function summarizeSettingsChanges(changes: SettingsChange[]): string | nu
     }
     if (linesRemoved > 0) {
         parts.push(`${plural(linesRemoved, 'line')} removed`);
+    }
+    if (linesMoved > 0) {
+        parts.push(`${plural(linesMoved, 'line')} moved`);
     }
     if (settings > 0) {
         parts.push(`${plural(settings, 'setting')} changed`);

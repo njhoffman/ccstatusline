@@ -120,6 +120,29 @@ describe('diffSettings', () => {
         expect(describeDiff(original, current)).toEqual(['Line 2 removed (1 widget)']);
     });
 
+    it('reports two lines that swap places as one moved', () => {
+        const original = withLines([[model], [branch]]);
+        const current = withLines([[branch], [model]]);
+
+        const found = diffSettings(original, current);
+        expect(found.map(describeSettingsChange)).toEqual(['Line 1 moved to line 2']);
+        expect(summarizeSettingsChanges(found)).toBe('1 line moved');
+    });
+
+    it('reports an empty line that swaps with a full one as moved', () => {
+        const original = withLines([[], [branch]]);
+        const current = withLines([[branch], []]);
+
+        expect(describeDiff(original, current)).toEqual(['Line 1 moved to line 2']);
+    });
+
+    it('reports a moved line whose widgets changed on the line it moved to', () => {
+        const original = withLines([[model], [branch]]);
+        const current = withLines([[{ ...branch, color: 'red' }], [model]]);
+
+        expect(describeDiff(original, current)).toEqual(['Line 1 moved to line 2', 'Line 1: Git Branch color changed']);
+    });
+
     it('reports widgets added to an empty line on that line', () => {
         const original = withLines([[model], [], []]);
         const current = withLines([[model], [branch], []]);
