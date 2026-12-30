@@ -19,6 +19,13 @@ import {
 const plain = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, '');
 
 describe('drawBar', () => {
+    it('is full only at 100%', () => {
+        expect(drawBar(95, { width: 10, style: 'block' })).toBe('█████████░');
+        expect(drawBar(99.9, { width: 10, style: 'smooth' })).toBe('█████████▉');
+        expect(drawBar(100, { width: 10, style: 'block' })).toBe('██████████');
+        expect(drawBar(120, { width: 4, style: 'ascii' })).toBe('####');
+    });
+
     it('draws every style at the requested width', () => {
         const expected: Record<string, string> = {
             block: '█████░░░░░',
@@ -50,8 +57,10 @@ describe('drawBar', () => {
     it('shows eighths of a cell in the smooth style', () => {
         expect(drawBar(55, { width: 10, style: 'smooth' })).toBe('█████▌░░░░');
         expect(drawBar(12.5, { width: 4, style: 'smooth' })).toBe('▌░░░');
-        // Seven and a half eighths round up to a whole cell
-        expect(drawBar(99.6, { width: 4, style: 'smooth' })).toBe('████');
+        // Seven and a half eighths would round up to a whole cell, but the
+        // bar is full only at 100%
+        expect(drawBar(99.6, { width: 4, style: 'smooth' })).toBe('███▉');
+        expect(drawBar(37.4, { width: 4, style: 'smooth' })).toBe('█▌░░');
     });
 
     it('clamps the percent and draws nothing at width 0', () => {

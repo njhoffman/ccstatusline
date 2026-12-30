@@ -274,6 +274,11 @@ function layOutCells(percent: number, width: number, style: BarStyle): Cell[] {
             partial = EIGHTHS[eighths] ?? '';
         }
     }
+    // Rounding up fills the last cell a little early: a full bar means 100%
+    if (percent < 100 && full >= width && width > 0) {
+        full = width - 1;
+        partial = style === 'smooth' ? EIGHTHS[7] ?? '' : '';
+    }
 
     const cells: Cell[] = [];
     for (let i = 0; i < width; i++) {

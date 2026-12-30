@@ -85,8 +85,20 @@ export function renderMagnitude(value: number, format: NumberFormat, baselineDec
 
 // Render a percentage. `baselineDecimals` defaults to 1 ("84.5%"); callers that
 // want a whole-percent baseline (e.g. a context bar) pass 0.
+// A value between 0 and 100 never rounds to either end: 99.97% used is not
+// "100%" (full), and 0.03% left is not "0%" (none).
 export function formatPercent(value: number, format: NumberFormat = {}, baselineDecimals = 1): string {
-    return `${renderMagnitude(value, format, baselineDecimals)}%`;
+    let shown = value;
+    if (value > 0 && value < 100) {
+        const step = 10 ** -effectiveDecimals(format, baselineDecimals);
+        const rounded = Number(value.toFixed(effectiveDecimals(format, baselineDecimals)));
+        if (rounded >= 100) {
+            shown = 100 - step;
+        } else if (rounded <= 0) {
+            shown = step;
+        }
+    }
+    return `${renderMagnitude(shown, format, baselineDecimals)}%`;
 }
 
 // Render a USD cost (baseline 2 decimals: "$1.20").

@@ -42,6 +42,17 @@ describe('renderMagnitude', () => {
 });
 
 describe('formatPercent', () => {
+    it('never rounds a value between 0 and 100 to either end', () => {
+        expect(formatPercent(99.97)).toBe('99.9%');
+        expect(formatPercent(99.97, {}, 0)).toBe('99%');
+        expect(formatPercent(99.6, { style: 'whole' })).toBe('99%');
+        expect(formatPercent(0.03)).toBe('0.1%');
+        expect(formatPercent(0.4, {}, 0)).toBe('1%');
+        expect(formatPercent(0)).toBe('0.0%');
+        expect(formatPercent(100, {}, 0)).toBe('100%');
+        expect(formatPercent(99.94)).toBe('99.9%');
+    });
+
     it('keeps one decimal by default (unchanged)', () => {
         expect(formatPercent(84.5)).toBe('84.5%');
         expect(formatPercent(100)).toBe('100.0%');
@@ -54,7 +65,7 @@ describe('formatPercent', () => {
 
     it('whole rounds to an integer', () => {
         expect(formatPercent(84.4, { style: 'whole' })).toBe('84%');
-        expect(formatPercent(99.9, { style: 'whole' })).toBe('100%');
+        expect(formatPercent(99.9, { style: 'whole' })).toBe('99%');
     });
 });
 
