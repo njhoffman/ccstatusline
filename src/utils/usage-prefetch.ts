@@ -124,7 +124,9 @@ const USAGE_WIDGET_REQUIREMENTS: Record<string, UsageFieldRequirement[]> = {
     ]
 };
 
-const SPEND_TODAY_WIDGET_TYPES = new Set<string>(['extra-usage-today']);
+// Extra Usage Daily Budget takes today's spend back out of the month's, so
+// its allowance holds steady through the day
+const SPEND_TODAY_WIDGET_TYPES = new Set<string>(['extra-usage-today', 'extra-usage-daily-budget']);
 
 function needsSpendToday(lines: WidgetItem[][]): boolean {
     return lines.some(line => line.some(item => SPEND_TODAY_WIDGET_TYPES.has(item.type)));

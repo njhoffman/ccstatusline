@@ -48,6 +48,32 @@ describe('ExtraUsageDailyBudgetWidget', () => {
         expect(render(widget, { ...item, rawValue: true }, { usageData })).toBe('$13.95');
     });
 
+    it('divides what was left at the start of today when today\'s spend is known', () => {
+        const widget = new ExtraUsageDailyBudgetWidget();
+        // $96.45 spent before today and $27.00 today: $403.55 left this morning
+        const withToday = { ...usageData, extraUsageUsedToday: 2700 };
+
+        expect(render(widget, item, { usageData: withToday })).toBe('Daily Budget: $14.95');
+        expect(render(widget, weekdaysItem, { usageData: withToday })).toBe('Daily Budget: $20.18');
+    });
+
+    it('keeps the same allowance as today\'s spend grows', () => {
+        const widget = new ExtraUsageDailyBudgetWidget();
+        const morning = { ...usageData, extraUsageUsed: 9645, extraUsageUsedToday: 0 };
+        const evening = { ...usageData, extraUsageUsed: 14645, extraUsageUsedToday: 5000 };
+
+        expect(render(widget, item, { usageData: morning })).toBe('Daily Budget: $14.95');
+        expect(render(widget, item, { usageData: evening })).toBe('Daily Budget: $14.95');
+    });
+
+    it('shows no budget once today\'s spend uses up the limit', () => {
+        const widget = new ExtraUsageDailyBudgetWidget();
+
+        const usedUp = { ...usageData, extraUsageUsed: 50000, extraUsageUsedToday: 4000 };
+
+        expect(render(widget, item, { usageData: usedUp })).toBe('Daily Budget: $0.00');
+    });
+
     it('counts only weekdays when that option is on', () => {
         const widget = new ExtraUsageDailyBudgetWidget();
 

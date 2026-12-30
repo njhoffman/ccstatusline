@@ -1160,6 +1160,16 @@ describe('today\'s extra usage spend', () => {
         ]);
     });
 
+    it('works out today\'s spend for the Extra Usage Daily Budget widget', async () => {
+        vi.spyOn(usage, 'getUsageAccountKey').mockReturnValue('work-login');
+        vi.spyOn(usage, 'getUsageFetchedAtMs').mockReturnValue(FETCHED_AT);
+
+        const usageData = await prefetchUsageDataIfNeeded(makeLines([{ id: '1', type: 'extra-usage-daily-budget' }]), {});
+
+        expect(usageData?.extraUsageUsedToday).toBe(825);
+        expect(mockObserveSpend.mock.calls).toEqual([['work-login', 12345, FETCHED_AT]]);
+    });
+
     it('leaves today\'s spend out when the login is unknown', async () => {
         vi.spyOn(usage, 'getUsageAccountKey').mockReturnValue(null);
         vi.spyOn(usage, 'getUsageFetchedAtMs').mockReturnValue(FETCHED_AT);
