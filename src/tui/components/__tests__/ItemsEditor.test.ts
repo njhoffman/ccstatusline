@@ -630,6 +630,127 @@ describe('ItemsEditor', () => {
         }
     });
 
+    describe('Ctrl+Z', () => {
+        const CTRL_Z = '\x1a';
+        const initialWidgets: WidgetItem[] = [
+            { id: '1', type: 'model' },
+            { id: '2', type: 'tokens-input' },
+            { id: '3', type: 'tokens-output' }
+        ];
+
+        async function withEditor(run: (args: {
+            stdin: NodeJS.ReadStream;
+            stdout: CapturedWriteStream;
+            types: () => string[];
+        }) => Promise<void>) {
+            const stdin = createMockStdin();
+            const stdout = createMockStdout();
+            const stderr = createMockStdout();
+            let latest = initialWidgets;
+            const onUpdate = (widgets: WidgetItem[]) => {
+                latest = widgets;
+            };
+            function Harness() {
+                const [widgets, setWidgets] = useState(initialWidgets);
+                return React.createElement(ItemsEditor, {
+                    widgets,
+                    onUpdate: (next: WidgetItem[]) => {
+                        onUpdate(next);
+                        setWidgets(next);
+                    },
+                    onBack: vi.fn(),
+                    lineNumber: 1,
+                    settings: DEFAULT_SETTINGS
+                });
+            }
+            const instance = render(React.createElement(Harness), { stdin, stdout, stderr, debug: true, exitOnCtrlC: false, patchConsole: false });
+
+            try {
+                await waitForOutput(stdout, '1. Model');
+                await run({ stdin, stdout, types: () => latest.map(widget => widget.type) });
+            } finally {
+                instance.unmount();
+                instance.cleanup();
+                stdin.destroy();
+                stdout.destroy();
+                stderr.destroy();
+            }
+        }
+
+        it('does nothing before any change, and is not offered', async () => {
+            await withEditor(async ({ stdin, stdout, types }) => {
+                expect(stripAnsi(stdout.getOutput())).not.toContain('Ctrl+Z undo');
+                (stdin as unknown as PassThrough).write(CTRL_Z);
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 50);
+                });
+                expect(types()).toEqual(['model', 'tokens-input', 'tokens-output']);
+            });
+        });
+
+        it('brings back a deleted widget, once', async () => {
+            await withEditor(async ({ stdin, stdout, types }) => {
+                await pressKey(stdin, stdout, 'd', 'Ctrl+Z undo');
+                expect(types()).toEqual(['tokens-input', 'tokens-output']);
+
+                stdout.clearOutput();
+                (stdin as unknown as PassThrough).write(CTRL_Z);
+                await waitFor(() => {
+                    expect(types()).toEqual(['model', 'tokens-input', 'tokens-output']);
+                });
+                await waitForOutput(stdout, '1. Model');
+                expect(stripAnsi(stdout.getOutput())).not.toContain('Ctrl+Z undo');
+
+                (stdin as unknown as PassThrough).write(CTRL_Z);
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 50);
+                });
+                expect(types()).toEqual(['model', 'tokens-input', 'tokens-output']);
+            });
+        });
+
+        it('undoes only the last change', async () => {
+            await withEditor(async ({ stdin, stdout, types }) => {
+                await pressKey(stdin, stdout, 'd', 'Ctrl+Z undo');
+                await pressKey(stdin, stdout, 'd', '1. Tokens Output');
+                expect(types()).toEqual(['tokens-output']);
+
+                (stdin as unknown as PassThrough).write(CTRL_Z);
+                await waitFor(() => {
+                    expect(types()).toEqual(['tokens-input', 'tokens-output']);
+                });
+            });
+        });
+
+        it('undoes a whole move-mode session at once', async () => {
+            await withEditor(async ({ stdin, stdout, types }) => {
+                await pressKey(stdin, stdout, '\r', 'to move widget');
+                await pressKey(stdin, stdout, 'j', '2. Model');
+                await pressKey(stdin, stdout, 'j', '3. Model');
+                await pressKey(stdin, stdout, '\r', 'Ctrl+Z undo');
+                expect(types()).toEqual(['tokens-input', 'tokens-output', 'model']);
+
+                (stdin as unknown as PassThrough).write(CTRL_Z);
+                await waitFor(() => {
+                    expect(types()).toEqual(['model', 'tokens-input', 'tokens-output']);
+                });
+            });
+        });
+
+        it('restores a cleared line', async () => {
+            await withEditor(async ({ stdin, stdout, types }) => {
+                await pressKey(stdin, stdout, 'c', 'Continue?');
+                await pressKey(stdin, stdout, '\r', 'Ctrl+Z undo');
+                expect(types()).toEqual([]);
+
+                (stdin as unknown as PassThrough).write(CTRL_Z);
+                await waitFor(() => {
+                    expect(types()).toEqual(['model', 'tokens-input', 'tokens-output']);
+                });
+            });
+        });
+    });
+
     it('shows and applies the CWD link key without dropping its existing display controls', async () => {
         const stdin = createMockStdin();
         const stdout = createMockStdout();

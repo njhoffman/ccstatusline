@@ -7,6 +7,7 @@ import {
 import React, {
     useEffect,
     useMemo,
+    useRef,
     useState
 } from 'react';
 
@@ -177,7 +178,40 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
     // on every keypress and Enter adds exactly what was previewed
     const [pickerNewWidget, setPickerNewWidget] = useState<Omit<WidgetItem, 'type'> | null>(null);
     const [showClearConfirm, setShowClearConfirm] = useState(false);
+    // One level of undo (Ctrl+Z): the line as it was before the last change
+    // made here. A whole move-mode session counts as one change.
+    const [undoWidgets, setUndoWidgets] = useState<WidgetItem[] | null>(null);
+    const moveUndoTaken = useRef(false);
     const { stdout } = useStdout();
+
+    const updateWidgets = (newWidgets: WidgetItem[]) => {
+        setUndoWidgets(widgets);
+        onUpdate(newWidgets);
+    };
+
+    const updateWidgetsInMove = (newWidgets: WidgetItem[]) => {
+        if (!moveUndoTaken.current) {
+            moveUndoTaken.current = true;
+            setUndoWidgets(widgets);
+        }
+        onUpdate(newWidgets);
+    };
+
+    const changeMoveMode = (enabled: boolean) => {
+        if (enabled) {
+            moveUndoTaken.current = false;
+        }
+        setMoveMode(enabled);
+    };
+
+    const undoLastChange = () => {
+        if (!undoWidgets) {
+            return;
+        }
+        onUpdate(undoWidgets);
+        setUndoWidgets(null);
+        setSelectedIndex(Math.min(selectedIndex, Math.max(0, undoWidgets.length - 1)));
+    };
     const separatorChars = ['|', '-', ',', ' '];
 
     // Discard a label draft or picker preview if navigation unmounts the editor (for example, a save dialog).
@@ -222,7 +256,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
     const handleEditorComplete = (updatedWidget: WidgetItem) => {
         const newWidgets = [...widgets];
         newWidgets[selectedIndex] = updatedWidget;
-        onUpdate(newWidgets);
+        updateWidgets(newWidgets);
         onPreviewChange?.(null);
         setCustomEditorWidget(null);
     };
@@ -315,7 +349,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
             pickerNewWidget ?? { id: generateGuid() }
         );
         if (placement.widgets !== widgets) {
-            onUpdate(placement.widgets);
+            updateWidgets(placement.widgets);
             setSelectedIndex(placement.selectedIndex);
         }
 
@@ -378,10 +412,15 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                 key,
                 widgets,
                 selectedIndex,
-                onUpdate,
+                onUpdate: updateWidgetsInMove,
                 setSelectedIndex,
-                setMoveMode
+                setMoveMode: changeMoveMode
             });
+            return;
+        }
+
+        if (key.ctrl && input === 'z') {
+            undoLastChange();
             return;
         }
 
@@ -394,9 +433,9 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
             separatorChars,
             onBack,
             onSwitchEditor: onSwitchToColors ? () => { onSwitchToColors(selectedIndex); } : undefined,
-            onUpdate,
+            onUpdate: updateWidgets,
             setSelectedIndex,
-            setMoveMode,
+            setMoveMode: changeMoveMode,
             setShowClearConfirm,
             openWidgetPicker,
             getCustomKeybindsForWidget,
@@ -503,6 +542,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
     if (onSwitchToColors) {
         helpText += ', Tab colors';
     }
+    helpText += undoWidgets ? ', Ctrl+Z undo' : '';
     helpText += ', ESC back';
 
     // Build custom keybinds text
@@ -613,7 +653,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                         {lineNumber}
                         .
                     </Text>
-                    <Text color='red'>This action cannot be undone!</Text>
+                    <Text color='yellow'>Ctrl+Z undoes it while you stay in this editor.</Text>
                 </Box>
                 <Box marginTop={2}>
                     <Text>Continue?</Text>
@@ -622,7 +662,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                     <ConfirmDialog
                         inline={true}
                         onConfirm={() => {
-                            onUpdate([]);
+                            updateWidgets([]);
                             setSelectedIndex(0);
                             setShowClearConfirm(false);
                         }}
