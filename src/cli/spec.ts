@@ -24,6 +24,8 @@ export interface Switch {
     short?: string;
     /** The placeholder of a value: --config=FILE, -t PANE. */
     value?: string;
+    /** The value may be left out: --test-view[=VIEW]. */
+    optionalValue?: boolean;
     /** The values the switch takes, when it takes a fixed set: help lists them, completion offers them. */
     values?: string[];
     description: string;
@@ -64,6 +66,8 @@ export interface Topic {
     summary: string;
     usage: string[];
     description: string;
+    environment?: Row[];
+    files?: Row[];
     examples: Row[];
     seeAlso?: string[];
 }
@@ -159,12 +163,44 @@ const SHELL_TOPICS: Topic[] = [
     }
 ];
 
-/** The topics ccstatusline help TOPIC prints, in the order help lists them: the views, then the shells. */
+/** The variables and files ccstatusline reads: help environment, and the man page's ENVIRONMENT and FILES. */
+export const ENVIRONMENT_TOPIC: Topic = {
+    name: 'environment',
+    summary: 'The environment variables and files ccstatusline reads',
+    usage: [`${PROGRAM} help environment`],
+    description: 'Variables in ccstatusline\'s environment, such as those set in the statusLine command of Claude Code\'s settings.json, change how it lays the lines out, where it keeps its state and how help looks. The man page lists the same under ENVIRONMENT and FILES.',
+    environment: [
+        ['CCSTATUSLINE_WIDTH', 'The terminal width to lay lines out for, before COLUMNS and probing the terminal; lines use the width minus 5 columns'],
+        ['CCSTATUSLINE_MAX_WIDTH', 'The widest a line gets, in columns, over the maxLineWidth setting: flex separators fill only up to it; 0 is no limit, whatever the setting'],
+        ['CCSTATUSLINE_CONTEXT_WINDOW_SIZE', 'The context window size in tokens, over the size Claude Code reports'],
+        ['CCSTATUSLINE_CONTEXT_SIZE_FALLBACK', 'The context window size when none is known (default: 200000)'],
+        ['CCSTATUSLINE_STDIN_TIMEOUT_MS', 'How long to wait for the status JSON on stdin, in milliseconds (default: 5000)'],
+        ['CCSTATUSLINE_PROFILE', 'A file each render appends its timings to as a JSON line: the start, each phase and each widget; bun run bench reads them'],
+        ['CCSTATUSLINE_SOCKET', 'The render server\'s socket, in a directory only you can enter (default: ~/.cache/ccstatusline/render/server.sock)'],
+        ['CCSTATUSLINE_CLIENT_TIMEOUT', 'Seconds ccstatusline-client waits for a busy render server before drawing on its own (default: 2)'],
+        ['CCSTATUSLINE_NODE', 'The node ccstatusline-client runs ccstatusline with (default: node)'],
+        ['CCSTATUSLINE_DEV_RELOAD', 'Set to 1, the editor runs under a supervisor that restarts it when ctrl+r asks'],
+        ['CLAUDE_CONFIG_DIR', 'Claude Code\'s configuration directory, whose settings.json holds the status line command (default: ~/.claude)'],
+        ['NO_COLOR', 'Help without colors'],
+        ['CLICOLOR_FORCE', 'Help in colors also when stdout is no terminal']
+    ],
+    files: [
+        ['~/.config/ccstatusline/settings.json', 'The settings, unless --config names another file'],
+        ['~/.cache/ccstatusline/', 'Caches: git answers, transcript scans, usage data, widths and tmux answers; removing it loses nothing but time']
+    ],
+    examples: [
+        [`${PROGRAM} --config="$HOME/.config/ccstatusline/work.json"`, 'Open the editor on another settings file than settings.json'],
+        [`${PROGRAM} manpage | man -l -`, 'The same variables and files in the man page']
+    ]
+};
+
+/** The topics ccstatusline help TOPIC prints, in the order help lists them: the views, the shells, then the environment. */
 export const TOPICS: Topic[] = [
     ...TEST_PROGRESS_MODES.map(mode => VIEW_TOPICS[mode]),
     VIEW_TOPICS.next,
     VIEW_TOPICS.toggle,
-    ...SHELL_TOPICS
+    ...SHELL_TOPICS,
+    ENVIRONMENT_TOPIC
 ];
 
 const row = (topic: Topic): Row => [topic.name, topic.summary];
@@ -206,8 +242,9 @@ export const GLOBAL_SWITCHES: Switch[] = [
     {
         long: 'test-view',
         value: 'VIEW',
+        optionalValue: true,
         values: TEST_VIEW_WORDS.map(([word]) => word),
-        description: 'Show the test-progress view of this tmux pane, or set it to VIEW; without a VIEW it prints the current one and where it is set',
+        description: `Set the test-progress view of this tmux pane to VIEW, or print the view and where it is set; ${PROGRAM} help VIEW describes each`,
         complete: { kind: 'words', words: TEST_VIEW_WORDS, tag: 'view' },
         alone: true
     },
@@ -263,10 +300,10 @@ const HELP: Command = {
     name: 'help',
     summary: 'Print the help of ccstatusline, of a command or of a topic',
     usage: [`${PROGRAM} help [COMMAND | TOPIC]`],
-    description: `${PROGRAM} help COMMAND, ${PROGRAM} COMMAND --help and ${PROGRAM} COMMAND -h print the same. A topic is a value the completions offer, a view for --test-view or a shell for completion, and has a page of its own.`,
+    description: `${PROGRAM} help COMMAND, ${PROGRAM} COMMAND --help and ${PROGRAM} COMMAND -h print the same. A topic is a value the completions offer, a view for --test-view or a shell for completion, or environment, the variables and files ccstatusline reads; each has a page of its own.`,
     args: [
         ['COMMAND', 'completion, help or manpage (default: the help of ccstatusline)'],
-        ['TOPIC', `A view or a shell: ${TOPICS.map(topic => topic.name).join(', ')}`]
+        ['TOPIC', `A view, a shell or environment: ${TOPICS.map(topic => topic.name).join(', ')}`]
     ],
     operand: { kind: 'words', words: [] },
     switches: [],
@@ -296,44 +333,26 @@ export const MAIN: Command = {
         `${PROGRAM} [--config=FILE] < STATUS_JSON`,
         `${PROGRAM} [--config=FILE] --hook < HOOK_JSON`,
         `${PROGRAM} --serve`,
-        `${PROGRAM} --test-view [VIEW] [--global] [-t PANE]`,
+        `${PROGRAM} --test-view[=VIEW] [--global] [-t PANE]`,
         `${PROGRAM} COMMAND [ARGUMENTS]`
     ],
-    description: 'Claude Code runs ccstatusline with the session\'s status JSON on stdin, and it prints the status lines: the model, git state, token and context use, plan usage, costs, timers and other widgets. Run on a terminal with nothing on stdin, it opens an editor for the lines, their widgets, colors and the other settings, which can also install it as Claude Code\'s status line command.',
     commands: COMMANDS.map((command): Row => [command.name, command.summary]),
-    args: [
-        ['VIEW', `A view for --test-view, one of these (${PROGRAM} help VIEW for its page):`],
-        ...TEST_VIEW_WORDS
-    ],
     switches: GLOBAL_SWITCHES,
-    environment: [
-        ['CCSTATUSLINE_WIDTH', 'The terminal width to lay lines out for, before COLUMNS and probing the terminal; lines use the width minus 5 columns'],
-        ['CCSTATUSLINE_MAX_WIDTH', 'The widest a line gets, in columns, over the maxLineWidth setting: flex separators fill only up to it; 0 is no limit, whatever the setting'],
-        ['CCSTATUSLINE_CONTEXT_WINDOW_SIZE', 'The context window size in tokens, over the size Claude Code reports'],
-        ['CCSTATUSLINE_CONTEXT_SIZE_FALLBACK', 'The context window size when none is known (default: 200000)'],
-        ['CCSTATUSLINE_STDIN_TIMEOUT_MS', 'How long to wait for the status JSON on stdin, in milliseconds (default: 5000)'],
-        ['CCSTATUSLINE_PROFILE', 'A file each render appends its timings to as a JSON line: the start, each phase and each widget; bun run bench reads them'],
-        ['CCSTATUSLINE_SOCKET', 'The render server\'s socket, in a directory only you can enter (default: ~/.cache/ccstatusline/render/server.sock)'],
-        ['CCSTATUSLINE_CLIENT_TIMEOUT', 'Seconds ccstatusline-client waits for a busy render server before drawing on its own (default: 2)'],
-        ['CCSTATUSLINE_NODE', 'The node ccstatusline-client runs ccstatusline with (default: node)'],
-        ['CCSTATUSLINE_DEV_RELOAD', 'Set to 1, the editor runs under a supervisor that restarts it when ctrl+r asks'],
-        ['CLAUDE_CONFIG_DIR', 'Claude Code\'s configuration directory, whose settings.json holds the status line command (default: ~/.claude)'],
-        ['NO_COLOR', 'Help without colors'],
-        ['CLICOLOR_FORCE', 'Help in colors also when stdout is no terminal']
-    ],
-    files: [
-        ['~/.config/ccstatusline/settings.json', 'The settings, unless --config names another file'],
-        ['~/.cache/ccstatusline/', 'Caches: git answers, transcript scans, usage data, widths and tmux answers; removing it loses nothing but time']
-    ],
     examples: [
         [PROGRAM, 'Open the editor for the status lines'],
         [`${PROGRAM} --test-view toggle`, 'Close the test pane of this tmux pane, or open it again'],
         [`${PROGRAM} --test-view compact-bottom --global`, 'Four rows below the pane for every pane without a view of its own'],
         [`${PROGRAM} --test-view`, 'The view of this pane, and whether it is set here or inherited'],
         [`${PROGRAM} completion zsh > ~/.local/share/zsh/site-functions/_ccstatusline`, 'Install the zsh completion']
-    ],
-    seeAlso: ['claude(1)', 'tmux(1)', 'docs/USAGE.md']
+    ]
 };
+
+/**
+ * The sections of the program's help that top-level --help leaves out (help-format v1
+ * allows it only Usage, Commands, Switches and Examples): ccstatusline(1) has them.
+ */
+export const MAN_DESCRIPTION = 'Claude Code runs ccstatusline with the session\'s status JSON on stdin, and it prints the status lines: the model, git state, token and context use, plan usage, costs, timers and other widgets. Run on a terminal with nothing on stdin, it opens an editor for the lines, their widgets, colors and the other settings, which can also install it as Claude Code\'s status line command.';
+export const MAN_SEE_ALSO = ['tmux(1)', `${PROGRAM} help environment`, 'https://github.com/njhoffman/ccstatusline/blob/main/docs/USAGE.md'];
 
 /** The command a name asks for, the program itself for its own name. */
 export function findCommand(name: string): Command | undefined {
@@ -347,7 +366,8 @@ export function switchLabel(option: Switch): string {
         forms.push(option.value && !option.long ? `-${option.short} ${option.value}` : `-${option.short}`);
     }
     if (option.long) {
-        forms.push(option.value ? `--${option.long}=${option.value}` : `--${option.long}`);
+        const value = option.optionalValue ? `[=${option.value}]` : `=${option.value}`;
+        forms.push(option.value ? `--${option.long}${value}` : `--${option.long}`);
     }
     return forms.join(', ');
 }

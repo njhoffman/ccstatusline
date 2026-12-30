@@ -11,7 +11,7 @@ ccstatusline [\-\-config=FILE] \-\-hook < HOOK_JSON
 .br
 ccstatusline \-\-serve
 .br
-ccstatusline \-\-test\-view [VIEW] [\-\-global] [\-t PANE]
+ccstatusline \-\-test\-view[=VIEW] [\-\-global] [\-t PANE]
 .br
 ccstatusline COMMAND [ARGUMENTS]
 .br
@@ -44,13 +44,13 @@ Print the help of ccstatusline, of a command or of a topic.
 .PP
 ccstatusline help [COMMAND | TOPIC]
 .PP
-ccstatusline help COMMAND, ccstatusline COMMAND \-\-help and ccstatusline COMMAND \-h print the same. A topic is a value the completions offer, a view for \-\-test\-view or a shell for completion, and has a page of its own.
+ccstatusline help COMMAND, ccstatusline COMMAND \-\-help and ccstatusline COMMAND \-h print the same. A topic is a value the completions offer, a view for \-\-test\-view or a shell for completion, or environment, the variables and files ccstatusline reads; each has a page of its own.
 .TP
 \fICOMMAND\fR
 completion, help or manpage (default: the help of ccstatusline)
 .TP
 \fITOPIC\fR
-A view or a shell: off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, notify, default, next, toggle, zsh, bash
+A view, a shell or environment: off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, notify, default, next, toggle, zsh, bash, environment
 .PP
 Examples:
 .TP
@@ -76,46 +76,6 @@ Read the man page without installing it
 .TP
 \fBccstatusline manpage > ~/.local/share/man/man1/ccstatusline.1\fR
 Install it for man ccstatusline
-.SH ARGUMENTS
-.TP
-\fBVIEW\fR
-A view for \-\-test\-view, one of these (ccstatusline help VIEW for its page):
-.TP
-\fBoff\fR
-No test pane
-.TP
-\fBright\fR
-The live view in a pane on the right of this one
-.TP
-\fBbottom\fR
-The live view in a pane below this one, half its height
-.TP
-\fBleft\fR
-The live view in a pane on the left of this one
-.TP
-\fBtop\fR
-The live view in a pane above this one, half its height
-.TP
-\fBcompact\-bottom\fR
-Four rows below this pane: the test, its file, the progress bar
-.TP
-\fBcompact\-top\fR
-Four rows above this pane: the test, its file, the progress bar
-.TP
-\fBverbose\fR
-A pane beside this one, half its width, listing every test
-.TP
-\fBnotify\fR
-No pane: a notification with the count, the test and the result
-.TP
-\fBdefault\fR
-Remove the setting here: back to the global one or the default
-.TP
-\fBnext\fR
-Step to the view after this pane's current one
-.TP
-\fBtoggle\fR
-Close the open test pane, or open it again
 .SH OPTIONS
 .TP
 \fB\-\-config\fR=\fIFILE\fR
@@ -127,8 +87,8 @@ Handle the Claude Code hook event on stdin; the hooks the editor installs for so
 \fB\-\-serve\fR
 Run the render server ccstatusline\-client draws through; the client starts it, and it exits after ten idle minutes
 .TP
-\fB\-\-test\-view\fR=\fIVIEW\fR
-Show the test\-progress view of this tmux pane, or set it to VIEW; without a VIEW it prints the current one and where it is set (off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, notify, default, next, toggle)
+\fB\-\-test\-view\fR[=\fIVIEW\fR]
+Set the test\-progress view of this tmux pane to VIEW, or print the view and where it is set; ccstatusline help VIEW describes each (off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, notify, default, next, toggle)
 .TP
 \fB\-\-global\fR
 With \-\-test\-view VIEW: set the default of every pane instead of this pane's
@@ -142,7 +102,7 @@ Print the version and exit
 \fB\-h\fR, \fB\-\-help\fR
 Print this help and exit
 .SH TOPICS
-ccstatusline help TOPIC prints the page of a view for \-\-test\-view or a shell for completion:
+ccstatusline help TOPIC prints the page of a view for \-\-test\-view, a shell for completion, or environment:
 .SS off
 No test pane.
 .PP
@@ -311,6 +271,12 @@ Install the bash completion for new shells
 .TP
 \fBccstatusline completion bash | bash \-n\fR
 Check that the script parses
+.SS environment
+The environment variables and files ccstatusline reads.
+.PP
+ccstatusline help environment
+.PP
+The variables and files are under ENVIRONMENT and FILES below.
 .SH THE EDITOR
 Lists move with the arrow keys or
 .BR j / k ,
@@ -434,4 +400,4 @@ Install the zsh completion
 .SH EXIT STATUS
 0 on success; 1 when the status JSON is missing or invalid, a switch is missing its value, \-\-test\-view fails, or a command is unknown.
 .SH SEE ALSO
-claude(1), tmux(1), docs/USAGE.md
+tmux(1), ccstatusline help environment, https://github.com/njhoffman/ccstatusline/blob/main/docs/USAGE.md

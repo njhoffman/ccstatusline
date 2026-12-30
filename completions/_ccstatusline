@@ -18,7 +18,7 @@ _ccstatusline_help_args() {
   local ret=1
   local -a commands=('completion:Print the zsh or bash completion script' 'help:Print the help of ccstatusline, of a command or of a topic' 'manpage:Print the man page, ccstatusline(1), in roff')
   _describe -t commands command commands "$@" && ret=0
-  local -a topics=('off:No test pane' 'right:The live view in a pane on the right of this one' 'bottom:The live view in a pane below this one, half its height' 'left:The live view in a pane on the left of this one' 'top:The live view in a pane above this one, half its height' 'compact-bottom:Four rows below this pane: the test, its file, the progress bar' 'compact-top:Four rows above this pane: the test, its file, the progress bar' 'verbose:A pane beside this one, half its width, listing every test' 'notify:No pane: a notification with the count, the test and the result' 'default:Remove the setting here: back to the global one or the default' 'next:Step to the view after this pane'\''s current one' 'toggle:Close the open test pane, or open it again' 'zsh:The zsh completion, a _ccstatusline function for a directory on $fpath' 'bash:The bash completion, for bash-completion or to source')
+  local -a topics=('off:No test pane' 'right:The live view in a pane on the right of this one' 'bottom:The live view in a pane below this one, half its height' 'left:The live view in a pane on the left of this one' 'top:The live view in a pane above this one, half its height' 'compact-bottom:Four rows below this pane: the test, its file, the progress bar' 'compact-top:Four rows above this pane: the test, its file, the progress bar' 'verbose:A pane beside this one, half its width, listing every test' 'notify:No pane: a notification with the count, the test and the result' 'default:Remove the setting here: back to the global one or the default' 'next:Step to the view after this pane'\''s current one' 'toggle:Close the open test pane, or open it again' 'zsh:The zsh completion, a _ccstatusline function for a directory on $fpath' 'bash:The bash completion, for bash-completion or to source' 'environment:The environment variables and files ccstatusline reads')
   _describe -t topics topic topics "$@" && ret=0
   return ret
 }
@@ -84,7 +84,7 @@ _ccstatusline() {
     '--config=[Read and save the settings in FILE instead of ~/.config/ccstatusline/settings.json]:file:_files -g '\''*.json(-.)'\'''
     '--hook[Handle the Claude Code hook event on stdin; the hooks the editor installs for some widgets run this]'
     '(- *)--serve[Run the render server ccstatusline-client draws through; the client starts it, and it exits after ten idle minutes]'
-    '(- *)--test-view=[Show the test-progress view of this tmux pane, or set it to VIEW; without a VIEW it prints the current one and where it is set]:view:_ccstatusline_test_view'
+    '(- *)--test-view=[Set the test-progress view of this tmux pane to VIEW, or print the view and where it is set; ccstatusline help VIEW describes each]::view:_ccstatusline_test_view'
     '(- *)--version[Print the version and exit]'
     '(- *)-h[Print this help and exit]'
     '(- *)--help[Print this help and exit]'

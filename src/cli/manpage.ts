@@ -1,7 +1,10 @@
 import { MANPAGE_PROSE } from './manpage-prose';
 import {
     COMMANDS,
+    ENVIRONMENT_TOPIC,
     MAIN,
+    MAN_DESCRIPTION,
+    MAN_SEE_ALSO,
     PROGRAM,
     TOPICS,
     switchText,
@@ -41,7 +44,8 @@ function switchItem(option: Switch): string {
         forms.push(option.value ? `${bold(`-${option.short}`)} ${italic(option.value)}` : bold(`-${option.short}`));
     }
     if (option.long) {
-        forms.push(option.value ? `${bold(`--${option.long}`)}=${italic(option.value)}` : bold(`--${option.long}`));
+        const value = option.value && (option.optionalValue ? `[=${italic(option.value)}]` : `=${italic(option.value)}`);
+        forms.push(value ? `${bold(`--${option.long}`)}${value}` : bold(`--${option.long}`));
     }
     return forms.join(', ');
 }
@@ -50,8 +54,18 @@ function lines(text: string[]): string[] {
     return text.flatMap((line, i) => (i ? ['.br', escaped(line)] : [escaped(line)]));
 }
 
-/** A topic's page, as ccstatusline help TOPIC prints it. */
+/** A topic's page, as ccstatusline help TOPIC prints it; environment's variables and files have sections of their own. */
 function topicSection(topic: Topic): string[] {
+    if (topic.environment ?? topic.files) {
+        return [
+            `.SS ${escaped(topic.name)}`,
+            escaped(`${topic.summary}.`),
+            '.PP',
+            ...lines(topic.usage),
+            '.PP',
+            escaped('The variables and files are under ENVIRONMENT and FILES below.')
+        ];
+    }
     return [
         `.SS ${escaped(topic.name)}`,
         escaped(`${topic.summary}.`),
@@ -89,26 +103,24 @@ export function renderManpage(version?: string): string {
         '.SH SYNOPSIS',
         ...lines([...MAIN.usage, `${PROGRAM} COMMAND --help`]),
         '.SH DESCRIPTION',
-        escaped(MAIN.description ?? ''),
+        escaped(MAN_DESCRIPTION),
         '.SH COMMANDS',
         ...COMMANDS.flatMap(commandSection),
-        '.SH ARGUMENTS',
-        ...rows(MAIN.args, bold),
         '.SH OPTIONS',
         ...MAIN.switches.flatMap(option => item(switchItem(option), switchText(option))),
         '.SH TOPICS',
-        escaped(`${PROGRAM} help TOPIC prints the page of a view for --test-view or a shell for completion:`),
+        escaped(`${PROGRAM} help TOPIC prints the page of a view for --test-view, a shell for completion, or environment:`),
         ...TOPICS.flatMap(topicSection),
         MANPAGE_PROSE,
         '.SH ENVIRONMENT',
-        ...rows(MAIN.environment, bold),
+        ...rows(ENVIRONMENT_TOPIC.environment, bold),
         '.SH FILES',
-        ...rows(MAIN.files, italic),
+        ...rows(ENVIRONMENT_TOPIC.files, italic),
         '.SH EXAMPLES',
         ...rows(MAIN.examples, bold),
         '.SH EXIT STATUS',
         escaped('0 on success; 1 when the status JSON is missing or invalid, a switch is missing its value, --test-view fails, or a command is unknown.'),
         '.SH SEE ALSO',
-        escaped((MAIN.seeAlso ?? []).join(', '))
+        escaped(MAN_SEE_ALSO.join(', '))
     ].join('\n') + '\n';
 }

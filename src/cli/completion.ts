@@ -82,7 +82,7 @@ function zshSwitch(option: Switch, helpers: Map<string, string[]>): string[] {
     const exclusive = option.alone ? '(- *)' : forms.length > 1 ? `(${forms.join(' ')})` : '';
     const description = `[${bracketed(option.description)}]`;
     const value = option.value
-        ? `:${option.value.toLowerCase()}:${option.complete ? zshAction(option.complete, option.long ?? option.short ?? 'value', helpers, option.value.toLowerCase()) : ' '}`
+        ? `${option.optionalValue ? '::' : ':'}${option.value.toLowerCase()}:${option.complete ? zshAction(option.complete, option.long ?? option.short ?? 'value', helpers, option.value.toLowerCase()) : ' '}`
         : '';
     return forms.map(form => quote(`${exclusive}${form}${option.value && form.startsWith('--') ? '=' : ''}${description}${value}`));
 }

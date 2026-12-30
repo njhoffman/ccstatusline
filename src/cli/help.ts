@@ -10,8 +10,9 @@ import {
 
 // --help in help-format v1: line 1 NAME [SUB] - summary, then Usage,
 // Description, Commands, Arguments, Switches, Environment, Files, Examples and
-// See also, each heading at column 0 and its body indented 2. The text is the
-// same with and without color.
+// See also, each heading at column 0 and its body indented 2. The top-level
+// help has only Usage, Commands, Switches and Examples, then the line that
+// points to the commands' help. The text is the same with and without color.
 
 const MAX_WIDTH = 100;
 const DEFAULT_WIDTH = 80;
@@ -44,6 +45,7 @@ interface Paint {
     heading: (text: string) => string;
     accent: (text: string) => string;
     label: (text: string) => string;
+    usage: (text: string) => string;
     text: (lines: string[]) => string[];
 }
 
@@ -58,6 +60,17 @@ function painter(color: boolean): Paint {
         label: text => text
             .split(/((?<![-\w])[A-Z][A-Z0-9_]*(?![\w]))/)
             .map((part, i) => (i % 2 ? dim(part) : accent(part)))
+            .join(''),
+        // UPPERCASE placeholders dim, names in the accent color, the brackets,
+        // bars, redirections and = between them plain
+        usage: text => text
+            .split(/((?<![-\w])[A-Z][A-Z0-9_]*(?![\w])|[[\]|<=]|\.\.\.| +)/)
+            .map((part, i) => {
+                if (i % 2 === 0) {
+                    return accent(part);
+                }
+                return /^[A-Z]/.test(part) ? dim(part) : part;
+            })
             .join(''),
         // a trailing parenthesis (allowed values, the default) dim, also where it wraps
         text: (lines) => {
@@ -126,26 +139,26 @@ export function renderHelp(command: Command, { width, color }: HelpOptions): str
     };
 
     sections.push([`${paint.heading(name)} - ${command.summary}`]);
-    section('Usage', command.usage.map(line => `  ${line}`));
-    if (command.description) {
+    section('Usage', command.usage.map(line => `  ${paint.usage(line)}`));
+    if (command.description && !top) {
         section('Description', paragraph(command.description, width));
     }
     if (command.commands?.length) {
         section('Commands', table(command.commands, width, paint));
     }
-    if (command.args?.length) {
+    if (command.args?.length && !top) {
         section('Arguments', table(command.args, width, paint));
     }
     const switchRows = command.switches.map((option): Row => [switchLabel(option), switchText(option)]);
     section('Switches', top ? table(switchRows, width, paint) : [...table(switchRows, width, paint), `  Global switches: ${PROGRAM} --help`]);
-    if (command.environment?.length) {
+    if (command.environment?.length && !top) {
         section('Environment', table(command.environment, width, paint));
     }
-    if (command.files?.length) {
+    if (command.files?.length && !top) {
         section('Files', table(command.files, width, paint));
     }
     section('Examples', examples(command.examples, width, paint));
-    if (command.seeAlso?.length) {
+    if (command.seeAlso?.length && !top) {
         section('See also', paragraph(command.seeAlso.join(', '), width));
     }
     if (top) {
@@ -154,15 +167,21 @@ export function renderHelp(command: Command, { width, color }: HelpOptions): str
     return sections.map(lines => lines.join('\n')).join('\n\n');
 }
 
-/** The page of a topic (ccstatusline help TOPIC): line 1, Usage, Description, Examples and See also. */
+/** The page of a topic (ccstatusline help TOPIC): line 1, Usage, Description, Environment, Files, Examples and See also. */
 export function renderTopic(topic: Topic, { width, color }: HelpOptions): string {
     const paint = painter(color);
     const sections: string[][] = [
         [`${paint.heading(`${PROGRAM} ${topic.name}`)} - ${topic.summary}`],
-        [paint.heading('Usage:'), ...topic.usage.map(line => `  ${line}`)],
-        [paint.heading('Description:'), ...paragraph(topic.description, width)],
-        [paint.heading('Examples:'), ...examples(topic.examples, width, paint)]
+        [paint.heading('Usage:'), ...topic.usage.map(line => `  ${paint.usage(line)}`)],
+        [paint.heading('Description:'), ...paragraph(topic.description, width)]
     ];
+    if (topic.environment?.length) {
+        sections.push([paint.heading('Environment:'), ...table(topic.environment, width, paint)]);
+    }
+    if (topic.files?.length) {
+        sections.push([paint.heading('Files:'), ...table(topic.files, width, paint)]);
+    }
+    sections.push([paint.heading('Examples:'), ...examples(topic.examples, width, paint)]);
     if (topic.seeAlso?.length) {
         sections.push([paint.heading('See also:'), ...paragraph(topic.seeAlso.join(', '), width)]);
     }

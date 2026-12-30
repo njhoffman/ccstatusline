@@ -32,6 +32,7 @@ import {
 import { renderManpage } from '../manpage';
 import {
     COMMANDS,
+    ENVIRONMENT_TOPIC,
     MAIN,
     PROGRAM,
     TOPICS,
@@ -90,7 +91,7 @@ function switchEntry(help: string, form: string): string {
             continue;
         }
         if (/^ {2}[^ ]/.test(line)) {
-            const forms = (line.slice(2).split(/ {2,}/)[0] ?? '').split(', ').map(f => f.replace(/[= ].*/, ''));
+            const forms = (line.slice(2).split(/ {2,}/)[0] ?? '').split(', ').map(f => f.replace(/(\[=|[= ]).*/, ''));
             on = forms.includes(form);
         }
         if (line === '') {
@@ -190,11 +191,39 @@ describe('the help', () => {
     it('names every switch the code reads', () => {
         const labels = MAIN.switches.map(switchLabel).join(', ');
         for (const flag of ['--config', '--hook', SERVE_FLAG, TEST_VIEW_FLAG, '--global', '-t', '--version', '--help', '-h']) {
-            expect(labels.split(/, |=| /)).toContain(flag);
+            expect(labels.split(/, |\[?=| /)).toContain(flag);
         }
-        for (const mode of TEST_PROGRESS_MODES) {
-            expect(renderHelp(MAIN, plain)).toContain(`\n  ${mode} `);
-        }
+        const views = /\(([^()]*)\)$/.exec(switchEntry(renderHelp(MAIN, plain), '--test-view').replace(/\s+/g, ' '))?.[1]?.split(', ');
+        expect(views).toEqual([...TEST_PROGRESS_MODES, 'next', 'toggle']);
+    });
+
+    it('has only Usage, Commands, Switches and Examples at the top, then the pointer to the commands', () => {
+        const blocks = renderHelp(MAIN, plain).split('\n\n');
+        expect(blocks.slice(1).map(block => block.split('\n')[0])).toEqual([
+            'Usage:',
+            'Commands:',
+            'Switches:',
+            'Examples:',
+            `Run ${PROGRAM} COMMAND --help for details.`
+        ]);
+    });
+
+    it('spells --test-view with its optional value the same in Usage and Switches', () => {
+        const help = renderHelp(MAIN, plain);
+        expect(help).toContain(`\n  ${PROGRAM} --test-view[=VIEW] [--global] [-t PANE]\n`);
+        expect(switchEntry(help, '--test-view')).toMatch(/^ {2}--test-view\[=VIEW\] {2,}\S/);
+        expect(switchEntry(help, '--config')).toMatch(/^ {2}--config=FILE {2,}\S/);
+        expect(switchEntry(help, '-t')).toMatch(/^ {2}-t PANE {2,}\S/);
+        expect(help).not.toContain('--test-view [VIEW]');
+        expect(help).not.toContain('--test-view=VIEW');
+    });
+
+    it('colors the Usage lines: names in the accent color, placeholders dim, brackets plain', () => {
+        const colored = renderHelp(MAIN, { width: 80, color: true });
+        const usage = colored.split('\n').find(line => stripAnsi(line).startsWith(`  ${PROGRAM} --test-view`)) ?? '';
+        expect(usage).toContain(`\x1b[38;5;74m${PROGRAM}\x1b[0m`);
+        expect(usage).toContain('\x1b[38;5;74m--test-view\x1b[0m[=\x1b[2mVIEW\x1b[0m]');
+        expect(usage).toContain('\x1b[2mPANE\x1b[0m');
     });
 
     it('lets fzf-tab-preview cut out each switch', () => {
@@ -318,10 +347,18 @@ describe('completion data', () => {
         const page = renderTopic(topic, plain);
         const [first, ...rest] = page.split('\n\n');
         expect(first).toBe(`${PROGRAM} ${topic.name} - ${topic.summary}`);
-        expect(rest.map(block => block.split('\n')[0])).toEqual(['Usage:', 'Description:', 'Examples:', ...(topic.seeAlso ? ['See also:'] : [])]);
+        expect(rest.map(block => block.split('\n')[0])).toEqual([
+            'Usage:',
+            'Description:',
+            ...(topic.environment ? ['Environment:'] : []),
+            ...(topic.files ? ['Files:'] : []),
+            'Examples:',
+            ...(topic.seeAlso ? ['See also:'] : [])
+        ]);
         for (const block of rest) {
+            const table = ['Environment:', 'Files:'].includes(block.split('\n')[0] ?? '');
             for (const line of block.split('\n').slice(1)) {
-                expect(line).toMatch(/^( {2}| {6})\S/);
+                expect(line).toMatch(table ? /^ {2}\S|^ {3,}\S/ : /^( {2}| {6})\S/);
             }
         }
         expect(topic.examples.length).toBeGreaterThanOrEqual(2);
@@ -338,7 +375,8 @@ describe('completion data', () => {
         for (const width of [60, 100]) {
             const lines = renderTopic(topic, { width, color: false }).split('\n').slice(1);
             const whole = new Set([...topic.examples.map(([line]) => `  ${line}`), ...topic.usage.map(line => `  ${line}`)]);
-            for (const line of lines.filter(l => !whole.has(l))) {
+            // a word longer than its column stays whole, on a line of its own
+            for (const line of lines.filter(l => !whole.has(l) && /\S \S/.test(l.trim()))) {
                 expect(line.length).toBeLessThanOrEqual(width);
             }
         }
@@ -522,7 +560,7 @@ describe('the files made from the spec', () => {
         for (const option of MAIN.switches) {
             expect(man).toContain(option.long ? `--${option.long}` : `-${option.short ?? ''}`);
         }
-        for (const [variable] of MAIN.environment ?? []) {
+        for (const [variable] of ENVIRONMENT_TOPIC.environment ?? []) {
             expect(man).toContain(variable);
         }
         for (const command of COMMANDS) {
@@ -530,6 +568,17 @@ describe('the files made from the spec', () => {
         }
         for (const topic of TOPICS) {
             expect(man).toContain(`.SS ${topic.name}\n${topic.summary}.`);
+        }
+    });
+
+    it('the man page keeps what top-level help leaves out, and no path into the repository', () => {
+        const man = renderManpage();
+        for (const section of ['DESCRIPTION', 'ENVIRONMENT', 'FILES', 'SEE ALSO']) {
+            expect(man).toContain(`\n.SH ${section}\n`);
+        }
+        const seeAlso = man.slice(man.indexOf('.SH SEE ALSO\n')).split('\n')[1] ?? '';
+        for (const entry of seeAlso.replace(/\\-/g, '-').split(', ')) {
+            expect(entry).toMatch(/^[\w-]+\(\d\)$|^ccstatusline |^https:\/\//);
         }
     });
 });
