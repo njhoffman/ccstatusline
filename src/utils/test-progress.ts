@@ -15,9 +15,8 @@ import { resolveExecutable } from './executable-path';
 
 // right is the default pane by name: the live view beside, on the right; left the
 // same on the left; bottom and top the live view below or above at half the
-// height; compact-bottom and compact-top 4 rows; verbose half the width beside;
-// notify no pane, a notifyd notification follows the run
-export const TEST_PROGRESS_MODES = ['off', 'right', 'bottom', 'left', 'top', 'compact-bottom', 'compact-top', 'verbose', 'notify', 'default'] as const;
+// height; compact-bottom and compact-top 4 rows; verbose half the width beside
+export const TEST_PROGRESS_MODES = ['off', 'right', 'bottom', 'left', 'top', 'compact-bottom', 'compact-top', 'verbose', 'default'] as const;
 export type TestProgressMode = typeof TEST_PROGRESS_MODES[number];
 
 export const TEST_PROGRESS_MODE_OPTION = '@test_progress_pane';
@@ -26,10 +25,10 @@ export function isTestProgressMode(value: string): value is TestProgressMode {
     return (TEST_PROGRESS_MODES as readonly string[]).includes(value);
 }
 
-// What test-progress called its layouts before 1.23.0
-const OLD_MODE_NAMES: Record<string, TestProgressMode> = { side: 'right', compact: 'compact-bottom' };
+// What test-progress called its layouts before 1.23.0, and its notifications before 1.34.0
+const OLD_MODE_NAMES: Record<string, TestProgressMode> = { side: 'right', compact: 'compact-bottom', notify: 'off', notifyd: 'off' };
 
-/** The mode a word names, the names before test-progress 1.23.0 included, or null. */
+/** The mode a word names, test-progress's old names included, or null. */
 export function parseTestProgressMode(word: string): TestProgressMode | null {
     if (Object.hasOwn(OLD_MODE_NAMES, word)) {
         return OLD_MODE_NAMES[word] ?? null;

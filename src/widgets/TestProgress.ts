@@ -10,6 +10,12 @@ import type {
     WidgetEditorProps,
     WidgetItem
 } from '../types/Widget';
+import {
+    readTaskCounts,
+    resolveNotifyStatus,
+    type NotifyStatus,
+    type TaskCounts
+} from '../utils/claude-tasks';
 import { applyColors } from '../utils/colors';
 import {
     resolveGitCwd,
@@ -21,8 +27,10 @@ import {
     getLayoutChangedPath,
     readLatestTestRun,
     resolvePaneMode,
+    type SessionPane,
     type TestProgressMode,
-    type TestRunSummary
+    type TestRunSummary,
+    type TmuxRunner
 } from '../utils/test-progress';
 import { makeCachedTmuxQuery } from '../utils/tmux-cache';
 
@@ -69,6 +77,7 @@ const BAR_ONLY_KEY = 'barOnly';
 const BRACKETS_KEY = 'brackets';
 const AGE_KEY = 'age';
 const LAYOUT_KEY = 'layout';
+const NOTIFY_KEY = 'notify';
 
 const CYCLE_BAR_ACTION = 'cycle-bar';
 // The pre-2.24 action name, still handled for anything that sends it
@@ -78,6 +87,7 @@ const TOGGLE_BAR_ONLY_ACTION = 'toggle-bar-only';
 const TOGGLE_BRACKETS_ACTION = 'toggle-brackets';
 const CYCLE_AGE_ACTION = 'cycle-age';
 const CYCLE_LAYOUT_ACTION = 'cycle-layout';
+const CYCLE_NOTIFY_ACTION = 'cycle-notify';
 const EDIT_PART_COLORS_ACTION = 'edit-part-colors';
 const EDIT_FIELDS_ACTION = 'edit-fields';
 
@@ -88,19 +98,31 @@ export const MAX_BAR_WIDTH = 40;
 export type BarMode = 'off' | 'running' | 'always';
 export type AgeStyle = 'ago' | 'short' | 'off';
 export type LayoutStyle = 'off' | 'short' | 'long';
+export type NotifyStyle = 'both' | 'icon' | 'word';
 
 const BAR_MODES: readonly BarMode[] = ['off', 'running', 'always'];
 const AGE_STYLES: readonly AgeStyle[] = ['ago', 'short', 'off'];
 const LAYOUT_STYLES: readonly LayoutStyle[] = ['off', 'short', 'long'];
+const NOTIFY_STYLES: readonly NotifyStyle[] = ['both', 'icon', 'word'];
 
 export const TEST_PARTS = {
     passed: { key: 'passed', label: 'passed ✓', defaultColor: 'green' },
     failed: { key: 'failed', label: 'failed ✗', defaultColor: 'red' },
     count: { key: 'count', label: 'test numbers', defaultColor: null },
     age: { key: 'age', label: 'time since', defaultColor: null },
-    layout: { key: 'layout', label: 'layout', defaultColor: null }
+    layout: { key: 'layout', label: 'layout', defaultColor: null },
+    notifyOff: { key: 'notifyOff', label: 'bell, off', defaultColor: 'brightBlack' },
+    notifyTests: { key: 'notifyTests', label: 'bell, tests', defaultColor: 'cyan' },
+    notifyAll: { key: 'notifyAll', label: 'bell, all', defaultColor: 'cyan' },
+    notifyWord: { key: 'notifyWord', label: 'bell word', defaultColor: 'brightBlack' },
+    tasks: { key: 'tasks', label: 'running tasks', defaultColor: 'white' },
+    tasksEnded: { key: 'tasksEnded', label: 'ended tasks', defaultColor: 'brightBlack' }
 } satisfies Record<string, ColorPart>;
 const PART_LIST: ColorPart[] = Object.values(TEST_PARTS);
+
+// md-bell-badge while tasks and tests show, md-bell-ring otherwise
+const NOTIFY_ICONS: Record<NotifyStatus, string> = { off: '\u{F0E81}', tests: '\u{F0E81}', all: '\u{F0D59}' };
+const NOTIFY_PARTS: Record<NotifyStatus, ColorPart> = { off: TEST_PARTS.notifyOff, tests: TEST_PARTS.notifyTests, all: TEST_PARTS.notifyAll };
 
 const PREVIEW_MODE: TestProgressMode = 'compact-bottom';
 const PREVIEW_RUN: TestRunSummary = {
@@ -158,6 +180,24 @@ function getLayoutStyle(item: WidgetItem): LayoutStyle {
     return value === 'short' || value === 'long' ? value : 'off';
 }
 
+const plain: PartPainter = text => text;
+
+function getNotifyStyle(item: WidgetItem): NotifyStyle {
+    const value = item.metadata?.[NOTIFY_KEY];
+    return value === 'icon' || value === 'word' ? value : 'both';
+}
+
+/** The notification status as its bell, its word in parentheses, or both. */
+export function formatNotify(status: NotifyStatus, style: NotifyStyle, paint: PartPainter = plain): string {
+    const icon = paint(NOTIFY_ICONS[status], NOTIFY_PARTS[status]);
+    const word = paint(`(${status})`, TEST_PARTS.notifyWord);
+    return style === 'icon' ? icon : style === 'word' ? word : `${icon} ${word}`;
+}
+
+function showsField(item: WidgetItem, run: TestRunSummary | null, field: TestField): boolean {
+    return getTestFields(item, run?.state === 'running' ? 'running' : 'idle').some(entry => entry.field === field);
+}
+
 function hasBrackets(item: WidgetItem): boolean {
     return item.metadata?.[BRACKETS_KEY] !== 'off';
 }
@@ -200,8 +240,6 @@ export interface TestRunFormat {
     finishedCellCodes?: { filled: string; empty: string };
 }
 
-const plain: PartPainter = text => text;
-
 const RUN_ITEM: WidgetItem = { id: 'run', type: 'test-progress' };
 const RUN_FIELDS = {
     running: [{ field: 'bar', separator: ' ' }, { field: 'progress', separator: ' ' }, { field: 'failed', separator: '' }],
@@ -234,14 +272,21 @@ export function formatRunAge(endedAt: number, now: number, style: Exclude<AgeSty
     return `${Math.floor(age / DAY_MS)}d${suffix}`;
 }
 
+function findContextPane(context: RenderContext, env: NodeJS.ProcessEnv, tmux: TmuxRunner): SessionPane | null {
+    const workspace = context.data?.workspace;
+    const dirs = [workspace?.project_dir, context.data?.cwd, workspace?.current_dir].filter((dir): dir is string => typeof dir === 'string');
+    return findSessionPane(env, tmux, dirs);
+}
+
+// Setting a layout or the notification status touches the file
+const cachedTmux = (env: NodeJS.ProcessEnv) => makeCachedTmuxQuery({ env, changedFile: getLayoutChangedPath(env) });
+
 /**
  * The layout a run started from this session would use, or a note when the
  * session's tmux pane can't be told; both null outside tmux.
  */
-export function resolveLayout(context: RenderContext, env: NodeJS.ProcessEnv = process.env, tmux = makeCachedTmuxQuery({ env, changedFile: getLayoutChangedPath(env) })): { mode: TestProgressMode | null; layoutNote: string | null } {
-    const workspace = context.data?.workspace;
-    const dirs = [workspace?.project_dir, context.data?.cwd, workspace?.current_dir].filter((dir): dir is string => typeof dir === 'string');
-    const pane = findSessionPane(env, tmux, dirs);
+export function resolveLayout(context: RenderContext, env: NodeJS.ProcessEnv = process.env, tmux: TmuxRunner = cachedTmux(env)): { mode: TestProgressMode | null; layoutNote: string | null } {
+    const pane = findContextPane(context, env, tmux);
     if (pane === null) {
         return { mode: null, layoutNote: null };
     }
@@ -251,15 +296,18 @@ export function resolveLayout(context: RenderContext, env: NodeJS.ProcessEnv = p
     return { mode: resolvePaneMode(pane.pane, env, tmux), layoutNote: null };
 }
 
-/** The layout a run started here would open: short (right) or long (pane right); compact bottom and notifyd both ways. */
+/** The session's notification status; null when its tmux pane can't be told. */
+export function resolveNotify(context: RenderContext, env: NodeJS.ProcessEnv = process.env, tmux: TmuxRunner = cachedTmux(env)): NotifyStatus | null {
+    const pane = findContextPane(context, env, tmux);
+    return pane !== null && 'pane' in pane ? resolveNotifyStatus(pane.pane, env, tmux) : null;
+}
+
+/** The layout a run started here would open: short (right) or long (pane right); compact bottom both ways. */
 export function formatLayout(mode: TestProgressMode, style: Exclude<LayoutStyle, 'off'>): string {
     // The default pane is the right one
     const name = mode === 'default' ? 'right' : mode;
     if (name.startsWith('compact-')) {
         return name.replace('-', ' ');
-    }
-    if (name === 'notify') {
-        return 'notifyd'; // No pane: notifyd shows the run
     }
     return style === 'long' ? `pane ${name}` : name;
 }
@@ -268,6 +316,8 @@ interface StatusParts {
     mode: TestProgressMode | null;
     // Shown for the layout when the session's pane can't be told: (none), (2 sessions)
     layoutNote?: string | null;
+    notify?: NotifyStatus | null;
+    tasks?: TaskCounts | null;
     run: TestRunSummary | null;
     now: number;
 }
@@ -300,6 +350,15 @@ export function renderTestField(field: TestField, item: WidgetItem, parts: Statu
     const barShown = () => drawRunBar() !== null;
 
     switch (field) {
+        case 'notify':
+            return parts.notify ? formatNotify(parts.notify, getNotifyStyle(item), paint) : null;
+        case 'tasks': {
+            const { running: going = 0, ended = 0 } = parts.tasks ?? {};
+            if (going > 0) {
+                return paint(String(going), TEST_PARTS.tasks);
+            }
+            return ended > 0 ? paint(String(ended), TEST_PARTS.tasksEnded) : null;
+        }
         case 'layout': {
             const layoutStyle = getLayoutStyle(item);
             if (layoutStyle === 'off') {
@@ -439,7 +498,7 @@ function renderPreview(item: WidgetItem, settings: Settings, context: RenderCont
     // passed/failed share and the time since show
     const run = runOverride ?? getPreviewRun(item);
     const format = makeRunFormat(item, settings, context, false);
-    return formatRawOrLabeledValue(item, LABEL, formatStatus(item, { mode: PREVIEW_MODE, run, now: PREVIEW_AGE_MS }, format));
+    return formatRawOrLabeledValue(item, LABEL, formatStatus(item, { mode: PREVIEW_MODE, notify: 'all', tasks: { running: run.state === 'running' ? 4 : 0, ended: 12 }, run, now: PREVIEW_AGE_MS }, format));
 }
 
 export class TestProgressWidget implements Widget {
@@ -465,6 +524,10 @@ export class TestProgressWidget implements Widget {
         const layoutStyle = getLayoutStyle(item);
         if (layoutStyle !== 'off') {
             modifiers.push(`layout ${layoutStyle}`);
+        }
+        const notifyStyle = getNotifyStyle(item);
+        if (notifyStyle !== 'both') {
+            modifiers.push(`bell ${notifyStyle}`);
         }
         const ageStyle = getAgeStyle(item);
         if (ageStyle !== 'ago') {
@@ -498,6 +561,7 @@ export class TestProgressWidget implements Widget {
         keybinds.push(
             { key: 't', label: '(t)ime since', action: CYCLE_AGE_ACTION },
             { key: 'l', label: '(l)ayout', action: CYCLE_LAYOUT_ACTION },
+            { key: 'i', label: 'bell (i)con/word', action: CYCLE_NOTIFY_ACTION },
             { key: 'p', label: '(p)art colors', action: EDIT_PART_COLORS_ACTION },
             { key: 'F', label: '(F)ields', action: EDIT_FIELDS_ACTION }
         );
@@ -520,6 +584,10 @@ export class TestProgressWidget implements Widget {
             case CYCLE_LAYOUT_ACTION: {
                 const next = nextOf(LAYOUT_STYLES, getLayoutStyle(item));
                 return setValue(item, LAYOUT_KEY, next === 'off' ? null : next);
+            }
+            case CYCLE_NOTIFY_ACTION: {
+                const next = nextOf(NOTIFY_STYLES, getNotifyStyle(item));
+                return setValue(item, NOTIFY_KEY, next === 'both' ? null : next);
             }
             default:
                 // The bar width and part colors open editors
@@ -608,12 +676,15 @@ export class TestProgressWidget implements Widget {
         const { mode, layoutNote } = getLayoutStyle(item) === 'off'
             ? { mode: null, layoutNote: null }
             : resolveLayout(context);
-        if (mode === null && layoutNote === null && !run) {
+        const notify = showsField(item, run, 'notify') ? resolveNotify(context) : null;
+        const sessionId = context.data?.session_id;
+        const tasks = sessionId && showsField(item, run, 'tasks') ? readTaskCounts(sessionId) : null;
+        if (mode === null && layoutNote === null && notify === null && tasks === null && !run) {
             return null;
         }
 
         const format = makeRunFormat(item, settings, context, run?.state === 'running');
-        const status = formatStatus(item, { mode, layoutNote, run, now }, format);
+        const status = formatStatus(item, { mode, layoutNote, notify, tasks, run, now }, format);
         // Fields that all have nothing to show leave nothing to label
         return status === '' ? null : formatRawOrLabeledValue(item, LABEL, status);
     }

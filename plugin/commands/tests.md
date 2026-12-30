@@ -1,6 +1,6 @@
 ---
-description: Show or set the test-progress pane mode for this Claude pane (right, bottom, left, top, compact-bottom, compact-top, verbose, notify, off, default, next, toggle)
-argument-hint: "[right|bottom|left|top|compact-bottom|compact-top|verbose|notify|off|default|next|toggle] [--global]"
+description: Show or set the test-progress pane mode for this Claude pane (right, bottom, left, top, compact-bottom, compact-top, verbose, off, default, next, toggle)
+argument-hint: "[right|bottom|left|top|compact-bottom|compact-top|verbose|off|default|next|toggle] [--global]"
 allowed-tools: Bash(ccstatusline --test-view:*)
 ---
 

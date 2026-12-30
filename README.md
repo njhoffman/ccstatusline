@@ -202,8 +202,8 @@ Switches:
   --test-view[=VIEW]  Set the test-progress view of this tmux pane to VIEW, or
                       print the view and where it is set; ccstatusline help VIEW
                       describes each (off, right, bottom, left, top,
-                      compact-bottom, compact-top, verbose, notify, default,
-                      next, toggle)
+                      compact-bottom, compact-top, verbose, default, next,
+                      toggle)
   --global            With --test-view VIEW: set the default of every pane
                       instead of this pane's
   -t PANE             With --test-view: the tmux pane to show or set, as %N

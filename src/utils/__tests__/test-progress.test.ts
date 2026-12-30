@@ -69,7 +69,7 @@ describe('resolveTestProgressMode', () => {
         ['top', 'top'],
         ['verbose', 'verbose'],
         ['bottom', 'bottom'],
-        ['notify', 'notify'],
+        ['notify', 'off'],
         ['right', 'default'],
         ['side', 'default'],
         ['', 'default'],
@@ -207,7 +207,7 @@ describe('runTestViewCommand without test-progress', () => {
 
         expect(runTestViewCommand(['bottom'], TMUX_ENV, tmux, noLayout).ok).toBe(true);
         expect(state.pane).toBe('bottom');
-        for (const mode of ['left', 'top', 'compact-bottom', 'compact-top', 'notify', 'off', 'right']) {
+        for (const mode of ['left', 'top', 'compact-bottom', 'compact-top', 'off', 'right']) {
             runTestViewCommand(['next'], TMUX_ENV, tmux, noLayout);
             expect(state.pane).toBe(mode);
         }

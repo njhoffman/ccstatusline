@@ -238,6 +238,15 @@ Sections 9 to 13 come from a full review on 2026-12-29. Upstream links and npm o
 
 ## Completed
 
+### 14. Notifications and tasks (completed 2026-12-30)
+
+- [x] **Test Progress: notification status and task count.** (p1) [feature] (added 2026-12-30) (done 2026-12-30 13:36) `pane off · ✓1016 · 11m` becomes
+  `󰵙 (all) · pane off · 4 · ✓1016 · 11m`. Two new fields for both field lists:
+  `notify`, the status in `@claude_notify` (`~/.shell`'s claude-tasks): 󰺁 off, 󰺁 tests, 󰵙 all, shown as the icon, the
+  word in parentheses, or both; the icon and its color are set per status (off dim gray, tests and all cyan) and the
+  word's color apart (dim gray). `tasks`, the session's running tasks (white), else the number ended (dim gray), from
+  `$XDG_RUNTIME_DIR/claude/tasks-SESSION.json`; left out at none. `pane notifyd` goes with the `notify` layout.
+
 ### 8. Completion data (completed 2026-12-12)
 
 - [x] **Completion data, the help-format v1 addendum.** (p2) [feature] (added 2026-12-12) (done 2026-12-12 05:57) The

@@ -8,7 +8,9 @@ import { removeMetadataKeys } from './metadata';
 // the last field shown before it joins the next one.
 
 export const TEST_FIELDS = [
+    'notify',
     'layout',
+    'tasks',
     'bar',
     'progress',
     'passed',
@@ -22,7 +24,9 @@ export const TEST_FIELDS = [
 export type TestField = typeof TEST_FIELDS[number];
 
 export const TEST_FIELD_LABELS: Record<TestField, string> = {
-    layout: 'layout (side, pane side)',
+    notify: 'notifications (off, tests, all)',
+    layout: 'layout (right, pane right)',
+    tasks: 'running tasks, else ended ones',
     bar: 'progress bar',
     progress: 'done/total',
     passed: '✓ passed',

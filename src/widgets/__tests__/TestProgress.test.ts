@@ -1,8 +1,12 @@
 import chalk from 'chalk';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import {
     afterAll,
     afterEach,
     beforeAll,
+    beforeEach,
     describe,
     expect,
     it,
@@ -13,6 +17,10 @@ import type { RenderContext } from '../../types/RenderContext';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
 import { stripSgrCodes } from '../../utils/ansi';
+import {
+    readTaskCounts,
+    resolveNotifyStatus
+} from '../../utils/claude-tasks';
 import { getColorAnsiCode } from '../../utils/colors';
 import * as git from '../../utils/git';
 import type {
@@ -25,6 +33,7 @@ import {
     TEST_PROGRESS_PRESET,
     TestProgressWidget,
     formatLayout,
+    formatNotify,
     formatRunAge,
     formatTestRun,
     getRunFailures
@@ -153,11 +162,96 @@ describe('formatLayout', () => {
         ['compact-bottom', 'compact bottom', 'compact bottom'],
         ['compact-top', 'compact top', 'compact top'],
         ['verbose', 'verbose', 'pane verbose'],
-        ['notify', 'notifyd', 'notifyd'],
         ['off', 'off', 'pane off']
     ])('names %s', (mode, short, long) => {
         expect(formatLayout(mode, 'short')).toBe(short);
         expect(formatLayout(mode, 'long')).toBe(long);
+    });
+});
+
+describe('notifications and tasks', () => {
+    const widget = new TestProgressWidget();
+    const item: WidgetItem = {
+        id: 't',
+        type: 'test-progress',
+        metadata: { layout: 'long', idleFields: JSON.stringify([['notify', ' · '], ['layout', ' · '], ['tasks', ' · '], ['result', '']]) }
+    };
+    const environment = process.env;
+    let runtime: string;
+
+    const write = (tasks: object) => {
+        fs.writeFileSync(path.join(runtime, 'claude', 'tasks-s-1.json'), JSON.stringify(tasks));
+    };
+    const render = (metadata: Record<string, string> = {}) => widget.render(
+        { ...item, metadata: { ...item.metadata, ...metadata } },
+        { data: { session_id: 's-1' } },
+        DEFAULT_SETTINGS
+    );
+
+    beforeEach(() => {
+        runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-tasks-'));
+        fs.mkdirSync(path.join(runtime, 'claude'));
+        process.env = { ...environment };
+        process.env.XDG_RUNTIME_DIR = runtime;
+        process.env.TMUX = '/tmp/none,1,0';
+        process.env.TMUX_PANE = '%1';
+        process.env.TEST_PROGRESS_PANE = '0';
+        process.env.CLAUDE_NOTIFY = 'all';
+        vi.spyOn(git, 'runGit').mockReturnValue('/tmp/proj');
+        vi.spyOn(testProgress, 'readLatestTestRun').mockReturnValue(finished({ passed: 1016 }));
+    });
+    afterEach(() => {
+        process.env = environment;
+        vi.restoreAllMocks();
+        fs.rmSync(runtime, { recursive: true, force: true });
+    });
+
+    it('shows the bell, the layout and the running tasks', () => {
+        write({ running: 4, ended: 9, pid: process.pid });
+        expect(stripSgrCodes(render() ?? '')).toBe('Tests: \u{F0D59} (all) · pane off · 4 · ✓1016');
+        expect(render()).toContain(`${code('cyan')}\u{F0D59}${END} ${code('brightBlack')}(all)${END}`);
+        expect(render()).toContain(`${code('white')}4${END}`);
+    });
+
+    it('counts the ended tasks when none runs, or when what counts them is gone', () => {
+        write({ running: 0, ended: 9, pid: process.pid });
+        expect(render()).toContain(`${code('brightBlack')}9${END}`);
+        write({ running: 2, ended: 9, pid: 2 ** 30 });
+        expect(stripSgrCodes(render() ?? '')).toContain(' · 9 · ');
+        write({ running: 0, ended: 0, pid: process.pid });
+        expect(stripSgrCodes(render() ?? '')).toContain('pane off · ✓1016');
+        fs.rmSync(path.join(runtime, 'claude', 'tasks-s-1.json'));
+        expect(stripSgrCodes(render() ?? '')).toContain('pane off · ✓1016');
+    });
+
+    it('colors each status and the word by their parts', () => {
+        process.env.CLAUDE_NOTIFY = 'off';
+        expect(render()).toContain(`${code('brightBlack')}\u{F0E81}${END}`);
+        expect(render({ 'color.notifyOff': 'red', 'color.notifyWord': 'blue' })).toContain(`${code('red')}\u{F0E81}${END} ${code('blue')}(off)${END}`);
+    });
+
+    it('shows the icon, the word or both', () => {
+        expect(formatNotify('tests', 'both')).toBe('\u{F0E81} (tests)');
+        expect(formatNotify('tests', 'icon')).toBe('\u{F0E81}');
+        expect(formatNotify('tests', 'word')).toBe('(tests)');
+        let next = widget.handleEditorAction('cycle-notify', item);
+        expect(next?.metadata?.notify).toBe('icon');
+        next = next && widget.handleEditorAction('cycle-notify', next);
+        expect(next?.metadata?.notify).toBe('word');
+        next = next && widget.handleEditorAction('cycle-notify', next);
+        expect(next?.metadata?.notify).toBeUndefined();
+    });
+
+    it('reads the status from tmux, all when unset', () => {
+        const env = {};
+        expect(resolveNotifyStatus('%1', env, () => 'tests')).toBe('tests');
+        expect(resolveNotifyStatus('%1', env, () => '')).toBe('all');
+        expect(resolveNotifyStatus('%1', env, () => null)).toBeNull();
+        expect(resolveNotifyStatus('%1', { CLAUDE_NOTIFY: 'off' }, () => 'all')).toBe('off');
+    });
+
+    it('takes no path from a session id', () => {
+        expect(readTaskCounts('../s-1')).toBeNull();
     });
 });
 
@@ -341,8 +435,8 @@ describe('TestProgressWidget', () => {
         expect(widget.handleEditorAction('edit-part-colors', base)).toBeNull();
 
         const keys = (item: WidgetItem) => widget.getCustomKeybinds(item).map(keybind => keybind.key);
-        expect(keys(base)).toEqual(['b', 't', 'l', 'p', 'F']);
-        expect(keys({ ...base, metadata: { bar: 'true' } })).toEqual(['b', 'w', 'n', 's', 't', 'l', 'p', 'F']);
+        expect(keys(base)).toEqual(['b', 't', 'l', 'i', 'p', 'F']);
+        expect(keys({ ...base, metadata: { bar: 'true' } })).toEqual(['b', 'w', 'n', 's', 't', 'l', 'i', 'p', 'F']);
         expect(widget.getEditorDisplay({ ...base, metadata: { bar: 'always', barWidth: '20', barOnly: 'true', brackets: 'off', layout: 'long', age: 'off', partColors: 'off' } }).modifierText)
             .toBe('(bar always 20 only no [], layout long, no time, no part colors)');
     });
@@ -411,14 +505,14 @@ describe('field lists', () => {
 
     it('edits a list: cycle a field, its separator, add, delete and move', () => {
         const list = [{ field: 'layout' as const, separator: ' ' }, { field: 'age' as const, separator: '' }];
-        expect(applyFieldsKey(list, 0, 'next')?.fields[0]?.field).toBe('bar');
-        expect(applyFieldsKey(list, 0, 'previous')?.fields[0]?.field).toBe('age');
+        expect(applyFieldsKey(list, 0, 'next')?.fields[0]?.field).toBe('tasks');
+        expect(applyFieldsKey(list, 0, 'previous')?.fields[0]?.field).toBe('notify');
         expect(applyFieldsKey(list, 0, 'separator')?.fields[0]?.separator).toBe(' · ');
-        expect(applyFieldsKey(list, 0, 'add')).toEqual({ fields: [list[0], { field: 'bar', separator: ' ' }, list[1]], selected: 1 });
+        expect(applyFieldsKey(list, 0, 'add')).toEqual({ fields: [list[0], { field: 'notify', separator: ' ' }, list[1]], selected: 1 });
         expect(applyFieldsKey(list, 1, 'delete')).toEqual({ fields: [list[0]], selected: 0 });
         expect(applyFieldsKey(list, 1, 'up')).toEqual({ fields: [list[1], list[0]], selected: 0 });
         expect(applyFieldsKey(list, 1, 'down')).toBeNull();
-        expect(applyFieldsKey([], 0, 'add')).toEqual({ fields: [{ field: 'layout', separator: ' ' }], selected: 0 });
+        expect(applyFieldsKey([], 0, 'add')).toEqual({ fields: [{ field: 'notify', separator: ' ' }], selected: 0 });
     });
 });
 

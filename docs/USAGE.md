@@ -139,6 +139,15 @@ Claude Code 2.1.153 and later set `COLUMNS` to the current terminal width when r
 
 On Linux, width detection first uses `/proc` and the terminal device directly, avoiding subprocesses when that probe succeeds. Portable `ps`/`stty` fallbacks run without shell wrappers. A probe result is reused throughout one render. If no width is found, that result can also be cached for the same session across renders (default: 5 seconds); a detected width is always re-probed on the next render so resizes take effect immediately. Adjust **Terminal Width Cache TTL** under **Configure Status Line**, or set `terminalWidthCacheTtlSeconds` to `0-300` in `settings.json`; `0` disables the cache across renders.
 
+### Notifications and tasks in Test Progress
+
+Two more fields for Test Progress's lists (`F`), from claude-tasks (the `~/.shell` dotfiles):
+
+- `notify`: what of this session's the notification claude-tasks keeps shows, as a bell and a word: `(off)`, `(tests)` or `(all)`. `i` shows both, the icon or the word. Set it with `claude-tasks notify [off|tests|all|next]` (the tmux option `@claude_notify`; `CLAUDE_NOTIFY` wins).
+- `tasks`: the session's background shells, Monitors and agents running now, else how many have ended; test runs are not counted. It shows nothing for a session that had none.
+
+In the part colors (`p`) the bell has a color for each status (off dim gray, tests and all cyan), its word one (dim gray), and the running and ended counts one each (white, dim gray).
+
 ## Test Progress Pane
 
 test-progress (from the `~/.shell` dotfiles) runs a project's tests and shows the run in a tmux pane beside the pane that started it. Its layout comes from the `@test_progress_pane` tmux option, which ccstatusline sets for you:
@@ -150,10 +159,9 @@ test-progress (from the `~/.shell` dotfiles) runs a project's tests and shows th
 | `bottom`, `top` | The live view below or above this pane, half the height |
 | `compact-bottom`, `compact-top` | 4 rows below or above this pane: the running test, its file and the progress bar |
 | `verbose` | Half the width beside this pane, listing every test under its file |
-| `notify` | No pane: a notifyd notification follows the run (its count, the test running, Stop; then Watch, Rerun, Log) |
 | `off` | No pane |
 | `default` | Clears this pane's setting (falls back to the window, session and global values) |
-| `next` | The next of right, bottom, left, top, compact-bottom, compact-top, notify and off |
+| `next` | The next of right, bottom, left, top, compact-bottom, compact-top and off |
 | `toggle` | Closes the open test pane, or opens it again on the project's latest run |
 
 ```bash
@@ -522,7 +530,7 @@ Widget-specific shortcuts:
 - **Claude Status**: `h` toggle the 48-hour incident-history strip, `l` toggle the link to the status page
 - **Voice Status**: `f` cycle format, `n` toggle Nerd Font microphone icons
 - **Fast Mode**: `f` cycle format, `n` toggle Nerd Font lightning icons
-- **Test Progress**: `b` cycle the bar (off, while running, always), `w` bar width, `n` bar without counts, `s` bar brackets (the last three while a bar is on), `t` cycle the time since (`12m ago`, `12m`, none), `l` cycle the layout part (off, `right`, `pane right`), `p` part colors (↑↓ part, ←→ color, Space on/off, `x` custom color, `d` defaults), `F` the fields shown with and without a run going
+- **Test Progress**: `b` cycle the bar (off, while running, always), `w` bar width, `n` bar without counts, `s` bar brackets (the last three while a bar is on), `t` cycle the time since (`12m ago`, `12m`, none), `l` cycle the layout part (off, `right`, `pane right`), `i` cycle the bell field (icon and word, icon, word), `p` part colors (↑↓ part, ←→ color, Space on/off, `x` custom color, `d` defaults), `F` the fields shown with and without a run going
 - **Project Version**: `f` cycle `version` / `version-source`, `s` cycle the source (`auto` → `manifest` → `tag`), `t` toggle the `+N` commits since the tag, `u` toggle the `*` unreleased mark, `p` their colors
 - **SSH Connection**: `f` cycle format, `n` toggle the Nerd Font SSH icon, `g` replace that icon (Backspace leaves it out)
 - **Current Working Dir**: `l` cycle links (`off` → file manager → VS Code → Cursor → Zed; off by default), `h` home abbreviation, `s` segment editor, `f` fish-style path, `g` optional leading glyph (off by default; pair with raw value to replace the `cwd:` label with the glyph)

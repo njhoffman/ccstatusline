@@ -6,6 +6,16 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.46.0] - 2026-12-30
+
+### Added
+
+- Test Progress has two more fields for its lists (`F`), from claude-tasks (`~/.shell`): `notify`, the session's notification status as a bell and a word (`(off)`, `(tests)`, `(all)`; `i` cycles both, icon, word), and `tasks`, how many background tasks run, else how many have ended. The bell has a color for each status, and its word and both counts one each, in the part colors.
+
+### Removed
+
+- The `notify` test view: test-progress 1.34.0 has no such layout. It is read as `off`; `claude-tasks notify` sets what shows in the notification.
+
 ## [2.45.2] - 2026-12-30
 
 ### Changed

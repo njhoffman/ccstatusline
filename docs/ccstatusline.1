@@ -74,7 +74,7 @@ ccstatusline help COMMAND, ccstatusline COMMAND \-\-help and ccstatusline COMMAN
 completion, doctor, help or manpage (default: the help of ccstatusline)
 .TP
 \fITOPIC\fR
-A view, a shell, environment or widgets: off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, notify, default, next, toggle, zsh, bash, environment, widgets, widget
+A view, a shell, environment or widgets: off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, default, next, toggle, zsh, bash, environment, widgets, widget
 .TP
 \fIwidget TYPE\fR
 The page of a widget type (ccstatusline help widgets lists them)
@@ -124,7 +124,7 @@ Print the running render server's statistics: renders, render times, abandoned r
 With \-\-serve\-status: print the statistics as JSON
 .TP
 \fB\-\-test\-view\fR[=\fIVIEW\fR]
-Set the test\-progress view of this tmux pane to VIEW, or print the view and where it is set; ccstatusline help VIEW describes each (off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, notify, default, next, toggle)
+Set the test\-progress view of this tmux pane to VIEW, or print the view and where it is set; ccstatusline help VIEW describes each (off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, default, next, toggle)
 .TP
 \fB\-\-global\fR
 With \-\-test\-view VIEW: set the default of every pane instead of this pane's
@@ -235,18 +235,6 @@ Every test listed beside this pane
 .TP
 \fBccstatusline \-\-test\-view verbose \-\-global\fR
 Every test listed beside every pane without a view of its own
-.SS notify
-No pane: a notification with the count, the test and the result.
-.PP
-ccstatusline \-\-test\-view notify [\-\-global] [\-t PANE]
-.PP
-A test run opens no pane: a notifyd notification follows it instead, with the count, the test running and, at the end, the result. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
-.TP
-\fBccstatusline \-\-test\-view notify\fR
-A notification for runs from this pane
-.TP
-\fBccstatusline \-\-test\-view notify \-\-global\fR
-A notification for runs from every pane without a view of its own
 .SS default
 Remove the setting here: back to the global one or the default.
 .PP
@@ -264,7 +252,7 @@ Step to the view after this pane's current one.
 .PP
 ccstatusline \-\-test\-view next [\-\-global] [\-t PANE]
 .PP
-Sets the view after the one the pane uses now, in the order right, bottom, left, top, compact\-bottom, compact\-top, notify, off and round again, as test\-progress layout next does; meant for a tmux key. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
+Sets the view after the one the pane uses now, in the order right, bottom, left, top, compact\-bottom, compact\-top, off and round again, as test\-progress layout next does; meant for a tmux key. ccstatusline keeps the view in the @test_progress_pane tmux option, of the pane or, with \-\-global, of every pane without one of its own; when test\-progress is installed it sets it through test\-progress layout, which also lays an open test pane out again at once. TEST_PROGRESS_PANE in a shell's environment overrides the option there.
 .TP
 \fBccstatusline \-\-test\-view next\fR
 The next view for this pane

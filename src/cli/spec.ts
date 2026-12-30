@@ -137,15 +137,11 @@ const VIEW_TOPICS: Record<TestProgressMode | 'next' | 'toggle', Topic> = {
         [`${PROGRAM} --test-view verbose`, 'Every test listed beside this pane'],
         [`${PROGRAM} --test-view verbose --global`, 'Every test listed beside every pane without a view of its own']
     ]),
-    'notify': viewTopic('notify', 'No pane: a notification with the count, the test and the result', 'A test run opens no pane: a notifyd notification follows it instead, with the count, the test running and, at the end, the result.', [
-        [`${PROGRAM} --test-view notify`, 'A notification for runs from this pane'],
-        [`${PROGRAM} --test-view notify --global`, 'A notification for runs from every pane without a view of its own']
-    ]),
     'default': viewTopic('default', 'Remove the setting here: back to the global one or the default', 'Removes the view set on the pane, which then follows the global view; with --global, removes the global view, so panes without a view of their own go back to test-progress\'s default, right.', [
         [`${PROGRAM} --test-view default`, 'This pane follows the global view again'],
         [`${PROGRAM} --test-view default --global`, 'Panes without a view of their own go back to right']
     ]),
-    'next': viewTopic('next', 'Step to the view after this pane\'s current one', 'Sets the view after the one the pane uses now, in the order right, bottom, left, top, compact-bottom, compact-top, notify, off and round again, as test-progress layout next does; meant for a tmux key.', [
+    'next': viewTopic('next', 'Step to the view after this pane\'s current one', 'Sets the view after the one the pane uses now, in the order right, bottom, left, top, compact-bottom, compact-top, off and round again, as test-progress layout next does; meant for a tmux key.', [
         [`${PROGRAM} --test-view next`, 'The next view for this pane'],
         [`${PROGRAM} --test-view next --global`, 'The next view for every pane without a view of its own']
     ]),

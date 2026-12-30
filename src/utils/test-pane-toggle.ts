@@ -22,7 +22,7 @@ import {
 // layout to come back to in this option.
 export const HIDDEN_LAYOUT_OPTION = '@ccstatusline_test_pane';
 
-// The layouts that have a pane; off and notify don't
+// The layouts that have a pane; off doesn't
 const PANE_LAYOUTS: readonly string[] = ['right', 'bottom', 'left', 'top', 'compact-bottom', 'compact-top', 'verbose'];
 const DEFAULT_LAYOUT = 'right';
 

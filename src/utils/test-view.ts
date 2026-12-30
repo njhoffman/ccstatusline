@@ -20,7 +20,7 @@ const TARGET_FLAG = '-t';
 const TEST_VIEW_USAGE = `Usage: ccstatusline ${TEST_VIEW_FLAG} [${TEST_PROGRESS_MODES.join('|')}|next] [${GLOBAL_FLAG}] [${TARGET_FLAG} PANE]\n       ccstatusline ${TEST_VIEW_FLAG} toggle [${TARGET_FLAG} PANE]`;
 
 // What `--test-view next` steps through, as `test-progress layout next` does
-const TEST_PROGRESS_CYCLE: readonly TestProgressMode[] = ['right', 'bottom', 'left', 'top', 'compact-bottom', 'compact-top', 'notify', 'off'];
+const TEST_PROGRESS_CYCLE: readonly TestProgressMode[] = ['right', 'bottom', 'left', 'top', 'compact-bottom', 'compact-top', 'off'];
 
 function nextMode(env: NodeJS.ProcessEnv, tmux: TmuxRunner): TestProgressMode {
     const now = resolveTestProgressMode(env, tmux);
