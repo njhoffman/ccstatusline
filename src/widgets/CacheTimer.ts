@@ -32,9 +32,10 @@ const LABEL = 'Cache: ';
 // Anthropic's ephemeral prompt cache defaults to a 5-minute TTL, but Claude Code
 // also writes 1-hour breakpoints (cache_control ttl: "1h") for the stable prefix.
 // Recent Claude Code reports the real expiry in status JSON as
-// prompt_cache.expires_at, which is used when present. The transcript-derived
-// countdown below stays as the fallback for older versions, where the expiry is
-// not exposed and the configured TTL is the only thing to count down from.
+// prompt_cache.expires_at, which the countdown uses when present. The
+// transcript still says whether a turn is in flight (HOT), and its countdown
+// stays as the fallback for older versions, where the expiry is not exposed
+// and the configured TTL is the only thing to count down from.
 const TTL_METADATA_KEY = 'ttlSeconds';
 const DEFAULT_TTL_SECONDS = 300;
 const TTL_OPTIONS = [300, 3600] as const; // 5 minutes, 1 hour
@@ -45,7 +46,8 @@ const TOGGLE_TTL_ACTION = 'toggle-ttl';
 const COMPACT_METADATA_KEY = 'compact';
 const TOGGLE_COMPACT_ACTION = 'toggle-compact';
 
-const SAFETY_MARGIN = 5; // display as COLD 5s before actual expiry
+// Display as COLD 5s before actual expiry, reported or estimated
+const SAFETY_MARGIN = 5;
 
 // One editable glyph per display state, so nerd-font / ASCII users can replace
 // the emoji (which ignore the widget's color) with symbols that respect it.
@@ -251,11 +253,12 @@ function getRemainingSeconds(lastAssistant: Date, ttlSeconds: number): number {
 }
 
 /**
- * Seconds left according to Claude Code's own prompt_cache.expires_at, or null
- * when the field is absent (older Claude Code) or the session has not cached
- * anything yet. Reported expiry beats any countdown inferred from timestamps:
- * it survives a resumed session, and it is right even when the last turn read a
- * cache entry written much earlier.
+ * Seconds left according to Claude Code's own prompt_cache.expires_at, less the
+ * same safety margin as the transcript countdown, or null when the field is
+ * absent (older Claude Code) or the session has not cached anything yet.
+ * Reported expiry beats any countdown inferred from timestamps: it survives a
+ * resumed session, and it is right even when the last turn read a cache entry
+ * written much earlier.
  */
 function getReportedRemainingSeconds(context: RenderContext): number | null {
     const cache = context.data?.prompt_cache;
@@ -269,7 +272,7 @@ function getReportedRemainingSeconds(context: RenderContext): number | null {
     if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) {
         return null;
     }
-    return expiresAt - Date.now() / 1000;
+    return expiresAt - SAFETY_MARGIN - Date.now() / 1000;
 }
 
 function getReportedTtlSeconds(context: RenderContext): number | null {
@@ -366,6 +369,14 @@ export class CacheTimerWidget implements Widget {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(), withGlyph(getSlotSymbol(item, FRESH_SLOT), sample));
         }
 
+        // A turn in flight is refreshing the cache, whatever the last reported
+        // expiry says, so HOT comes from the transcript on either path
+        const transcriptPath = context.data?.transcript_path;
+        const state = transcriptPath ? getTranscriptState(transcriptPath) : null;
+        if (state?.isWorking) {
+            return formatRawOrLabeledValue(item, this.getLabelPrefix(), withGlyph(getSlotSymbol(item, HOT_SLOT), 'HOT'));
+        }
+
         const reportedRemaining = getReportedRemainingSeconds(context);
         if (reportedRemaining !== null) {
             const ttlSeconds = getReportedTtlSeconds(context) ?? getTtlSeconds(item);
@@ -373,15 +384,8 @@ export class CacheTimerWidget implements Widget {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(), withGlyph(glyph, formatCountdown(reportedRemaining, compact)));
         }
 
-        const transcriptPath = context.data?.transcript_path;
-        if (!transcriptPath) {
+        if (!state) {
             return hideWhenEmpty ? null : formatRawOrLabeledValue(item, this.getLabelPrefix(), 'n/a');
-        }
-
-        const state = getTranscriptState(transcriptPath);
-
-        if (state.isWorking) {
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), withGlyph(getSlotSymbol(item, HOT_SLOT), 'HOT'));
         }
 
         const { lastAssistant } = state;

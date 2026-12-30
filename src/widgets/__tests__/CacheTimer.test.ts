@@ -36,6 +36,9 @@ const localCommand = userString('<command-name>/cost</command-name>\n<command-me
 const localStdout = userString('<local-command-stdout>synthetic output</local-command-stdout>');
 const promptCommand = userString('<command-message>review</command-message>\n<command-name>/review</command-name>');
 const promptExpansion = userString('Expanded command prompt', { isMeta: true });
+// The widget turns COLD this many seconds before the cache expires, so a
+// reported expiry this much later than `remaining` shows `remaining`
+const SAFETY_MARGIN = 5;
 
 describe('CacheTimer widget', () => {
     let tmpDir: string;
@@ -90,10 +93,47 @@ describe('CacheTimer widget', () => {
     it('uses reported expiry instead of a resumed transcript and the configured TTL', () => {
         const now = 1800000000000;
         vi.spyOn(Date, 'now').mockReturnValue(now);
-        const context = transcriptContext([assistant(10800), pendingUser]);
-        context.data = { ...context.data, prompt_cache: { warm: true, caching_observed: true, ttl: '1h', expires_at: now / 1000 + 2100 } };
+        const context = transcriptContext([assistant(10800)]);
+        context.data = { ...context.data, prompt_cache: { warm: true, caching_observed: true, ttl: '1h', expires_at: now / 1000 + 2100 + SAFETY_MARGIN } };
 
         expect(new CacheTimerWidget().render(item(), context, DEFAULT_SETTINGS)).toBe('Cache: 🟢 35m 0s');
+    });
+
+    it('takes the safety margin off the reported expiry, as off the transcript countdown', () => {
+        const now = 1800000000000;
+        vi.spyOn(Date, 'now').mockReturnValue(now);
+        const widget = new CacheTimerWidget();
+        const at = (remaining: number): RenderContext => ({ data: { prompt_cache: { ttl: '5m', expires_at: now / 1000 + remaining } } });
+
+        expect(widget.render(item(), at(240), DEFAULT_SETTINGS)).toBe('Cache: 🟢 3m 55s');
+        expect(widget.render(item(), at(SAFETY_MARGIN + 1), DEFAULT_SETTINGS)).toBe('Cache: 🔴 1s');
+        expect(widget.render(item(), at(SAFETY_MARGIN), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
+        expect(widget.render(item(), at(3), DEFAULT_SETTINGS)).toBe('Cache: 🧊 COLD');
+    });
+
+    it('shows HOT with the Working glyph while a turn is in flight, even with a reported expiry', () => {
+        const now = 1800000000000;
+        vi.spyOn(Date, 'now').mockReturnValue(now);
+        for (const prompt_cache of [
+            { warm: true, caching_observed: true, ttl: '1h', expires_at: now / 1000 + 2100 },
+            { warm: false }
+        ]) {
+            const context = transcriptContext([assistant(60), pendingUser]);
+            context.data = { ...context.data, prompt_cache };
+            const widget = new CacheTimerWidget();
+
+            expect(widget.render(item(), context, DEFAULT_SETTINGS)).toBe('Cache: 🔥 HOT');
+            expect(widget.render(item({ metadata: { symbolHot: '*' } }), context, DEFAULT_SETTINGS)).toBe('Cache: * HOT');
+        }
+    });
+
+    it('counts down from the reported expiry once the turn has finished', () => {
+        const now = 1800000000000;
+        vi.spyOn(Date, 'now').mockReturnValue(now);
+        const context = transcriptContext([assistant(60), pendingUser, assistant(1)]);
+        context.data = { ...context.data, prompt_cache: { ttl: '1h', expires_at: now / 1000 + 3000 + SAFETY_MARGIN } };
+
+        expect(new CacheTimerWidget().render(item(), context, DEFAULT_SETTINGS)).toBe('Cache: 🟢 50m 0s');
     });
 
     it.each([
@@ -103,7 +143,7 @@ describe('CacheTimer widget', () => {
     ])('uses reported $ttl instead of configured $configured seconds for the glyph', ({ ttl, configured, remaining, expected }) => {
         const now = 1800000000000;
         vi.spyOn(Date, 'now').mockReturnValue(now);
-        const context: RenderContext = { data: { prompt_cache: { ttl, expires_at: now / 1000 + remaining } } };
+        const context: RenderContext = { data: { prompt_cache: { ttl, expires_at: now / 1000 + remaining + SAFETY_MARGIN } } };
 
         expect(new CacheTimerWidget().render(item({ metadata: { ttlSeconds: configured } }), context, DEFAULT_SETTINGS)).toBe(expected);
     });
@@ -111,7 +151,7 @@ describe('CacheTimer widget', () => {
     it.each([undefined, null, '', 'unknown'])('falls back to configured glyph thresholds for an unavailable reported TTL: %j', (ttl) => {
         const now = 1800000000000;
         vi.spyOn(Date, 'now').mockReturnValue(now);
-        const context: RenderContext = { data: { prompt_cache: { ttl, expires_at: now / 1000 + 240 } } };
+        const context: RenderContext = { data: { prompt_cache: { ttl, expires_at: now / 1000 + 240 + SAFETY_MARGIN } } };
         const widget = new CacheTimerWidget();
 
         expect(widget.render(item(), context, DEFAULT_SETTINGS)).toBe('Cache: 🟢 4m 0s');
@@ -121,7 +161,7 @@ describe('CacheTimer widget', () => {
     it('renders reported expiry without a transcript and preserves raw values and glyph overrides', () => {
         const now = 1800000000000;
         vi.spyOn(Date, 'now').mockReturnValue(now);
-        const context: RenderContext = { data: { prompt_cache: { expires_at: now / 1000 + 240 } } };
+        const context: RenderContext = { data: { prompt_cache: { expires_at: now / 1000 + 240 + SAFETY_MARGIN } } };
 
         expect(new CacheTimerWidget().render(item({ rawValue: true }), context, DEFAULT_SETTINGS)).toBe('🟢 4m 0s');
         expect(new CacheTimerWidget().render(item({ rawValue: true, metadata: { symbolFresh: '+' } }), context, DEFAULT_SETTINGS)).toBe('+ 4m 0s');
@@ -135,7 +175,7 @@ describe('CacheTimer widget', () => {
     ])('formats reported expiry with $remaining seconds in both time modes', ({ remaining, expected, compact }) => {
         const now = 1800000000000;
         vi.spyOn(Date, 'now').mockReturnValue(now);
-        const context: RenderContext = { data: { prompt_cache: { expires_at: now / 1000 + remaining } } };
+        const context: RenderContext = { data: { prompt_cache: { expires_at: now / 1000 + remaining + SAFETY_MARGIN } } };
         const widget = new CacheTimerWidget();
         const timer = item({ rawValue: true, metadata: { symbolFresh: '', symbolUrgent: '' } });
 
@@ -146,8 +186,9 @@ describe('CacheTimer widget', () => {
     it.each([
         { warm: false },
         { warm: false, expires_at: 1800000300 },
-        { warm: true, expires_at: 1799999999 }
-    ])('renders a reported cold cache before checking the transcript: %j', (prompt_cache) => {
+        { warm: true, expires_at: 1799999999 },
+        { warm: true, expires_at: 1800000000 + SAFETY_MARGIN }
+    ])('renders a reported cold cache without a transcript: %j', (prompt_cache) => {
         vi.spyOn(Date, 'now').mockReturnValue(1800000000000);
         const context: RenderContext = { data: { prompt_cache } };
 
