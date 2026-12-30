@@ -13,7 +13,10 @@ import type { AccountEmailResult } from '../types/AccountEmail';
 
 import { writeFileAtomic } from './atomic-write';
 import { withCacheLock } from './cache-lock';
-import { getClaudeConfigDir } from './claude-settings';
+import {
+    getClaudeConfigDir,
+    getClaudeJsonPath
+} from './claude-settings';
 import { getHttps } from './lazy-https';
 import { isExcludedFromProxy } from './no-proxy';
 import {
@@ -134,6 +137,8 @@ const CachedUsageDataSchema = z.object({
 });
 
 const CachedTokenHashSchema = z.object({ tokenHash: z.string().optional() });
+const CachedAccountUuidSchema = z.object({ accountUuid: z.string().min(1).optional() });
+const ClaudeJsonAccountSchema = z.looseObject({ oauthAccount: z.looseObject({ accountUuid: z.string().min(1) }).nullable().optional() });
 
 const UsageApiBucketSchema = z.looseObject({
     utilization: z.number().nullable().optional(),
@@ -299,6 +304,30 @@ function getUsageCacheIdentity(credentials: UsageCredentials): UsageCacheIdentit
 
 function readCachedTokenHash(rawJson: string): string | undefined {
     return parseJsonWithSchema(rawJson, CachedTokenHashSchema)?.tokenHash;
+}
+
+// The account Claude Code records as signed in, in .claude.json: local, so
+// reading it costs no request.
+function readSignedInAccountUuid(): string | undefined {
+    try {
+        return parseJsonWithSchema(fs.readFileSync(getClaudeJsonPath(), 'utf8'), ClaudeJsonAccountSchema)?.oauthAccount?.accountUuid;
+    } catch {
+        return undefined;
+    }
+}
+
+// Claude Code saves a new refresh token with each refresh, which changes the
+// cache's fingerprint while the login stays the same. The stale fallback
+// (shown while the API fails) also accepts a cache written for the account
+// .claude.json names now. That record can lag a credential swap (#538), so a
+// swap made underneath Claude Code may show the old account's last usage
+// until a fetch succeeds; fresh caches keep the token gate alone.
+function staleCacheMatchesLogin(rawCache: string, identity: UsageCacheIdentity | null): boolean {
+    if (tokenHashMatches(readCachedTokenHash(rawCache), identity)) {
+        return true;
+    }
+    const cachedAccountUuid = parseJsonWithSchema(rawCache, CachedAccountUuidSchema)?.accountUuid;
+    return cachedAccountUuid !== undefined && cachedAccountUuid === readSignedInAccountUuid();
 }
 
 function tokenHashMatches(cachedHash: string | undefined, identity: UsageCacheIdentity | null): boolean {
@@ -801,7 +830,7 @@ function readStaleUsageCache(cacheIdentity: UsageCacheIdentity | null, now: numb
     try {
         const fetchedAtMs = fs.statSync(getUsageFilePath('json')).mtimeMs;
         const rawCache = fs.readFileSync(getUsageFilePath('json'), 'utf8');
-        if (!tokenHashMatches(readCachedTokenHash(rawCache), cacheIdentity)) {
+        if (!staleCacheMatchesLogin(rawCache, cacheIdentity)) {
             return null;
         }
         const data = parseCachedUsageData(rawCache);
@@ -1127,7 +1156,11 @@ export async function fetchUsageData(options: FetchUsageDataOptions = {}): Promi
         // Save to cache
         try {
             ensureCacheDirExists();
-            writeFileAtomic(getUsageFilePath('json'), JSON.stringify({ ...usageData, tokenHash: cacheIdentity?.preferredHash }));
+            writeFileAtomic(getUsageFilePath('json'), JSON.stringify({
+                ...usageData,
+                tokenHash: cacheIdentity?.preferredHash,
+                accountUuid: readSignedInAccountUuid()
+            }));
         } catch {
             // Ignore cache write errors
         }

@@ -1528,6 +1528,75 @@ describe('fetchUsageData error handling', () => {
         }
     });
 
+    describe('after a token refresh (a new refresh token, the same account)', () => {
+        function writeSignedInAccount(home: TokenHome, accountUuid: string): void {
+            fs.writeFileSync(path.join(home.claudeConfig, '.claude.json'), JSON.stringify({ oauthAccount: { accountUuid, emailAddress: 'user@example.com' } }));
+        }
+
+        function runLocked(name: string, cachedAccountUuid: string | undefined, signedInAccountUuid: string) {
+            const harness = createProbeHarness();
+            try {
+                const home = harness.createTokenHome(name);
+                writeSignedInAccount(home, signedInAccountUuid);
+                const { mtimeMs } = seedUsageCache(home, { sessionUsage: 5, tokenHash: 'deadbeefdeadbeef', accountUuid: cachedAccountUuid });
+                const lockedNowMs = mtimeMs + 5000;
+                fs.writeFileSync(usageFilePath(home, 'lock'), JSON.stringify({
+                    blockedUntil: Math.floor(lockedNowMs / 1000) + 30,
+                    error: 'timeout'
+                }));
+                return harness.runProbe({
+                    claudeConfigDir: home.claudeConfig,
+                    home: home.home,
+                    mode: 'unexpected',
+                    nowMs: lockedNowMs,
+                    pathDir: home.bin,
+                    requiredFields: ['sessionUsage']
+                });
+            } finally {
+                harness.cleanup();
+            }
+        }
+
+        it('serves the account\'s last usage while the API fails', () => {
+            const result = runLocked('token-refresh-same-account', 'acct-1', 'acct-1');
+            expect(result.first.sessionUsage).toBe(5);
+            expect(result.requestCount).toBe(0);
+        });
+
+        it('does not serve another account\'s usage', () => {
+            expect(runLocked('token-refresh-other-account', 'acct-1', 'acct-2').first).toEqual({ error: 'timeout' });
+        });
+
+        it('does not serve a cache that recorded no account', () => {
+            expect(runLocked('token-refresh-no-account', undefined, 'acct-1').first).toEqual({ error: 'timeout' });
+        });
+
+        it('still refetches a fresh cache, and records the account with the new one', () => {
+            const harness = createProbeHarness();
+            try {
+                const home = harness.createTokenHome('token-refresh-fresh');
+                writeSignedInAccount(home, 'acct-1');
+                const { cacheFile, mtimeMs } = seedUsageCache(home, { sessionUsage: 5, tokenHash: 'deadbeefdeadbeef', accountUuid: 'acct-1' });
+
+                const result = harness.runProbe({
+                    claudeConfigDir: home.claudeConfig,
+                    home: home.home,
+                    mode: 'success',
+                    nowMs: mtimeMs + 5000,
+                    pathDir: home.bin,
+                    requiredFields: ['sessionUsage'],
+                    responseBody: successResponseBody
+                });
+
+                expect(result.requestCount).toBe(1);
+                expect(result.first.sessionUsage).toBe(42);
+                expect((JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as { accountUuid?: string }).accountUuid).toBe('acct-1');
+            } finally {
+                harness.cleanup();
+            }
+        });
+    });
+
     it('does not serve a mismatched account cache during a rate-limit backoff', () => {
         const harness = createProbeHarness();
 
