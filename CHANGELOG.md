@@ -6,6 +6,27 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- `ccstatusline help environment`: the environment variables and files ccstatusline reads, also the man page's ENVIRONMENT and FILES sections.
+
+### Changed
+
+- A slow usage API no longer holds up the status line: a due usage cache is shown at once while a background process refreshes it. The first fetch for a login still waits.
+- ccstatusline prunes its cache once a day, after drawing: files of the account-email, skills, PR/MR and git caches unused for 14 days, temporary files left over for a day, and the old `usage.json`.
+- Git Is Fork shows nothing outside a fork by default; with the not-fork state shown it reads `(no fork)` instead of `isFork: false`. A v3 config that turned "hide when not a fork" off keeps it shown.
+- Project Version shows `(no version)`, like the other placeholders.
+- `ccstatusline --help` keeps to the sections help-format v1 allows at the top level; `--test-view[=VIEW]` is spelled the same everywhere, and its values are listed on the switch.
+
+### Fixed
+
+- Spend Limit Usage and Spend Limit Amount read 0 once the spend limit has reset, as the session and weekly usage do.
+- The render server keeps each session's home folder for the Claude status, terminal width, daily spend and usage caches; it used the folder it was started with.
+
+### Removed
+
+- The remotion video tooling, react-dom, and the unused configTemplates/ and vitest.config.ts.
+
 ## [2.43.0] - 2026-12-30
 
 ### Added
