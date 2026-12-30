@@ -12,6 +12,7 @@ import {
     findCommand,
     findTopic
 } from './spec';
+import { findUnknownSwitch } from './wants';
 
 // The commands (help, completion, manpage), --help and help TOPIC. src/bin.ts and
 // src/ccstatusline.ts send the arguments here when wantsCli (cli/wants.ts)
@@ -31,6 +32,13 @@ const HELP_FLAGS = ['--help', '-h'];
 function unknown(name: string, io: CliIo): number {
     io.err(`${PROGRAM}: unknown command '${name}' (${PROGRAM} --help lists them)`);
     return 1;
+}
+
+// Exit status 2, as for any misuse of the command line
+function unknownSwitch(name: string, io: CliIo): number {
+    io.err(`${PROGRAM}: unknown switch: ${name}`);
+    io.err(`Run ${PROGRAM} --help for usage.`);
+    return 2;
 }
 
 function unknownTopic(name: string, io: CliIo): number {
@@ -60,6 +68,13 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
         }
         io.out(renderHelp(command, options));
         return 0;
+    }
+
+    // A status line run (switches first) with a switch nothing reads: refused
+    // in every mode, so a typo neither renders nor opens the editor
+    const badSwitch = first?.startsWith('-') ? findUnknownSwitch(args) : undefined;
+    if (badSwitch !== undefined) {
+        return unknownSwitch(badSwitch, io);
     }
 
     if (first === 'completion') {

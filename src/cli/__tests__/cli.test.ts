@@ -9,6 +9,8 @@ import {
     it
 } from 'vitest';
 
+import { DEV_RELOAD_CHILD_ARG_PREFIX } from '../../utils/dev-reload';
+import { GIT_REVIEW_REFRESH_FLAG } from '../../utils/git-review-cache';
 import { SERVE_FLAG } from '../../utils/render-server';
 import { TEST_PROGRESS_MODES } from '../../utils/test-progress';
 import { TEST_VIEW_FLAG } from '../../utils/test-view';
@@ -40,6 +42,10 @@ import {
     type Topic
 } from '../spec';
 import {
+    INTERNAL_DEV_RELOAD_CHILD_PREFIX,
+    INTERNAL_REFRESH_SWITCH,
+    KNOWN_SWITCHES,
+    findUnknownSwitch,
     splitValueSwitches,
     wantsCli
 } from '../wants';
@@ -409,6 +415,21 @@ describe('runCli', () => {
         expect(io.stdout.join('\n')).toBe(renderTopic(topicNamed(name), plain));
     });
 
+    it('refuses an unknown switch on stderr with status 2', async () => {
+        for (const args of [['--verison'], ['--hepl'], ['--config', 'x.json', '-x'], ['--test-view', 'right', '--globl']]) {
+            const io = fakeIo();
+            expect(await runCli(args, io)).toBe(2);
+            expect(io.stdout).toEqual([]);
+            expect(io.stderr).toEqual([`${PROGRAM}: unknown switch: ${args.at(-1) ?? ''}`, `Run ${PROGRAM} --help for usage.`]);
+        }
+    });
+
+    it('prints the help even beside an unknown switch', async () => {
+        const io = fakeIo();
+        expect(await runCli(['--bogus', '--help'], io)).toBe(0);
+        expect(io.stdout.join('\n')).toBe(renderHelp(MAIN, plain));
+    });
+
     it('takes a topic only after help', async () => {
         for (const args of [['right'], ['right', '--help'], ['zsh', '-h']]) {
             const io = fakeIo();
@@ -447,6 +468,37 @@ describe('wantsCli', () => {
         }
     });
 
+    it('takes an unknown switch, to refuse it', () => {
+        for (const args of [['--verison'], ['--hepl'], ['-v'], ['--'], ['--config', 'x.json', '--bogus'], ['--config=x.json', '--bogus'], ['--hook', '-x'], ['--serve=1'], ['--version=2'], ['--test-view', 'right', '-t', '%1', '--globl']]) {
+            expect(wantsCli(args)).toBe(true);
+        }
+    });
+
+    it('knows every switch the help documents, and only those', () => {
+        const documented = MAIN.switches.flatMap(option => [option.short ? `-${option.short}` : '', option.long ? `--${option.long}` : '']).filter(Boolean);
+        expect([...KNOWN_SWITCHES].sort()).toEqual(documented.sort());
+    });
+
+    it('knows the internal switches by the names their code uses', () => {
+        expect(INTERNAL_REFRESH_SWITCH).toBe(GIT_REVIEW_REFRESH_FLAG);
+        expect(INTERNAL_DEV_RELOAD_CHILD_PREFIX).toBe(DEV_RELOAD_CHILD_ARG_PREFIX);
+    });
+
+    it('finds no unknown switch in what the status line and the editor are started with', () => {
+        for (const args of [
+            [],
+            ['-'],
+            ['--config', '-odd-name.json'],
+            ['--config=--odd.json'],
+            ['--test-view=next', '--global', '-t', '%1'],
+            [GIT_REVIEW_REFRESH_FLAG, '/tmp/-x', 'checks', '/tmp/lock'],
+            [`${DEV_RELOAD_CHILD_ARG_PREFIX}${'a'.repeat(64)}`, '--config', 'x.json']
+        ]) {
+            expect(findUnknownSwitch(args)).toBeUndefined();
+            expect(wantsCli(args)).toBe(false);
+        }
+    });
+
     it('splits --config=FILE and --test-view=VIEW', () => {
         expect(splitValueSwitches(['--config=a=b.json', '--test-view=next', '--global', '-t', '%1'])).toEqual(['--config', 'a=b.json', '--test-view', 'next', '--global', '-t', '%1']);
         expect(splitValueSwitches(['--hook'])).toEqual(['--hook']);
@@ -479,6 +531,19 @@ describe('the files made from the spec', () => {
         for (const topic of TOPICS) {
             expect(man).toContain(`.SS ${topic.name}\n${topic.summary}.`);
         }
+    });
+});
+
+describe('an unknown switch from the entry', () => {
+    const entry = path.join(ROOT, 'src/bin.ts');
+
+    // Piped, as Claude Code runs it: it must not render
+    it('fails with status 2 and renders nothing', () => {
+        const payload = JSON.stringify({ model: { id: 'claude-sonnet-4-5-20250929' }, transcript_path: 'none.jsonl' });
+        const result = spawnSync(process.execPath, [entry, '--verison'], { encoding: 'utf-8', input: payload, env: { ...process.env, NO_COLOR: '1' } });
+        expect(result.status).toBe(2);
+        expect(result.stdout).toBe('');
+        expect(result.stderr).toBe(`${PROGRAM}: unknown switch: --verison\nRun ${PROGRAM} --help for usage.\n`);
     });
 });
 
