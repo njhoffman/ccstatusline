@@ -166,6 +166,21 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
         expect(fs.existsSync(path.join(dir, 'started'))).toBe(false);
     });
 
+    it('sends when it stops waiting, in its place of any deadline it was given', async () => {
+        await startServer('ok\nline\n');
+        for (const [timeout, waitMs] of [[undefined, 2000], ['0.3', 300], ['05', 5000]] as const) {
+            received = [];
+            const before = Date.now();
+            await runClient([], '{}', { CCSTATUSLINE_CLIENT_DEADLINE: '1', ...(timeout === undefined ? {} : { CCSTATUSLINE_CLIENT_TIMEOUT: timeout }) });
+            const after = Date.now();
+            const deadline = received[0]?.deadline ?? 0;
+            // The script rounds up to the next second where date has no %N
+            expect(deadline).toBeGreaterThanOrEqual(before + waitMs - 1);
+            expect(deadline).toBeLessThanOrEqual(after + waitMs + 1000);
+            expect(received[0]?.env.CCSTATUSLINE_CLIENT_DEADLINE).toBeUndefined();
+        }
+    });
+
     it('passes --config to the server, and to ccstatusline when it draws itself', async () => {
         await startServer('fail\n');
         const run = await runClient(['--config', '/my/settings.json'], '{}');

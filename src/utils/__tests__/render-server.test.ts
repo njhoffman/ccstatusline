@@ -329,6 +329,14 @@ describe('serve', () => {
 
         expect(await Promise.all([slow, late, patient])).toEqual(['ok\ndrew slow\n', 'fail\n', 'ok\ndrew patient\n']);
         expect(drawn).toEqual(['slow', 'patient']);
+        // A probe that connects and leaves, as another server starting does, is no draw
+        await new Promise<void>((resolve) => {
+            const probe = net.connect(socketPath, () => {
+                probe.destroy();
+                resolve();
+            });
+        });
+        await new Promise(resolve => setTimeout(resolve, 50));
         const status = await askStatus();
         expect(status.renders).toBe(2);
         expect(status.abandoned).toBe(1);

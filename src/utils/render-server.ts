@@ -352,7 +352,10 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS, a
             // half-open connection left behind (as a probe for a running
             // server leaves) holds close() until it times out.
             if (connection.destroyed || connection.readableEnded) {
-                abandoned++;
+                // A connection that sent no request (another server's probe) is no draw
+                if (request) {
+                    abandoned++;
+                }
                 connection.destroy();
                 return;
             }
