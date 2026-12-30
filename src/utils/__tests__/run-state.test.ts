@@ -46,6 +46,7 @@ const RESET_EACH_RENDER: Record<string, string> = {
 };
 
 const SAFE_TO_SHARE: Record<string, string> = {
+    'utils/widgets.ts widgetRegistryInstance': 'the same widget instances for every render, made on first use',
     'utils/ansi.ts clusterWidthCache': 'a pure function of the text',
     'utils/claude-service-status.ts memoryCache': 'one status page for everyone, checked for age',
     'utils/colors.ts COLOR_MAP': 'rebuilt by every render (updateColorMap)',

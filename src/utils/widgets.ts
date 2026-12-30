@@ -16,10 +16,17 @@ import {
 
 export { getMatchSegments } from './fuzzy';
 
-// Create widget registry
-const widgetRegistry = new Map<WidgetItemType, Widget>(
-    WIDGET_MANIFEST.map((entry): [WidgetItemType, Widget] => [entry.type, entry.create()])
-);
+// The widget registry, made on first use: a widget module that imports the
+// renderer (which imports this one) would otherwise be constructed here before
+// it has finished loading, whenever it is the first module loaded
+let widgetRegistryInstance: Map<WidgetItemType, Widget> | null = null;
+
+function getWidgetRegistry(): Map<WidgetItemType, Widget> {
+    widgetRegistryInstance ??= new Map<WidgetItemType, Widget>(
+        WIDGET_MANIFEST.map((entry): [WidgetItemType, Widget] => [entry.type, entry.create()])
+    );
+    return widgetRegistryInstance;
+}
 const layoutWidgetTypes = new Set<WidgetItemType>(LAYOUT_WIDGET_MANIFEST.map(entry => entry.type));
 
 export const LEGACY_WIDGET_TYPE_ALIASES: Record<string, WidgetItemType> = { 'git-pr': 'git-review' };
@@ -36,7 +43,7 @@ export function upgradeLegacyWidgetTypes(lines: WidgetItem[][]): WidgetItem[][] 
 }
 
 export function getWidget(type: WidgetItemType): Widget | null {
-    return widgetRegistry.get(resolveLegacyWidgetType(type)) ?? null;
+    return getWidgetRegistry().get(resolveLegacyWidgetType(type)) ?? null;
 }
 
 /**
@@ -123,7 +130,7 @@ export function getWidgetCatalog(settings: Settings): WidgetCatalogEntry[] {
 export function getFullWidgetCatalog(): WidgetCatalogEntry[] {
     return [
         ...WIDGET_MANIFEST.map((entry) => {
-            const widget = widgetRegistry.get(entry.type);
+            const widget = getWidgetRegistry().get(entry.type);
             const displayName = widget?.getDisplayName() ?? entry.type;
             const description = widget?.getDescription() ?? '';
             return {
@@ -169,6 +176,6 @@ export function filterWidgetCatalog(catalog: WidgetCatalogEntry[], category: str
 
 export function isKnownWidgetType(type: string): boolean {
     const resolved = resolveLegacyWidgetType(type);
-    return widgetRegistry.has(resolved)
+    return getWidgetRegistry().has(resolved)
         || layoutWidgetTypes.has(resolved);
 }
