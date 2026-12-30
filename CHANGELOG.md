@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.41.4] - 2026-12-29
+
 ### Changed
 
 - The saved transcript scan is stored in columns instead of one object per API call, so a long session's status line reads it in about a millisecond instead of tens of milliseconds, from a file half the size. Each session rescans its transcript once after the upgrade.
