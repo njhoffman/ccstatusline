@@ -177,6 +177,15 @@ describe('GitConflictsWidget', () => {
         expect(render({ hide: '', zeroDisplay: 'clean' })).toBe('✓');
     });
 
+    it('shows zero with the clean display when no hide list is set, and in the hide checklist too', () => {
+        mockConflictCount(0);
+
+        expect(render({ zeroDisplay: 'clean' })).toBe('✓');
+        expect(render({ zeroDisplay: 'count' })).toBeNull();
+        const states = new GitConflictsWidget().getHideableStates({ id: 'c', type: 'git-conflicts', metadata: { zeroDisplay: 'clean' } });
+        expect(states.find(state => state.key === 'zero')?.defaultEnabled).toBe(false);
+    });
+
     it('renders a custom clean glyph', () => {
         mockConflictCount(0);
 

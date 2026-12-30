@@ -247,7 +247,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
         // Such widgets must leave 'h' unbound: keybind matching takes the
         // first hit, so a widget-level 'h' would shadow this one (enforced by
         // a registry-wide test in utils/__tests__/widgets.test.ts)
-        if ((widgetImpl.getHideableStates?.().length ?? 0) > 0) {
+        if ((widgetImpl.getHideableStates?.(widget).length ?? 0) > 0) {
             keybinds.push(getHideKeybind());
         }
 
@@ -519,7 +519,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
         return (
             <HideStatesEditor
                 widget={customEditorWidget.widget}
-                states={customEditorWidget.impl.getHideableStates?.() ?? []}
+                states={customEditorWidget.impl.getHideableStates?.(customEditorWidget.widget) ?? []}
                 onComplete={handleEditorComplete}
                 onCancel={handleEditorCancel}
             />
@@ -819,7 +819,7 @@ export const ItemsEditor: React.FC<ItemsEditorProps> = ({
                                 const numberFormatModifierText = widgetImpl?.supportsNumberFormat?.()
                                     ? getNumberFormatModifierText(widget)
                                     : undefined;
-                                const hideModifierText = widgetImpl ? getHideModifierText(widget, widgetImpl.getHideableStates?.() ?? []) : undefined;
+                                const hideModifierText = widgetImpl ? getHideModifierText(widget, widgetImpl.getHideableStates?.(widget) ?? []) : undefined;
                                 const labelModifierText = !widget.rawValue && widgetImpl?.getLabelPrefix?.(widget) !== undefined
                                     ? getLabelModifierText(widget)
                                     : undefined;

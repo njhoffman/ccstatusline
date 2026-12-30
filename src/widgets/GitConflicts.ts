@@ -30,8 +30,13 @@ import {
 const PREVIEW_CONFLICTS = 2;
 
 // Hidden by default, as Git Ahead/Behind hides ↑0↓0: a clean tree is the usual
-// case, so ⚠0 would show in every repository
+// case, so ⚠0 would show in every repository. Choosing the clean display asks
+// for zero to be seen, so it is shown then unless the hide list says otherwise.
 const ZERO_HIDEABLE_STATE: HideableState = { key: 'zero', label: 'when there are no conflicts', defaultEnabled: true };
+
+function getZeroHideableState(item?: WidgetItem): HideableState {
+    return item && getZeroDisplay(item) === 'clean' ? { ...ZERO_HIDEABLE_STATE, defaultEnabled: false } : ZERO_HIDEABLE_STATE;
+}
 const CONFLICT_SLOT: SymbolSlot = { id: 'character', label: 'Conflicts', defaultSymbol: '⚠' };
 const CLEAN_SLOT: SymbolSlot = { id: 'symbolClean', label: 'Clean', defaultSymbol: '✓' };
 
@@ -80,8 +85,8 @@ export class GitConflictsWidget implements Widget {
         };
     }
 
-    getHideableStates(): HideableState[] {
-        return [NO_GIT_HIDEABLE_STATE, ZERO_HIDEABLE_STATE];
+    getHideableStates(item?: WidgetItem): HideableState[] {
+        return [NO_GIT_HIDEABLE_STATE, getZeroHideableState(item)];
     }
 
     handleEditorAction(action: string, item: WidgetItem): WidgetItem | null {
@@ -109,7 +114,8 @@ export class GitConflictsWidget implements Widget {
         const count = getGitConflictCount(context);
 
         if (count === 0) {
-            if (isHidden(item, ZERO_HIDEABLE_STATE.key, ZERO_HIDEABLE_STATE.defaultEnabled))
+            const zeroState = getZeroHideableState(item);
+            if (isHidden(item, zeroState.key, zeroState.defaultEnabled))
                 return null;
             if (getZeroDisplay(item) === 'clean' && !item.rawValue)
                 return getSlotSymbol(item, CLEAN_SLOT);

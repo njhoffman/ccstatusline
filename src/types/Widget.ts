@@ -74,7 +74,8 @@ export interface Widget {
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay;
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null;
     getCustomKeybinds?(item?: WidgetItem): CustomKeybind[];
-    getHideableStates?(): HideableState[];
+    // The item lets a widget default a state from its other settings
+    getHideableStates?(item?: WidgetItem): HideableState[];
     // Whether render() applies item.maxWidth itself (to a part of its text,
     // or keeping a link whole), so the general width pass leaves it alone
     handlesMaxWidth?(): boolean;
