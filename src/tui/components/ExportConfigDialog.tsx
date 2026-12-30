@@ -5,30 +5,29 @@ import {
 } from 'ink';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import React, { useState } from 'react';
+import React from 'react';
 
-import { shouldInsertInput } from '../../utils/input-guards';
-import { BlinkingCursor } from '../../widgets/shared/BlinkingCursor';
+import { useTextCursor } from '../../widgets/shared/text-cursor';
 
 interface ExportConfigDialogProps {
     onExport: (filePath: string) => void;
     onCancel: () => void;
+    // The path to start from, such as the one typed before an overwrite was declined
+    initialPath?: string;
 }
 
 const DEFAULT_EXPORT_PATH = path.join(os.homedir(), 'ccstatusline-config.json');
 
-export function ExportConfigDialog({ onExport, onCancel }: ExportConfigDialogProps): React.JSX.Element {
-    const [inputValue, setInputValue] = useState(DEFAULT_EXPORT_PATH);
+export function ExportConfigDialog({ onExport, onCancel, initialPath = DEFAULT_EXPORT_PATH }: ExportConfigDialogProps): React.JSX.Element {
+    const { getText, display, handleInput } = useTextCursor(initialPath);
 
     useInput((input, key) => {
         if (key.return) {
-            onExport(inputValue);
+            onExport(getText());
         } else if (key.escape) {
             onCancel();
-        } else if (key.backspace) {
-            setInputValue(inputValue.slice(0, -1));
-        } else if (shouldInsertInput(input, key)) {
-            setInputValue(inputValue + input);
+        } else {
+            handleInput(input, key);
         }
     });
 
@@ -37,12 +36,10 @@ export function ExportConfigDialog({ onExport, onCancel }: ExportConfigDialogPro
             <Text bold>Export Config</Text>
             <Text dimColor>Enter the file path to export your configuration to:</Text>
             <Box marginTop={1}>
-                <Text>Path: </Text>
-                <Text>{inputValue}</Text>
-                <BlinkingCursor inverse>{' '}</BlinkingCursor>
+                <Text>{`Path: ${display}`}</Text>
             </Box>
             <Box marginTop={1}>
-                <Text dimColor>Enter to confirm, Escape to cancel</Text>
+                <Text dimColor>←→ move cursor, Ctrl+←→ jump to start/end, Enter to confirm, Escape to cancel</Text>
             </Box>
         </Box>
     );

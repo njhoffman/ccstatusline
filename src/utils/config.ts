@@ -556,6 +556,20 @@ function expandPath(filePath: string): string {
     return filePath;
 }
 
+/**
+ * Where an export to filePath would write, when something is there already:
+ * the export asks before replacing it.
+ */
+export function findExistingExportTarget(filePath: string): string | null {
+    const expanded = expandPath(filePath);
+    return fs.existsSync(expanded) ? expanded : null;
+}
+
+/** Whether filePath is the settings file this run reads and saves. */
+export function isLiveSettingsPath(filePath: string): boolean {
+    return path.resolve(expandPath(filePath)) === path.resolve(getConfigPath());
+}
+
 export async function exportConfig(settings: Settings, filePath: string): Promise<void> {
     const expanded = expandPath(filePath);
     const exportData = { ...settings, exportedBy: getPackageVersion() };

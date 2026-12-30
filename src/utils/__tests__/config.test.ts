@@ -30,6 +30,8 @@ const ORIGINAL_CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
 let loadSettings: () => Promise<Settings>;
 let saveSettings: (settings: Settings) => Promise<SkippedWidgetHooks | null>;
 let exportConfig: (settings: Settings, filePath: string) => Promise<void>;
+let findExistingExportTarget: (filePath: string) => string | null;
+let isLiveSettingsPath: (filePath: string) => boolean;
 let validateImportFile: (filePath: string) => Promise<ImportValidationResult>;
 let applyImport: (
     current: Settings,
@@ -82,6 +84,8 @@ describe('config utilities', () => {
         loadSettings = configModule.loadSettings;
         saveSettings = configModule.saveSettings;
         exportConfig = configModule.exportConfig;
+        findExistingExportTarget = configModule.findExistingExportTarget;
+        isLiveSettingsPath = configModule.isLiveSettingsPath;
         validateImportFile = configModule.validateImportFile;
         applyImport = configModule.applyImport;
         initConfigPath = configModule.initConfigPath;
@@ -158,6 +162,26 @@ describe('config utilities', () => {
         };
         expect(exported.globalBold).toBe(true);
         expect(exported.exportedBy).toBeTruthy();
+    });
+
+    it('finds an export target that is already there, and the settings file in use', () => {
+        const { configDir, settingsPath } = getSettingsPaths();
+        const exportPath = path.join(configDir, 'export.json');
+        expect(findExistingExportTarget(exportPath)).toBeNull();
+        expect(isLiveSettingsPath(exportPath)).toBe(false);
+
+        fs.mkdirSync(configDir, { recursive: true });
+        fs.writeFileSync(exportPath, '{}', 'utf-8');
+        expect(findExistingExportTarget(exportPath)).toBe(exportPath);
+        expect(isLiveSettingsPath(path.join(configDir, '..', 'ccstatusline', 'settings.json'))).toBe(true);
+        expect(isLiveSettingsPath(settingsPath)).toBe(true);
+    });
+
+    it('expands ~ in an export target', () => {
+        const home = os.homedir();
+        const name = `ccstatusline-export-probe-${process.pid}-${Date.now()}.json`;
+        expect(findExistingExportTarget(`~/${name}`)).toBeNull();
+        expect(findExistingExportTarget('~')).toBe(home);
     });
 
     it('preserves current settings omitted from a merge import', async () => {

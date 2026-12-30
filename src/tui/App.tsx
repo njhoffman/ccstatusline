@@ -42,10 +42,12 @@ import { updateColorMap } from '../utils/colors';
 import {
     applyImport,
     exportConfig,
+    findExistingExportTarget,
     getConfigLoadError,
     getConfigLoadNotice,
     getConfigPath,
     isCustomConfigPath,
+    isLiveSettingsPath,
     loadSettings,
     saveInstallationMetadata,
     saveSettings,
@@ -584,6 +586,8 @@ export const App: React.FC = () => {
     }, []);
     const [itemsCursor, setItemsCursor] = useState(restored?.itemsCursor ?? 0);
     const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+    // The path typed into Export Config, kept while its overwrite is confirmed
+    const [exportPath, setExportPath] = useState<string | undefined>(undefined);
     const [isClaudeInstalled, setIsClaudeInstalled] = useState(false);
     const [terminalWidth, setTerminalWidth] = useState(process.stdout.columns || 80);
     const [powerlineFontStatus, setPowerlineFontStatus] = useState<PowerlineFontStatus>({ installed: false });
@@ -997,12 +1001,13 @@ export const App: React.FC = () => {
         setScreen('confirm');
     }, [getGlobalResolutionWarning]);
 
-    const handleExportConfig = useCallback(async (filePath: string) => {
+    const writeExport = useCallback(async (filePath: string) => {
         try {
             if (!settings) {
                 return;
             }
             await exportConfig(settings, filePath);
+            setExportPath(undefined);
             setFlashMessage({ text: `Config exported to ${filePath}`, color: 'green' });
         } catch (err) {
             setFlowNotice({
@@ -1016,6 +1021,27 @@ export const App: React.FC = () => {
         }
         setScreen('main');
     }, [settings]);
+
+    // An existing file is replaced only once confirmed; No goes back to the
+    // dialog with the path as typed
+    const handleExportConfig = useCallback((filePath: string) => {
+        const existing = findExistingExportTarget(filePath);
+        if (!existing) {
+            void writeExport(filePath);
+            return;
+        }
+        setExportPath(filePath);
+        const live = isLiveSettingsPath(filePath) ? '\n\nIt is the settings file this editor reads and saves.' : '';
+        setConfirmDialog({
+            message: `${existing} already exists.${live}\n\nOverwrite it?`,
+            cancelScreen: 'exportConfig',
+            action: async () => {
+                await writeExport(filePath);
+                setConfirmDialog(null);
+            }
+        });
+        setScreen('confirm');
+    }, [writeExport]);
 
     const handleImportFileChosen = useCallback(async (filePath: string) => {
         const result = await validateImportFile(filePath);
@@ -1270,6 +1296,7 @@ export const App: React.FC = () => {
                 setScreen('refreshInterval');
                 break;
             case 'exportConfig':
+                setExportPath(undefined);
                 setScreen('exportConfig');
                 break;
             case 'importConfig':
@@ -1804,8 +1831,12 @@ export const App: React.FC = () => {
 
                     {screen === 'exportConfig' && (
                         <ExportConfigDialog
-                            onExport={(filePath) => { void handleExportConfig(filePath); }}
-                            onCancel={() => { setScreen('main'); }}
+                            initialPath={exportPath}
+                            onExport={handleExportConfig}
+                            onCancel={() => {
+                                setExportPath(undefined);
+                                setScreen('main');
+                            }}
                         />
                     )}
 

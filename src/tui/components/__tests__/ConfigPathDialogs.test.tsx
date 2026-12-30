@@ -48,6 +48,45 @@ describe('ExportConfigDialog', () => {
         }
     });
 
+    it('moves the cursor to type mid-path', async () => {
+        const onExport = vi.fn();
+        const dialog = renderComponent(<ExportConfigDialog onExport={onExport} onCancel={vi.fn()} />);
+        const edited = `${defaultPath.slice(0, -5)}2.json`;
+
+        try {
+            await dialog.waitForFrame(`Path: ${defaultPath}`);
+            for (let i = 0; i < 5; i++) {
+                // The move shows only in the cursor's colors: a pause keeps
+                // each key a write of its own, since keys written together
+                // reach ink as one
+                await dialog.pressKeyAndExpect(KEYS.left, () => undefined);
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 20);
+                });
+            }
+            await dialog.pressKey('2', `Path: ${edited}`);
+            await dialog.pressKeyAndExpect(KEYS.enter, () => {
+                expect(onExport).toHaveBeenCalledWith(edited);
+            });
+        } finally {
+            dialog.cleanup();
+        }
+    });
+
+    it('starts from the path it is given', async () => {
+        const onExport = vi.fn();
+        const dialog = renderComponent(<ExportConfigDialog onExport={onExport} onCancel={vi.fn()} initialPath='/tmp/earlier.json' />);
+
+        try {
+            await dialog.waitForFrame('Path: /tmp/earlier.json');
+            await dialog.pressKeyAndExpect(KEYS.enter, () => {
+                expect(onExport).toHaveBeenCalledWith('/tmp/earlier.json');
+            });
+        } finally {
+            dialog.cleanup();
+        }
+    });
+
     it('cancels with Esc without exporting', async () => {
         const onExport = vi.fn();
         const onCancel = vi.fn();
