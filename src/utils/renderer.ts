@@ -828,11 +828,19 @@ function renderPowerlineStatusLine(
     if (terminalWidth !== null) {
         const plainLength = getVisibleWidth(result);
         if (plainLength > terminalWidth) {
-            result = truncateStyledText(result, terminalWidth, { ellipsis: true });
+            result = truncateLine(result, terminalWidth);
         }
     }
 
     return result;
+}
+
+// Cuts a whole line to the terminal width. The cut drops the line's closing
+// reset with the rest of its end, so one goes after the ellipsis: otherwise
+// the colors in force at the cut run on into whatever the terminal draws next.
+function truncateLine(line: string, width: number): string {
+    const cut = truncateStyledText(line, width, { ellipsis: true });
+    return cut.includes('\x1b[') ? `${cut}\x1b[0m` : cut;
 }
 
 // Format separator with appropriate spacing
@@ -1535,13 +1543,13 @@ export function renderStatusLine(
         const plainLength = getVisibleWidth(statusLine);
 
         if (plainLength > terminalWidth) {
-            statusLine = truncateStyledText(statusLine, terminalWidth, { ellipsis: true });
+            statusLine = truncateLine(statusLine, terminalWidth);
         }
     }
 
     // Apply a foreground gradient across the whole line if configured. This runs
-    // AFTER truncation, not before: truncateStyledText cuts from the right and
-    // appends a raw "..." with no trailing reset, so a gradient applied earlier
+    // AFTER truncation, not before: the cut drops everything to the right of
+    // the width, so a gradient applied earlier
     // would have its closing \x1b[39m sliced off — leaking the last color past the
     // line. Gradient codes are zero-width (getVisibleWidth strips them), so the
     // truncation measurement above is unaffected by deferring the gradient, and

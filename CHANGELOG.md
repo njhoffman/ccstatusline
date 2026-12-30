@@ -9,6 +9,7 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 ### Fixed
 
 - A `null` in any status JSON field Claude Code sends (a cost, the model name, a rate-limit window) no longer blanks the whole status line: the field is read as absent and the rest renders.
+- A line cut to the terminal width now ends with a color reset, so its last colors no longer run on into whatever the terminal draws next.
 
 ## [2.41.1] - 2026-12-29
 
