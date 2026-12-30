@@ -258,6 +258,14 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
         expect(run.stdout).toBe('ccstatusline :{}');
     });
 
+    it.each(['abc', '0'])('asks the server with a timeout of %s, as with the default', async (timeout) => {
+        await startServer('ok\nserved\n');
+        const run = await runClient([], '{}', { CCSTATUSLINE_CLIENT_TIMEOUT: timeout });
+
+        expect(run.stdout).toBe('served\n');
+        expect(fs.existsSync(path.join(dir, 'started'))).toBe(false);
+    });
+
     it('hands any other arguments straight to ccstatusline', async () => {
         await startServer('ok\nnot this\n');
         const run = await runClient(['--hook'], '{"hook_event_name":"PreToolUse"}');

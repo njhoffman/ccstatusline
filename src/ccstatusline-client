@@ -70,6 +70,12 @@ elif [ -z "$direct" ] && command -v socat >/dev/null 2>&1; then
                 ;;
             *) wait_ms=$(( seconds * 1000 )) ;;
         esac
+        # A value that can't be read, or zero (which would wait for ever), is
+        # the default for socat too, as the compiled client takes it
+        if [ "$wait_ms" -le 0 ] || [ "$wait_ms" = 2000 ]; then
+            wait_ms=2000
+            wait=2
+        fi
         # socat's -T ends the wait once the server has been quiet that long, and
         # it exits 0 then; it fails when nothing listens on the socket
         answer=$(
