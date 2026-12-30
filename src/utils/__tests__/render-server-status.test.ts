@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as os from 'node:os';
@@ -111,12 +110,13 @@ describe('--serve-status', () => {
     });
 
     it('exits 1 with a message when run with no server', () => {
-        const run = spawnSync('bun', [ENTRY, '--serve-status'], {
-            encoding: 'utf8',
+        // Bun's own spawn: other files spy on node:child_process, and under Bun
+        // those spies reach this file
+        const run = Bun.spawnSync([process.execPath, ENTRY, '--serve-status'], {
             env: { ...process.env, HOME: dir, CCSTATUSLINE_SOCKET: socketPath }
         });
-        expect(run.status).toBe(1);
-        expect(run.stdout).toBe('');
-        expect(run.stderr).toBe(`ccstatusline: No render server is running on ${socketPath}.\n`);
+        expect(run.exitCode).toBe(1);
+        expect(run.stdout.toString()).toBe('');
+        expect(run.stderr.toString()).toBe(`ccstatusline: No render server is running on ${socketPath}.\n`);
     });
 });
