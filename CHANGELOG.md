@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.45.0] - 2026-12-30
+
 ### Added
 
 - `ccstatusline --serve-status [--json]` prints the render server's statistics: renders, mean and p95 render time, abandoned draws, client timeouts, queue depth and the slowest widgets.
