@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 
 // A lock older than this is assumed to belong to a writer that crashed
@@ -17,8 +18,9 @@ function isEexist(error: unknown): boolean {
  * silently clobbers the other's write.
  *
  * Uses O_CREAT|O_EXCL on a `.lock` file as the exclusion primitive (atomic on
- * POSIX filesystems). Non-blocking: if the lock is held and fresh, the caller
- * skips this write entirely rather than spinning -- the cache is best-effort,
+ * POSIX filesystems); the file holds its owner's token. Non-blocking: if the
+ * lock is held and fresh, the caller skips this write entirely rather than
+ * spinning -- the cache is best-effort,
  * so losing one write is fine, but corrupting/clobbering another writer's
  * entry is not. A lock older than LOCK_STALE_MS is assumed abandoned by a
  * crashed writer and is stolen so the cache can't wedge permanently.
@@ -29,10 +31,79 @@ export interface CacheLockOptions {
     staleMs?: number;
 }
 
+function readToken(filePath: string): string | null {
+    try {
+        return fs.readFileSync(filePath, 'utf8');
+    } catch {
+        return null;
+    }
+}
+
+function createLock(lockPath: string, token: string): void {
+    // 'wx' is O_CREAT|O_EXCL: only one process can create the file
+    fs.writeFileSync(lockPath, token, { flag: 'wx' });
+}
+
+/**
+ * Takes over a lock that has been held longer than staleMs. Unlinking it and
+ * creating a new one would let two processes that both saw it stale each end
+ * up holding a lock (the second unlinks the first one's new lock). Instead
+ * the stale lock is renamed to a name of this process's own: of several
+ * processes renaming the same file only one succeeds, and the others get
+ * ENOENT. The winner then checks it moved the lock it judged stale (another
+ * process may have replaced it in between) and puts back one it should not
+ * have taken.
+ */
+function stealStaleLock(lockPath: string, token: string, staleMs: number): boolean {
+    const staleToken = readToken(lockPath);
+    if (staleToken === null || Date.now() - fs.statSync(lockPath).mtimeMs <= staleMs) {
+        return false;
+    }
+    const movedPath = `${lockPath}.${token}.stale`;
+    fs.renameSync(lockPath, movedPath);
+    try {
+        const moved = readToken(movedPath) === staleToken && Date.now() - fs.statSync(movedPath).mtimeMs > staleMs;
+        if (!moved) {
+            // A fresh lock of another process: put it back unless a third
+            // process has created one since (link never overwrites)
+            try {
+                fs.linkSync(movedPath, lockPath);
+            } catch {
+                // That third process holds the lock now
+            }
+            return false;
+        }
+    } finally {
+        try {
+            fs.unlinkSync(movedPath);
+        } catch {
+            // best-effort
+        }
+    }
+    createLock(lockPath, token);
+    return true;
+}
+
+function releaseLock(lockPath: string, token: string): void {
+    // A lock taken over as stale (fn ran past staleMs) belongs to another
+    // process now, and stays
+    if (readToken(lockPath) !== token) {
+        return;
+    }
+    try {
+        fs.unlinkSync(lockPath);
+    } catch {
+        // best-effort
+    }
+}
+
 /** @returns Whether fn ran: false when another process holds a fresh lock. */
 export function withCacheLock(cachePath: string, fn: () => void, options: CacheLockOptions = {}): boolean {
     const staleMs = options.staleMs ?? LOCK_STALE_MS;
     const lockPath = `${cachePath}.lock`;
+    // Each holder writes its own token into the lock, so it can tell its lock
+    // from one another process took over
+    const token = `${process.pid}-${randomBytes(8).toString('hex')}`;
     let haveLock = false;
     // Only EEXIST means "another writer genuinely holds the lock" -- anything
     // else (EMFILE under fd pressure, a missing directory, etc.) is unrelated
@@ -43,15 +114,13 @@ export function withCacheLock(cachePath: string, fn: () => void, options: CacheL
 
     try {
         try {
-            fs.closeSync(fs.openSync(lockPath, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY));
+            createLock(lockPath, token);
             haveLock = true;
         } catch (error) {
             if (isEexist(error)) {
                 contended = true;
                 try {
-                    if (Date.now() - fs.statSync(lockPath).mtimeMs > staleMs) {
-                        fs.unlinkSync(lockPath);
-                        fs.closeSync(fs.openSync(lockPath, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY));
+                    if (stealStaleLock(lockPath, token, staleMs)) {
                         haveLock = true;
                         contended = false;
                     }
@@ -68,11 +137,7 @@ export function withCacheLock(cachePath: string, fn: () => void, options: CacheL
         return false;
     } finally {
         if (haveLock) {
-            try {
-                fs.unlinkSync(lockPath);
-            } catch {
-                // best-effort
-            }
+            releaseLock(lockPath, token);
         }
     }
 }
