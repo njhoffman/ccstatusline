@@ -498,7 +498,7 @@ Widget-specific shortcuts:
 - **Git PR**: `s` toggle review status, `t` toggle title (renders "MR" for GitLab origins)
 - **Git remote widgets** (`Git Origin*` / `Git Upstream*`): `l` toggle clickable repo links
 - **Git Origin Owner/Repo**: `o` show only the owner when the repo is a fork
-- **Git Conflicts**: `z` toggles how a visible conflict-free tree renders (`⚠0` or the clean glyph); `g` edits the conflict and clean glyphs
+- **Git Conflicts**: `z` toggles how a visible conflict-free tree renders (`⚠0` or the clean glyph; the tree shows only with the `zero` hide state unchecked); `g` edits the conflict and clean glyphs
 - **Context % widgets**: `u` toggle used vs remaining display, `p` cycle percentage/short bar/short bar only/line bar
 - **Session Cost Rate**: `t` switch between active time (how long Claude spent working, the default) and clock time (the whole session)
 - **Block Usage / Weekly Usage / Weekly Sonnet Usage / Weekly Opus Usage / Weekly Fable Usage / Spend Limit Usage / Extra Usage Utilization**: `p` cycle percentage/full bar/medium bar/short bar/short bar only/line bar and `u` switch between used and remaining percentage in every display mode. The editor row labels the current direction as `used` or `remaining`, while the `u` helper names the direction it will switch to. Block and weekly usage widgets use `t` to toggle the time cursor in bar modes.
@@ -537,6 +537,7 @@ appear in the editor as `(hide: no-git, zero)`.
 Supported states by widget family:
 - **Git widgets** (the remote and fork widgets included): `no-git` hides the `(no git)` placeholder outside a repo (Git Branch and Git Worktree show it after their glyph)
 - **Git count widgets** (`Git Changes`, `Git Insertions`, `Git Deletions`, `Git Staged/Unstaged/Untracked Files`, `Git Conflicts`): `zero` hides the widget while its count is zero
+- **Git Conflicts**: `zero` is enabled by default, so a conflict-free tree shows nothing; uncheck it to show `⚠0` or the clean glyph
 - **JJ widgets**: `no-jj` hides the `(no jj)` placeholder outside a jj repo, and the placeholder a widget shows when its jj command fails
 - **Git Origin widgets**: `no-remote` hides the `(no remote)` placeholder
 - **Git Upstream widgets / Git Ahead/Behind**: `no-upstream` hides the `(no upstream)` placeholder

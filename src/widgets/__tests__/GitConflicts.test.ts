@@ -97,16 +97,25 @@ describe('GitConflictsWidget', () => {
         expect(new GitConflictsWidget().getHideableStates().map(state => state.key)).toEqual(['no-git', 'zero']);
     });
 
-    it('renders zero conflicts instead of hiding the widget by default', () => {
+    it('hides zero conflicts by default, as Git Ahead/Behind hides ↑0↓0', () => {
         mockConflictCount(0);
 
-        expect(render()).toBe('⚠0');
+        expect(render()).toBeNull();
+        expect(render({ rawValue: true })).toBeNull();
+        expect(new GitConflictsWidget().getHideableStates().find(state => state.key === 'zero')?.defaultEnabled).toBe(true);
+    });
+
+    it('renders zero conflicts when the hide list leaves zero out', () => {
+        mockConflictCount(0);
+
+        expect(render({ hide: '' })).toBe('⚠0');
+        expect(render({ hide: 'no-git' })).toBe('⚠0');
     });
 
     it('renders raw zero conflicts as a numeric count', () => {
         mockConflictCount(0);
 
-        expect(render({ rawValue: true })).toBe('0');
+        expect(render({ hide: '', rawValue: true })).toBe('0');
     });
 
     it('hides zero conflicts through the shared hide state', () => {
@@ -162,22 +171,22 @@ describe('GitConflictsWidget', () => {
         expect(render({ rawValue: true })).toBe('1');
     });
 
-    it('renders the clean glyph when zero conflicts are configured as clean', () => {
+    it('renders the clean glyph when zero conflicts are shown and configured as clean', () => {
         mockConflictCount(0);
 
-        expect(render({ zeroDisplay: 'clean' })).toBe('✓');
+        expect(render({ hide: '', zeroDisplay: 'clean' })).toBe('✓');
     });
 
     it('renders a custom clean glyph', () => {
         mockConflictCount(0);
 
-        expect(render({ zeroDisplay: 'clean', cleanSymbol: '★' })).toBe('★');
+        expect(render({ hide: '', zeroDisplay: 'clean', cleanSymbol: '★' })).toBe('★');
     });
 
     it('keeps raw value numeric in clean mode', () => {
         mockConflictCount(0);
 
-        expect(render({ zeroDisplay: 'clean', rawValue: true })).toBe('0');
+        expect(render({ hide: '', zeroDisplay: 'clean', rawValue: true })).toBe('0');
     });
 
     it('renders the conflict glyph and count for non-zero conflicts in clean mode', () => {

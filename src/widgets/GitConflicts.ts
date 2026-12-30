@@ -29,7 +29,9 @@ import {
 // The preview's sample conflict count
 const PREVIEW_CONFLICTS = 2;
 
-const ZERO_HIDEABLE_STATE: HideableState = { key: 'zero', label: 'when there are no conflicts' };
+// Hidden by default, as Git Ahead/Behind hides ↑0↓0: a clean tree is the usual
+// case, so ⚠0 would show in every repository
+const ZERO_HIDEABLE_STATE: HideableState = { key: 'zero', label: 'when there are no conflicts', defaultEnabled: true };
 const CONFLICT_SLOT: SymbolSlot = { id: 'character', label: 'Conflicts', defaultSymbol: '⚠' };
 const CLEAN_SLOT: SymbolSlot = { id: 'symbolClean', label: 'Clean', defaultSymbol: '✓' };
 
@@ -107,7 +109,7 @@ export class GitConflictsWidget implements Widget {
         const count = getGitConflictCount(context);
 
         if (count === 0) {
-            if (isHidden(item, ZERO_HIDEABLE_STATE.key))
+            if (isHidden(item, ZERO_HIDEABLE_STATE.key, ZERO_HIDEABLE_STATE.defaultEnabled))
                 return null;
             if (getZeroDisplay(item) === 'clean' && !item.rawValue)
                 return getSlotSymbol(item, CLEAN_SLOT);
