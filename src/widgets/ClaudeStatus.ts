@@ -58,6 +58,7 @@ function getIndicatorColorKey(indicator: string): ClaudeStatusColorKey {
 export class ClaudeStatusWidget implements Widget {
     getDefaultColor(): string { return 'green'; }
     getDescription(): string { return 'Shows Claude service status from status.claude.com with an optional 48h incident history strip'; }
+    getDetails(): string { return 'Claude\'s service status from status.claude.com: ok, or the indicator word (minor, major, critical, maintenance), and ? when it can\'t be fetched and the last status is over an hour old. h adds a strip of eight six-hour blocks covering 48 hours, each colored by its worst incident, and l makes it a link to the status page. It is fetched about every five minutes, so an outage shows here before you go looking.'; }
     getDisplayName(): string { return 'Claude Status'; }
     getCategory(): string { return 'Core'; }
     getLabelPrefix(): string { return LABEL; }

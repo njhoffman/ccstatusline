@@ -75,6 +75,7 @@ function cycleZeroDisplay(item: WidgetItem): WidgetItem {
 export class GitConflictsWidget implements Widget {
     getDefaultColor(): string { return 'red'; }
     getDescription(): string { return 'Shows count of merge conflicts'; }
+    getDetails(): string { return 'Files with unresolved merge conflicts, as ⚠2. Hidden while there are none; z shows a ✓ instead, which keeps the zero shown. Shows (no git) outside a repository. Raw value shows the bare count.'; }
     getDisplayName(): string { return 'Git Conflicts'; }
     getCategory(): string { return 'Git'; }
 

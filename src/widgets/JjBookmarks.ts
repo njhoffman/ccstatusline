@@ -23,6 +23,7 @@ export class JjBookmarksWidget extends JjWidgetBase {
 
     getDefaultColor(): string { return 'magenta'; }
     getDescription(): string { return 'Shows the current jujutsu bookmark(s)'; }
+    getDetails(): string { return 'The bookmarks on the nearest bookmarked ancestor of the working-copy change, comma-separated after a 🔖 glyph. Shows 🔖 (none) when no ancestor has a bookmark, and 🔖 (no jj) outside a jj repository.'; }
     getDisplayName(): string { return 'JJ Bookmarks'; }
 
     protected getValue(context: RenderContext): string | null {

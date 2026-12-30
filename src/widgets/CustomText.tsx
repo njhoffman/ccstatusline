@@ -22,6 +22,7 @@ import { useTextCursor } from './shared/text-cursor';
 export class CustomTextWidget implements Widget {
     getDefaultColor(): string { return 'white'; }
     getDescription(): string { return 'Displays user-defined custom text'; }
+    getDetails(): string { return 'Fixed text you type in with e, shown as it is: a label, a note, or an icon before another widget. Merged with that widget, the merge-target-hidden state hides it whenever the widget shows nothing.'; }
     getDisplayName(): string { return 'Custom Text'; }
     getCategory(): string { return 'Custom'; }
 

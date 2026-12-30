@@ -129,6 +129,10 @@ export class GitCiStatusWidget implements Widget {
         return 'Shows the CI jobs of the branch\'s open PR, or of its last pushed commit (GitHub only)';
     }
 
+    getDetails(): string {
+        return 'The CI jobs of the branch\'s open pull request, or without one of its newest commit pushed to origin, counted as failing (✗), pending (●) and passing (✓), e.g. ✗1 ●1 ✓5; - when GitHub has none. n lists the jobs by name instead, failing first, and p sets each state\'s color. GitHub only, through gh, with the lookup cached like Git PR\'s. Raw value shows failing, pending or passing.';
+    }
+
     getDisplayName(): string {
         return 'Git CI Status';
     }

@@ -9,6 +9,7 @@ import type {
 export class GitWorktreeBranchWidget implements Widget {
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Git branch name for the active worktree'; }
+    getDetails(): string { return 'The branch of the worktree Claude Code created for the session (claude --worktree), as Claude Code reports it. Shows nothing outside such a worktree.'; }
     getDisplayName(): string { return 'Git Worktree Branch'; }
     getCategory(): string { return 'Git'; }
 

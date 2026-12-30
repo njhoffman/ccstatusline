@@ -27,6 +27,7 @@ const NOT_FORK_HIDEABLE_STATE: HideableState = { key: 'not-fork', label: 'when r
 export class GitIsForkWidget implements Widget {
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Shows fork indicator when repo is a fork of upstream'; }
+    getDetails(): string { return '⑂ when the repository is a fork: origin and an upstream remote (or a remote named fork) point at different repositories. Otherwise it shows isFork: false, which the not-fork state hides; raw value shows true or false, and g changes the glyph. Shows (no git) outside a repository.'; }
     getDisplayName(): string { return 'Git Is Fork'; }
     getCategory(): string { return 'Git'; }
 

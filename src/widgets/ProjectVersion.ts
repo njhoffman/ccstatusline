@@ -125,6 +125,7 @@ export function formatVersion(item: WidgetItem, info: ProjectVersion, request: P
 export class ProjectVersionWidget implements Widget {
     getDefaultColor(): string { return DEFAULT_COLOR; }
     getDescription(): string { return 'Shows the project\'s version from package.json, Cargo.toml, pyproject.toml, composer.json, deno.json, VERSION or version.txt, or its latest git tag'; }
+    getDetails(): string { return 'The version of the project the session is in, e.g. v2.22.0, from the nearest manifest up to the repository root (package.json, Cargo.toml, pyproject.toml, composer.json, deno.json, VERSION or version.txt), else the nearest version tag; s limits it to one source. Optional marks: +N commits since the tag (t) and * for a version not yet tagged (u). Hidden where there is no version, unless the none state is turned off to show no version.'; }
     getDisplayName(): string { return 'Project Version'; }
     getCategory(): string { return 'Environment'; }
 

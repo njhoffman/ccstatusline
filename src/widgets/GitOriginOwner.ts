@@ -9,6 +9,7 @@ export class GitOriginOwnerWidget extends GitRemoteWidgetBase {
 
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the origin remote owner/organization'; }
+    getDetails(): string { return 'The owner or organization of the origin remote, read from its URL. Shows (no remote) without an origin and (no git) outside a repository; l makes it a link to the repository\'s web page.'; }
     getDisplayName(): string { return 'Git Origin Owner'; }
 
     protected formatRemote(remote: RemoteInfo): string {

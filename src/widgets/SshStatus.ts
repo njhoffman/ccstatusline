@@ -78,6 +78,7 @@ function formatConnection(item: WidgetItem, connection: SshConnection): string {
 export class SshStatusWidget implements Widget {
     getDefaultColor(): string { return 'magenta'; }
     getDescription(): string { return 'Shows when the session is reached over SSH (tmux sessions use the SSH_CONNECTION of the latest attach); hidden when local'; }
+    getDetails(): string { return 'Shows that the session is reached over SSH, and nothing when it is local: an icon by default, or the icon and host, the host, user@host, the client\'s address or ssh (f). Inside tmux it uses the SSH_CONNECTION of the latest attach, so a session reattached over SSH shows it and one reattached locally stops.'; }
     getDisplayName(): string { return 'SSH Connection'; }
     getCategory(): string { return 'Environment'; }
 

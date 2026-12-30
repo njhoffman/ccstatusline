@@ -13,6 +13,7 @@ const LABEL = 'Session ID: ';
 export class ClaudeSessionIdWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the current Claude Code session ID reported in status JSON'; }
+    getDetails(): string { return 'The ID Claude Code gives the session. It names the session\'s transcript file and is what claude --resume takes, so it helps find or resume this exact session.'; }
     getDisplayName(): string { return 'Claude Session ID'; }
     getCategory(): string { return 'Core'; }
     getLabelPrefix(): string { return LABEL; }

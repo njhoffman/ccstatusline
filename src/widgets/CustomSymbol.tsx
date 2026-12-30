@@ -24,6 +24,7 @@ import { getGraphemes } from './shared/text-cursor';
 export class CustomSymbolWidget implements Widget {
     getDefaultColor(): string { return 'white'; }
     getDescription(): string { return 'Displays a custom symbol or emoji (single character)'; }
+    getDetails(): string { return 'One character or emoji you choose with e, shown as it is. Merged with a widget it serves as that widget\'s icon, and the merge-target-hidden state hides it whenever the widget shows nothing.'; }
     getDisplayName(): string { return 'Custom Symbol'; }
     getCategory(): string { return 'Custom'; }
 

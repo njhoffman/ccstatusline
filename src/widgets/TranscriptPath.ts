@@ -9,6 +9,7 @@ import type {
 export class TranscriptPathWidget implements Widget {
     getDefaultColor(): string { return 'brightBlack'; }
     getDescription(): string { return 'Shows the path to the current transcript file'; }
+    getDetails(): string { return 'The full path of the session\'s transcript, the JSONL file Claude Code records the conversation in. Handy for opening or following it, or for scripts that read it.'; }
     getDisplayName(): string { return 'Transcript Path'; }
     getCategory(): string { return 'Other'; }
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {

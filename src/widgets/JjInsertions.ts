@@ -22,6 +22,7 @@ export class JjInsertionsWidget extends JjWidgetBase<number> {
 
     getDefaultColor(): string { return 'green'; }
     getDescription(): string { return 'Shows jujutsu insertions count'; }
+    getDetails(): string { return 'Lines added in the working-copy change against its parent, from jj diff --stat, as +42. Shows (no jj) outside a jj repository, and also when jj diff fails or times out, as in a stale workspace, rather than a zero count.'; }
     getDisplayName(): string { return 'JJ Insertions'; }
 
     protected getValue(context: RenderContext): number | null {

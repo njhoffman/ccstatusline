@@ -17,6 +17,7 @@ const DEFAULT_VALUE_HIDEABLE_STATE: HideableState = { key: 'default-value', labe
 export class OutputStyleWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the current Claude Code output style'; }
+    getDetails(): string { return 'The output style Claude Code reports for the session, as chosen with /output-style, e.g. Style: Explanatory. The default-value state hides it while the style is the default, so it shows only when a custom style is changing how Claude answers.'; }
     getDisplayName(): string { return 'Output Style'; }
     getCategory(): string { return 'Core'; }
     getLabelPrefix(): string { return LABEL; }

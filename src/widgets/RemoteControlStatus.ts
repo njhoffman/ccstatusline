@@ -108,6 +108,7 @@ function formatStatus(item: WidgetItem, status: RemoteControlStatus): string {
 export class RemoteControlStatusWidget implements Widget {
     getDefaultColor(): string { return 'blue'; }
     getDescription(): string { return 'Shows whether Claude Code remote control is attached to the current session, as an icon, a word or the session name'; }
+    getDetails(): string { return 'Whether remote control is connected to this session, from the session file Claude Code keeps: an icon with a state dot by default, or on/off, remote on/off, ✅/❌, ✓/✗, or the session\'s name as remote control lists it (f). The off state hides it while disconnected. Shows nothing until Claude Code has written the session file.'; }
     getDisplayName(): string { return 'Remote Control Status'; }
     getCategory(): string { return 'Core'; }
 

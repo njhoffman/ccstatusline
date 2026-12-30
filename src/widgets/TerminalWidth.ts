@@ -14,6 +14,7 @@ const LABEL = 'Term: ';
 export class TerminalWidthWidget implements Widget {
     getDefaultColor(): string { return 'brightBlack'; }
     getDescription(): string { return 'Shows current terminal width in columns'; }
+    getDetails(): string { return 'The width of the terminal in columns, as Term: 142, the width the status line is laid out against before its 5 columns of padding. Shows nothing when the width can\'t be detected; CCSTATUSLINE_WIDTH sets it then.'; }
     getDisplayName(): string { return 'Terminal Width'; }
     getCategory(): string { return 'Environment'; }
     getLabelPrefix(): string { return LABEL; }

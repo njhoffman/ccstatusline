@@ -10,6 +10,7 @@ export class JjDescriptionWidget extends JjWidgetBase {
 
     getDefaultColor(): string { return 'white'; }
     getDescription(): string { return 'Shows the current jujutsu change description'; }
+    getDetails(): string { return 'The first line of the working-copy change\'s description, or (no description) while it has none, a reminder to jj describe it. Shows (no jj) outside a jj repository.'; }
     getDisplayName(): string { return 'JJ Description'; }
 
     protected getValue(context: RenderContext): string | null {

@@ -65,6 +65,10 @@ export class SandboxStatusWidget implements Widget {
         ].join('\n');
     }
 
+    getDetails(): string {
+        return 'Whether sandbox.enabled is on in Claude Code\'s project and user settings, that is whether Bash commands run sandboxed: SB: ● or ○ by default, SB: ON/OFF or Sandbox: ON/OFF (f), or Nerd Font locks. It reads the settings files, so managed or command-line settings, or a sandbox that failed to start, can make it wrong. Shows nothing when no settings file exists.';
+    }
+
     getDisplayName(): string { return 'Sandbox Status'; }
     getCategory(): string { return 'Core'; }
 

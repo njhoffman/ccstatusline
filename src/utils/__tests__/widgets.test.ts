@@ -44,8 +44,8 @@ describe('widget details', () => {
         expect(entry?.searchText).not.toContain('compact the conversation');
     });
 
-    it('leaves details undefined for widgets that do not provide them', () => {
-        expect(getWidgetCatalog(settings).find(entry => entry.type === 'git-branch')?.details).toBeUndefined();
+    it('leaves details undefined for the separators, which provide none', () => {
+        expect(getWidgetCatalog(settings).find(entry => entry.type === 'flex-separator')?.details).toBeUndefined();
     });
 });
 

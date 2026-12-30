@@ -14,6 +14,7 @@ const LABEL = 'Agent: ';
 export class AgentNameWidget implements Widget {
     getDefaultColor(): string { return 'magenta'; }
     getDescription(): string { return 'Shows the name other sessions use to message this one'; }
+    getDetails(): string { return 'The name other Claude Code sessions use to send messages to this one, from the session file Claude Code keeps. Shows nothing until Claude Code has written one.'; }
     getDisplayName(): string { return 'Agent Name'; }
     getCategory(): string { return 'Session'; }
     getLabelPrefix(): string { return LABEL; }

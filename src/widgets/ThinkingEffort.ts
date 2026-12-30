@@ -84,6 +84,7 @@ function toEffortDisplay(resolved: ResolvedThinkingEffort | null): EffortDisplay
 export class ThinkingEffortWidget implements Widget {
     getDefaultColor(): string { return THINKING_EFFORT_DEFAULT_COLOR; }
     getDescription(): string { return 'Displays the current thinking effort level (low, medium, high, xhigh, max).\nClaude Code reports Ultracode as xhigh in status line data; Ultracode is not exposed as a separate effort level.\nUnknown levels are shown with a trailing "?" (e.g. "super-max?").\nMay be incorrect when multiple Claude Code sessions are running due to current Claude Code limitations.'; }
+    getDetails(): string { return 'The thinking effort the session uses: low, medium, high, xhigh or max, or default when none is set. It reads the status JSON first, then /model or /effort in the transcript, then settings; Ultracode reports as xhigh, and an unknown level shows with a trailing ?. b wraps it in brackets and l colors each level.'; }
     getDisplayName(): string { return 'Thinking Effort'; }
     getCategory(): string { return 'Core'; }
     getLabelPrefix(): string { return THINKING_EFFORT_LABEL; }

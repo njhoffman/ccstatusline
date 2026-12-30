@@ -51,6 +51,7 @@ const ZERO_HIDEABLE_STATE: HideableState = { key: 'zero', label: 'when not diver
 export class GitAheadBehindWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows commits ahead/behind upstream (↑2↓3), for the dotbare repository in a directory dotbare tracks'; }
+    getDetails(): string { return 'Commits the current branch has that its upstream lacks (↑) and the other way round (↓), e.g. ↑2↓3, as of the last fetch. Hidden while level (↑0↓0) unless that state is shown; (no upstream) when the branch tracks nothing, and (no git) outside a repository. In a directory dotbare tracks it counts the dotbare repository\'s commits, in a color of its own.'; }
     getDisplayName(): string { return 'Git Ahead/Behind'; }
     getCategory(): string { return 'Git'; }
 

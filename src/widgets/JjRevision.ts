@@ -22,6 +22,7 @@ export class JjRevisionWidget extends JjWidgetBase {
 
     getDefaultColor(): string { return 'green'; }
     getDescription(): string { return 'Shows the current jujutsu change ID (short)'; }
+    getDetails(): string { return 'The working-copy change\'s ID, cut to the shortest prefix that still identifies it, as jj log highlights it, after a Nerd Font glyph. Shows (no jj) after the glyph outside a jj repository.'; }
     getDisplayName(): string { return 'JJ Revision'; }
 
     protected getValue(context: RenderContext): string | null {

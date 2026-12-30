@@ -29,6 +29,7 @@ const DEFAULT_SYMBOL = '𖠰';
 export class GitWorktreeWidget implements Widget {
     getDefaultColor(): string { return 'blue'; }
     getDescription(): string { return 'Shows the current git worktree name'; }
+    getDetails(): string { return 'The git worktree the session is in, after a 𖠰 glyph: main for the repository\'s own work tree, or a linked worktree\'s name. Fish style shortens path-like names. Shows 𖠰 (no git) outside a repository.'; }
     getDisplayName(): string { return 'Git Worktree'; }
     getCategory(): string { return 'Git'; }
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {

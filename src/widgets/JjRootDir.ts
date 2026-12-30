@@ -10,6 +10,7 @@ export class JjRootDirWidget extends JjWidgetBase {
 
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the jujutsu repository root directory name'; }
+    getDetails(): string { return 'The name of the jj repository\'s root directory, the last part of jj root. Shows (no jj) outside a jj repository.'; }
     getDisplayName(): string { return 'JJ Root Dir'; }
 
     protected getValue(context: RenderContext): string | null {

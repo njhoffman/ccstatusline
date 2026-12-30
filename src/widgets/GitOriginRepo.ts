@@ -9,6 +9,7 @@ export class GitOriginRepoWidget extends GitRemoteWidgetBase {
 
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the origin remote repository name'; }
+    getDetails(): string { return 'The repository name of the origin remote, read from its URL. Shows (no remote) without an origin and (no git) outside a repository; l makes it a link to the repository\'s web page.'; }
     getDisplayName(): string { return 'Git Origin Repo'; }
 
     protected formatRemote(remote: RemoteInfo): string {

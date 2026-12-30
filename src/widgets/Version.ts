@@ -9,6 +9,7 @@ import type {
 export class VersionWidget implements Widget {
     getDefaultColor(): string { return 'brightBlack'; }
     getDescription(): string { return 'Shows Claude Code CLI version number'; }
+    getDetails(): string { return 'The version of Claude Code running the session, as v2.1.300; raw value drops the v. A running session keeps its version until it restarts, so it shows whether a session has picked up an update.'; }
     getDisplayName(): string { return 'Version'; }
     getCategory(): string { return 'Core'; }
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {

@@ -15,6 +15,7 @@ export class GitInsertionsWidget extends GitLineCountWidget {
 
     getDefaultColor(): string { return 'green'; }
     getDescription(): string { return 'Shows git insertions count'; }
+    getDetails(): string { return 'Lines added in staged and unstaged changes together, as +42. It counts the whole repository even from a subdirectory; untracked files are not counted, as git diff does not see them. Shows (no git) outside a repository, and the zero state can hide it while nothing is added.'; }
     getDisplayName(): string { return 'Git Insertions'; }
 
     protected isZero(changes: GitChangeCounts): boolean {

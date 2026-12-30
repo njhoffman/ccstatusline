@@ -64,6 +64,7 @@ function formatStatus(enabled: boolean, format: VoiceFormat, nerdFont: boolean, 
 export class VoiceStatusWidget implements Widget {
     getDefaultColor(): string { return 'magenta'; }
     getDescription(): string { return 'Shows whether Claude Code voice input is enabled'; }
+    getDetails(): string { return 'Whether voice input (/voice) is on, from voice.enabled in Claude Code\'s settings: 🎤 ◉ when on and 🎤 ○ when off by default, or with text, on/off or voice on/off (f), and Nerd Font microphones (n). Shows nothing when no settings file exists.'; }
     getDisplayName(): string { return 'Voice Status'; }
     getCategory(): string { return 'Core'; }
 

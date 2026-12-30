@@ -19,6 +19,7 @@ const DEFAULT_SYMBOL = '⎇';
 export class GitWorktreeModeWidget implements Widget {
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Shows indicator when Claude Code is in worktree mode'; }
+    getDetails(): string { return '⎇ while Claude Code reports that the session runs in a worktree it created (claude --worktree), nothing otherwise; raw value shows true or false, and g changes the glyph.'; }
     getDisplayName(): string { return 'Git Worktree Mode'; }
     getCategory(): string { return 'Git'; }
 

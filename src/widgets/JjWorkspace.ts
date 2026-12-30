@@ -23,6 +23,7 @@ export class JjWorkspaceWidget extends JjWidgetBase {
 
     getDefaultColor(): string { return 'blue'; }
     getDescription(): string { return 'Shows the current jujutsu workspace name'; }
+    getDetails(): string { return 'The name of the jj workspace the session is in, after a ◆ glyph: default, unless the directory is one added with jj workspace add. Shows ◆ (no jj) outside a jj repository.'; }
     getDisplayName(): string { return 'JJ Workspace'; }
 
     protected getValue(context: RenderContext): string | null {

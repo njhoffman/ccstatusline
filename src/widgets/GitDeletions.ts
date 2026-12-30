@@ -15,6 +15,7 @@ export class GitDeletionsWidget extends GitLineCountWidget {
 
     getDefaultColor(): string { return 'red'; }
     getDescription(): string { return 'Shows git deletions count'; }
+    getDetails(): string { return 'Lines removed in staged and unstaged changes together, as -10. It counts the whole repository even from a subdirectory. Shows (no git) outside a repository, and the zero state can hide it while nothing is removed.'; }
     getDisplayName(): string { return 'Git Deletions'; }
 
     protected isZero(changes: GitChangeCounts): boolean {

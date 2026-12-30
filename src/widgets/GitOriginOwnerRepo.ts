@@ -27,6 +27,7 @@ export class GitOriginOwnerRepoWidget extends GitRemoteWidgetBase {
 
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the origin remote as owner/repo'; }
+    getDetails(): string { return 'The origin remote as owner/repo, read from its URL. o shows only the owner when the repository is a fork, where the repository name usually matches the upstream\'s. Shows (no remote) without an origin and (no git) outside a repository; l makes it a link to the repository\'s web page.'; }
     getDisplayName(): string { return 'Git Origin Owner/Repo'; }
 
     override getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {

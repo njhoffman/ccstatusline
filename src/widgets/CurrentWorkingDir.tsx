@@ -49,6 +49,7 @@ const LINK_MODE_LABELS: Record<CwdLinkMode, string> = {
 export class CurrentWorkingDirWidget implements Widget {
     getDefaultColor(): string { return 'blue'; }
     getDescription(): string { return 'Shows the current working directory'; }
+    getDetails(): string { return 'The session\'s working directory, as cwd: /path. Options: ~ for the home directory, only the last few segments, fish style (~/D/P/my-project), a glyph before it, and a link (l) that opens the directory in the file manager, VS Code, Cursor or Zed while the text stays shortened.'; }
     getDisplayName(): string { return 'Current Working Dir'; }
     getCategory(): string { return 'Environment'; }
     getLabelPrefix(): string { return LABEL; }

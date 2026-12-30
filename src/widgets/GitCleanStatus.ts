@@ -20,6 +20,7 @@ const DIRTY_SLOT: SymbolSlot = { id: 'symbolDirty', label: 'Dirty', defaultSymbo
 export class GitCleanStatusWidget extends GitStatusWidgetBase {
     getDefaultColor(): string { return 'green'; }
     getDescription(): string { return 'Shows ✓ when the working tree is clean and ✗ when it is dirty'; }
+    getDetails(): string { return '✓ while the work tree has nothing staged, unstaged, untracked or conflicted, ✗ otherwise; raw value shows clean or dirty, and g changes both glyphs. Shows (no git) outside a repository, and nothing when git status fails rather than claiming a clean tree.'; }
     getDisplayName(): string { return 'Git Clean Status'; }
 
     protected renderPreview(item: WidgetItem): string {

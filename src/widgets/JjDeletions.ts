@@ -22,6 +22,7 @@ export class JjDeletionsWidget extends JjWidgetBase<number> {
 
     getDefaultColor(): string { return 'red'; }
     getDescription(): string { return 'Shows jujutsu deletions count'; }
+    getDetails(): string { return 'Lines removed in the working-copy change against its parent, from jj diff --stat, as -10. Shows (no jj) outside a jj repository, and also when jj diff fails or times out, as in a stale workspace, rather than a zero count.'; }
     getDisplayName(): string { return 'JJ Deletions'; }
 
     protected getValue(context: RenderContext): number | null {

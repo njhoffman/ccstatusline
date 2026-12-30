@@ -26,6 +26,7 @@ export class JjChangesWidget extends JjWidgetBase<JjChangeCounts> {
 
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Shows jujutsu changes count (+insertions, -deletions)'; }
+    getDetails(): string { return 'Lines added and removed in the working-copy change against its parent, from jj diff --stat, as (+42,-10). Shows (no jj) outside a jj repository, and also when jj diff fails or times out, as in a stale workspace, rather than zero counts.'; }
     getDisplayName(): string { return 'JJ Changes'; }
 
     protected getValue(context: RenderContext): JjChangeCounts | null {

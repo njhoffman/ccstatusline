@@ -94,6 +94,7 @@ function getMemory(context: RenderContext): { used: number; total: number } {
 export class FreeMemoryWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows system memory usage (used/total)'; }
+    getDetails(): string { return 'System memory in use against the total, as Mem: 12.4G/16G. On macOS in use means active plus wired pages, as htop counts it; elsewhere it is the total less what the system reports free. The number format and threshold colors apply to the used figure.'; }
     getDisplayName(): string { return 'Memory Usage'; }
     getCategory(): string { return 'Environment'; }
     getLabelPrefix(): string { return LABEL; }

@@ -16,6 +16,7 @@ export class GitChangesWidget extends GitLineCountWidget {
 
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Shows git changes count (+insertions, -deletions)'; }
+    getDetails(): string { return 'Lines added and removed in staged and unstaged changes together, as (+42,-10). It counts the whole repository even from a subdirectory; untracked files are not counted, as git diff does not see them. Shows (no git) outside a repository, and the zero state can hide it while there are no changes.'; }
     getDisplayName(): string { return 'Git Changes'; }
 
     protected isZero(changes: GitChangeCounts): boolean {

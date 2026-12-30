@@ -9,6 +9,7 @@ import type {
 export class GitWorktreeNameWidget implements Widget {
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Name of the active worktree'; }
+    getDetails(): string { return 'The name of the worktree Claude Code created for the session (claude --worktree), as Claude Code reports it. Shows nothing outside such a worktree.'; }
     getDisplayName(): string { return 'Git Worktree Name'; }
     getCategory(): string { return 'Git'; }
 

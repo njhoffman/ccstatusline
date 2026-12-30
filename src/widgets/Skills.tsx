@@ -60,6 +60,7 @@ function setListLimit(item: WidgetItem, limit: number): WidgetItem {
 export class SkillsWidget implements Widget {
     getDefaultColor(): string { return 'magenta'; }
     getDescription(): string { return 'Shows Claude Code skill invocations from hook data'; }
+    getDetails(): string { return 'Skills used this session, recorded by hooks ccstatusline adds to Claude Code\'s settings: the last one (Skill: commit), how many uses in all (Skills: 5), or the distinct ones, latest first (Skills: commit, review-pr), with an optional limit (v cycles them). Slash commands you type count too. Shows none until the first, or nothing with the empty state hidden.'; }
     getDisplayName(): string { return 'Skills'; }
     getCategory(): string { return 'Session'; }
     supportsRawValue(): boolean { return true; }

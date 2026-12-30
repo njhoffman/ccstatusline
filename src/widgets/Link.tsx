@@ -81,6 +81,7 @@ function withEmojiPrefix(label: string, rawValue?: boolean): string {
 export class LinkWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Displays a clickable terminal hyperlink using OSC 8'; }
+    getDetails(): string { return 'A clickable link to the http or https URL you set with u, showing your text (e) or else the URL, after a 🔗 that raw value drops. Terminals without OSC 8 hyperlinks show the text alone, and so does an invalid URL.'; }
     getDisplayName(): string { return 'Link'; }
     getCategory(): string { return 'Custom'; }
 

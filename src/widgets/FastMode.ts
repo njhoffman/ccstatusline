@@ -72,6 +72,7 @@ function formatStatus(enabled: boolean, format: FastModeFormat, nerdFont: boolea
 export class FastModeWidget implements Widget {
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Shows whether Claude Code fast mode is on'; }
+    getDetails(): string { return 'Whether Claude Code\'s fast mode is on, as ⚡ on or ⚡ off by default, or an icon with a state dot, on/off or fast on/off (f), with Nerd Font icons (n). The off state hides it while fast mode is off. Shows nothing on Claude Code versions that don\'t report fast mode.'; }
     getDisplayName(): string { return 'Fast Mode'; }
     getCategory(): string { return 'Core'; }
 

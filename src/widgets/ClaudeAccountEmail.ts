@@ -30,6 +30,7 @@ function readClaudeJsonAccountEmail(): string | null {
 export class ClaudeAccountEmailWidget implements Widget {
     getDefaultColor(): string { return 'blue'; }
     getDescription(): string { return 'Displays the email of the currently logged-in Claude account'; }
+    getDetails(): string { return 'The email of the Claude account the usage credentials belong to, looked up from api.anthropic.com once per login, else from Claude Code\'s .claude.json. With several accounts it shows which one this session spends. Shows nothing when the lookup fails for the current login, rather than an address that may be stale.'; }
     getDisplayName(): string { return 'Claude Account Email'; }
     getCategory(): string { return 'Session'; }
     getLabelPrefix(): string { return LABEL; }

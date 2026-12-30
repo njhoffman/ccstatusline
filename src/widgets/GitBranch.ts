@@ -90,6 +90,7 @@ function toggleLink(item: WidgetItem): WidgetItem {
 export class GitBranchWidget implements Widget {
     getDefaultColor(): string { return 'magenta'; }
     getDescription(): string { return 'Shows the current git branch name, or the dotbare repository\'s in a directory dotbare tracks'; }
+    getDetails(): string { return 'The branch checked out in the session\'s directory, after a ⎇ glyph. A detached HEAD (a rebase, bisect or tag checkout) shows its short commit in parentheses, and outside a repository it shows ⎇ (no git); in a directory dotbare tracks it shows the dotbare repository\'s branch in a color of its own. Options: a link to the branch on the origin\'s web page, fish-style abbreviation (feature/team/topic becomes f/t/topic) and a maximum width.'; }
     getDisplayName(): string { return 'Git Branch'; }
     getCategory(): string { return 'Git'; }
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {

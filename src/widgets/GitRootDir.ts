@@ -90,6 +90,7 @@ const IDE_LINK_LABELS: Record<IdeLinkMode, string> = {
 export class GitRootDirWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the git repository root directory name, or the project name in a directory tracked by dotbare, with the subdirectory in parentheses (or alone) when it has its own CLAUDE.md'; }
+    getDetails(): string { return 'The name of the repository\'s top-level directory. When the session is in a subfolder with its own CLAUDE.md, that folder follows in parentheses, my-repo (my-tool), or stands alone, or is left out (s). In a directory dotbare tracks it shows the project\'s name in a color of its own. Options: a link that opens the root in VS Code, Cursor or Zed, and a maximum width. Shows (no git) outside a repository.'; }
     getDisplayName(): string { return 'Git Root Dir'; }
     getCategory(): string { return 'Git'; }
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {

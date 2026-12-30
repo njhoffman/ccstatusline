@@ -9,6 +9,7 @@ import type {
 export class GitWorktreeOriginalBranchWidget implements Widget {
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Git branch checked out before entering the worktree'; }
+    getDetails(): string { return 'The branch checked out before Claude Code moved the session into a worktree of its own (claude --worktree), usually where the work goes back to. Shows nothing outside such a worktree.'; }
     getDisplayName(): string { return 'Git Worktree Original Branch'; }
     getCategory(): string { return 'Git'; }
 

@@ -102,6 +102,7 @@ export class GitPrWidget implements Widget {
 
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows PR/MR info for the current branch (clickable link, status, title)'; }
+    getDetails(): string { return 'The pull request (GitHub, through gh) or merge request (GitLab, through glab) for the current branch: a clickable PR #42, its state (OPEN, APPROVED, CHANGES_REQ, MERGED or CLOSED) and its title, shortened when long. Lookups are cached and refreshed in the background, so a new PR can take a moment to show. Shows (no PR) when there is none; the status and title can each be hidden.'; }
     getDisplayName(): string { return 'Git PR/MR'; }
     getCategory(): string { return 'Git'; }
 

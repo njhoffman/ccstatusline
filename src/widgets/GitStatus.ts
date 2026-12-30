@@ -22,6 +22,7 @@ const UNTRACKED_SLOT: SymbolSlot = { id: 'symbolUntracked', label: 'Untracked', 
 export class GitStatusWidget extends GitStatusWidgetBase {
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Shows git status indicators: + staged, * unstaged, ? untracked, ! conflicts'; }
+    getDetails(): string { return 'Compact flags for the work tree: ! for conflicts, + staged, * unstaged and ? untracked, e.g. +*?. Nothing shows while the tree is clean or git status fails, and (no git) outside a repository. g changes each glyph.'; }
     getDisplayName(): string { return 'Git Status'; }
 
     protected renderPreview(item: WidgetItem): string {

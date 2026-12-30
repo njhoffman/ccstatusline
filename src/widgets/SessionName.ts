@@ -14,6 +14,7 @@ const LABEL = 'Session: ';
 export class SessionNameWidget implements Widget {
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the session name from /rename or the automatic Claude Code title'; }
+    getDetails(): string { return 'The session\'s name: the latest /rename title, or else the title Claude Code generated for it, read from the transcript. Shows nothing until the session has either.'; }
     getDisplayName(): string { return 'Session Name'; }
     getCategory(): string { return 'Session'; }
     getLabelPrefix(): string { return LABEL; }

@@ -49,6 +49,7 @@ function formatMode(mode: string, format: VimFormat, icon: string): string {
 export class VimModeWidget implements Widget {
     getDefaultColor(): string { return 'green'; }
     getDescription(): string { return 'Displays current vim editor mode'; }
+    getDetails(): string { return 'The mode of Claude Code\'s vim input while vim mode is on: v-N for NORMAL and v-I for INSERT by default, or the icon, the letter or the word (f), with a Nerd Font icon (n). Shows nothing while vim mode is off.'; }
     getDisplayName(): string { return 'Vim Mode'; }
     getCategory(): string { return 'Core'; }
 

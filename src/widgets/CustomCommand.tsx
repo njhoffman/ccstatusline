@@ -32,6 +32,7 @@ import { getAdjacentBoundaries } from './shared/text-cursor';
 export class CustomCommandWidget implements Widget {
     getDefaultColor(): string { return 'white'; }
     getDescription(): string { return 'Executes a custom shell command and displays output'; }
+    getDetails(): string { return 'The output of a shell command you set with e, run on every render with Claude Code\'s status JSON on stdin, plus terminal_width. It gets 1 s by default (t) before it shows [Timeout], and a failure shows [Exit: N], [Cmd not found] and the like. w cuts the output to a width, and colors are stripped unless p keeps them. A slow command delays every draw; the Custom Command Cache TTL setting can reuse its output.'; }
     getDisplayName(): string { return 'Custom Command'; }
     getCategory(): string { return 'Custom'; }
 

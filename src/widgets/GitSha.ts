@@ -11,6 +11,7 @@ import {
 export class GitShaWidget extends GitStatusWidgetBase {
     getDefaultColor(): string { return 'brightBlack'; }
     getDescription(): string { return 'Shows short commit hash (SHA)'; }
+    getDetails(): string { return 'The short hash of the commit checked out, e.g. a1b2c3d. A repository without commits yet shows (no commit), and outside a repository it shows (no git).'; }
     getDisplayName(): string { return 'Git SHA'; }
 
     protected renderPreview(): string {
