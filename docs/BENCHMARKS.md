@@ -22,7 +22,13 @@ Each run below is a section, newest first.
   8% at 2, 3-4% at 5, 2% at 10 (2.29.0). Each open session pays it.
 - **Loading only the configured widgets would save little**: a build with only the 15 widgets of
   these settings started about 5 ms faster. Most of what loads is shared code.
-- **The render server takes Node's start out of a draw.** Through `ccstatusline-client`, a draw costs the client's shell and socat plus the server's render: a fifth to a tenth of a new process's CPU, depending on load.
+- **The render server takes Node's start out of a draw.** Through `ccstatusline-client`, a draw
+  costs the client plus the server's render. Where the build could compile `src/ccstatusline-client.c`
+  (Linux with a C compiler, not `CCSTATUSLINE_PORTABLE=1`), the client is one small process at
+  about 1 ms of CPU; the sh script it falls back on, which the portable build ships alone, starts
+  a shell and socat for 11-20 ms. With the server's 8-11 ms render, a draw costs about a tenth of a
+  new process's CPU with the script, and a twentieth to a fortieth with the compiled client
+  (2.34.1 and 2.43.0 runs).
 - **Caching widgets saves at most their render**: every widget together takes about 30 ms of the
   165 ms; the process still starts every time. Measured in 2.32.0 with every widget reusing its
   output (refresh intervals), the widgets phase falls from 124 ms to 16 ms, while the data loaded
@@ -77,6 +83,116 @@ each, which is in the child processes' CPU.
 The git cache's 5 s matched the refresh interval, so about every second draw missed it. Commands
 that read only refs now keep their output while the refs hold still.
 
+## 2026-12-30: ccstatusline 2.43.0
+
+11th Gen Intel(R) Core(TM) i7-1195G7 @ 2.90GHz (8 threads), Node v24.22.0, linux 7.0.0-48-generic. 20 runs a scenario, 4 draws an interval; transcript none.
+
+Taken with `--intervals 1,5 --samples 4` from a git worktree of this repository, so the bench found no
+transcript of its own, at a load average of 25-33 on 8 threads (other sessions linting and testing in
+parallel): the process rows run 3-4 times the quiet 2.34.1 run's, so compare rows within this run.
+The point of the run is the client: `dist/ccstatusline-client` is the compiled one here (statically
+linked), and costs 1.0 ms of CPU a draw against 11 ms for the sh script and socat in the 2.34.1 run.
+The several-sessions row is not comparable with 2.34.1's: under this load each session's git cache
+expired between its draws far more often (2.19 git calls a second against 0.30), and the counting
+shells for them make up most of the child processes' 23.7%; rerun on a quiet machine before reading
+it as a regression.
+
+### What a process costs
+
+| Scenario | Wall (median) | CPU (median) | CPU (p90) | Reaching main |
+| --- | --- | --- | --- | --- |
+| `--version` (Node and the bundle starting) | 519 ms | 362 ms | 437 ms | - |
+| First draw, cold session caches | 1312 ms | 726 ms | 726 ms | 622 ms |
+| Draws back to back | 743 ms | 504 ms | 617 ms | 488 ms |
+| Draws back to back, every widget reusing its output | 562 ms | 464 ms | 549 ms | 360 ms |
+| A draw every 1s | 1098 ms | 569 ms | 691 ms | 598 ms |
+| A draw every 5s | 1332 ms | 579 ms | 616 ms | 937 ms |
+
+### What a refresh interval costs
+
+CPU per draw at that interval, times the draws a minute; one open session.
+
+| Refresh interval | CPU a draw | CPU a minute | One core |
+| --- | --- | --- | --- |
+| 1s | 569 ms | 34.1 s | 56.9% |
+| 5s | 579 ms | 6.9 s | 11.6% |
+
+### Through the render server
+
+Draws back to back through `ccstatusline-client`: the client (the script's sh and socat, or the compiled one), and the server's CPU per draw.
+
+| | Wall (median) | CPU a draw | One core at 1s |
+| --- | --- | --- | --- |
+| A new process each draw | 743 ms | 504 ms | 50.4% |
+| ccstatusline-client and the server | 26 ms | 1.0 ms + 11 ms = 11 ms | 1.1% |
+
+### Several sessions
+
+6 idle sessions, each in its own clone of this repository and redrawing every 5s, through one render server: 145 draws in 120 s. Counting the processes starts a shell for each, which is in their CPU.
+
+| git calls a second | tmux calls a second | Server, one core | Its child processes, one core |
+| --- | --- | --- | --- |
+| 2.19 | 0.03 | 2.1% | 23.7% |
+
+### Widgets reusing their output
+
+Draws back to back with every widget on an hour's refresh interval (refreshSeconds 3600), so each shows its last output; what is left is Node starting and the data every draw loads before any widget renders.
+
+| Phase | Every widget renders | Every widget reuses |
+| --- | --- | --- |
+| Reaching main (Node, bundle) | 488 ms | 360 ms |
+| stdin | 24 ms | 17 ms |
+| parse | 21 ms | 19 ms |
+| settings | 27 ms | 30 ms |
+| data | 8.5 ms | 6.5 ms |
+| context | 4.1 ms | 2.8 ms |
+| widgets | 55 ms | 39 ms |
+| layout | 10 ms | 12 ms |
+| Total to the last line | 673 ms | 511 ms |
+| CPU a draw | 504 ms | 464 ms |
+
+### Where a draw's time goes
+
+Medians over the draws after the first; the first draw's in the last column.
+
+| Phase | Median | First draw |
+| --- | --- | --- |
+| Reaching main (Node, bundle) | 555 ms | 622 ms |
+| stdin | 26 ms | 52 ms |
+| parse | 22 ms | 25 ms |
+| settings | 31 ms | 70 ms |
+| data | 8.9 ms | 4.2 ms |
+| context | 4.1 ms | 2.7 ms |
+| widgets | 67 ms | 451 ms |
+| layout | 11 ms | 5.4 ms |
+| Total to the last line | 728 ms | 1232 ms |
+
+### Widgets
+
+Each widget's render (data the whole draw shares, such as the transcript scan and usage, is in the data phase). Slowest first.
+
+| Widget | Median | p90 | Max | First draw |
+| --- | --- | --- | --- | --- |
+| git-root-dir | 14 ms | 89 ms | 89 ms | 47 ms |
+| test-progress | 12 ms | 52 ms | 87 ms | 36 ms |
+| project-version | 8.5 ms | 105 ms | 105 ms | 134 ms |
+| weekly-usage | 3.5 ms | 11 ms | 11 ms | 11 ms |
+| remote-control-status | 3.2 ms | 21 ms | 21 ms | 17 ms |
+| git-branch | 3.1 ms | 38 ms | 38 ms | 20 ms |
+| git-ahead-behind | 2.2 ms | 48 ms | 48 ms | 50 ms |
+| git-ci-status | 2.2 ms | 39 ms | 39 ms | 19 ms |
+| ssh-status | 1.9 ms | 14 ms | 14 ms | 0.8 ms |
+| context-percentage | 1.9 ms | 3.7 ms | 3.7 ms | 29 ms |
+| weekly-reset-timer | 0.9 ms | 1.5 ms | 1.5 ms | 4.9 ms |
+| cache-hit-rate | 0.8 ms | 2.5 ms | 2.5 ms | 1.2 ms |
+| reset-timer | 0.8 ms | 3.2 ms | 3.2 ms | 24 ms |
+| current-working-dir | 0.6 ms | 0.8 ms | 0.8 ms | 0.3 ms |
+| model | 0.6 ms | 9.4 ms | 9.4 ms | 0.8 ms |
+| session-usage | 0.5 ms | 1.1 ms | 1.1 ms | 0.8 ms |
+| total-speed | 0.4 ms | 0.7 ms | 0.7 ms | 7.9 ms |
+| vim-mode | 0.3 ms | 0.5 ms | 3.6 ms | 0.2 ms |
+| session-name | 0.1 ms | 0.2 ms | 0.2 ms | 0.0 ms |
+
 ## 2026-12-11: ccstatusline 2.34.1 (before its version bump)
 
 11th Gen Intel(R) Core(TM) i7-1195G7 @ 2.90GHz (8 threads), Node v24.22.0, linux 7.0.0-48-generic. 20 runs a scenario, 4 draws an interval; transcript 1.5 MB.
@@ -103,7 +219,7 @@ CPU per draw at that interval, times the draws a minute; one open session.
 
 ### Through the render server
 
-Draws back to back through `ccstatusline-client`: the client's own processes (sh, socat), and the server's CPU per draw.
+Draws back to back through `ccstatusline-client`, then the sh script: the client's own processes (sh, socat), and the server's CPU per draw.
 
 | | Wall (median) | CPU a draw | One core at 1s |
 | --- | --- | --- | --- |
@@ -205,7 +321,7 @@ CPU per draw at that interval, times the draws a minute; one open session.
 
 ### Through the render server
 
-Draws back to back through `ccstatusline-client`: the client's own processes (sh, socat), and the server's CPU per draw.
+Draws back to back through `ccstatusline-client`, then the sh script: the client's own processes (sh, socat), and the server's CPU per draw.
 
 | | Wall (median) | CPU a draw | One core at 1s |
 | --- | --- | --- | --- |
@@ -274,7 +390,7 @@ A short run (10 draws each way) while other work held the load average at about 
 
 ### Draws back to back
 
-Draws back to back through `ccstatusline-client`: the client's own processes (sh, socat), and the server's CPU per draw.
+Draws back to back through `ccstatusline-client`, then the sh script: the client's own processes (sh, socat), and the server's CPU per draw.
 
 | | Wall (median) | CPU a draw | One core at 1s |
 | --- | --- | --- | --- |
