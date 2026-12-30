@@ -63,12 +63,14 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
     let dir: string;
     let socketPath: string;
     let server: net.Server | null;
+    let connections: Set<net.Socket>;
     let received: RenderRequest[];
 
     beforeEach(() => {
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccsl-client-')));
         socketPath = path.join(dir, 'server.sock');
         server = null;
+        connections = new Set();
         received = [];
         // Stands in for node running dist/ccstatusline.js
         fs.writeFileSync(path.join(dir, 'entry.sh'), [
@@ -80,17 +82,41 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
 
     afterEach(async () => {
         if (server) {
+            // close() waits for every connection to end, and a server that never
+            // reads (busy) or never ends its answer (stops partway) leaves its side
+            // open: a paused socket does not see the client's end
+            for (const connection of connections) {
+                connection.destroy();
+            }
             const closing = server;
-            await new Promise<void>((resolve) => {
-                closing.close(() => { resolve(); });
+            await new Promise<void>((resolve, reject) => {
+                const stuck = setTimeout(() => {
+                    reject(new Error(`test server still had ${connections.size} connection(s) after 2 s`));
+                }, 2000);
+                closing.close(() => {
+                    clearTimeout(stuck);
+                    resolve();
+                });
             });
         }
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
+    // Listens on the socket with handle() for each connection, keeping each
+    // connection until it closes so afterEach can end those still open
+    async function listen(handle: (connection: net.Socket) => void): Promise<void> {
+        const listening = net.createServer((connection) => {
+            connections.add(connection);
+            connection.on('close', () => { connections.delete(connection); });
+            handle(connection);
+        });
+        server = listening;
+        await new Promise<void>((resolve) => { listening.listen(socketPath, resolve); });
+    }
+
     // A server that answers each request with what answer() gives
     async function startServer(answer: string): Promise<void> {
-        server = net.createServer((connection) => {
+        await listen((connection) => {
             const chunks: Buffer[] = [];
             connection.on('data', (chunk: Buffer) => {
                 chunks.push(chunk);
@@ -101,8 +127,6 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
                 }
             });
         });
-        const listening = server;
-        await new Promise<void>((resolve) => { listening.listen(socketPath, resolve); });
     }
 
     function runClient(args: string[], input: string, env: Record<string, string> = {}): Promise<Run & { pid: number | undefined }> {
@@ -171,9 +195,7 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
 
     it('draws itself when a busy server doesn\'t answer in time, without starting another', async () => {
         // Listens, but is still drawing another session's status line
-        server = net.createServer(() => undefined);
-        const listening = server;
-        await new Promise<void>((resolve) => { listening.listen(socketPath, resolve); });
+        await listen(() => undefined);
 
         const started = Date.now();
         const run = await runClient([], '{}', { CCSTATUSLINE_CLIENT_TIMEOUT: '0.3' });
@@ -215,9 +237,7 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
     });
 
     it.skipIf(kind === 'script')('draws itself when the server stops partway through its answer', async () => {
-        server = net.createServer((connection) => { connection.write('ok\nhalf'); });
-        const listening = server;
-        await new Promise<void>((resolve) => { listening.listen(socketPath, resolve); });
+        await listen((connection) => { connection.write('ok\nhalf'); });
 
         const run = await runClient([], '{}', { CCSTATUSLINE_CLIENT_TIMEOUT: '0.3' });
         expect(run.stdout).toBe('ccstatusline :{}');
