@@ -232,7 +232,7 @@ Environment:
                                width minus 5 columns
   CCSTATUSLINE_MAX_WIDTH       The widest a line gets, in columns, over the
                                maxLineWidth setting: flex separators fill only
-                               up to it
+                               up to it; 0 is no limit, whatever the setting
   CCSTATUSLINE_CONTEXT_WINDOW_SIZE
                                The context window size in tokens, over the size
                                Claude Code reports

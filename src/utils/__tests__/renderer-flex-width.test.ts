@@ -697,4 +697,15 @@ describe('maximum line width', () => {
         process.env.CCSTATUSLINE_MAX_WIDTH = '0';
         expect(getMaxLineWidth({ maxLineWidth: 0 })).toBeNull();
     });
+
+    it('takes CCSTATUSLINE_MAX_WIDTH=0 as no limit, over a limit in the setting', () => {
+        process.env.CCSTATUSLINE_MAX_WIDTH = '0';
+        expect(getMaxLineWidth({ maxLineWidth: 80 })).toBeNull();
+        expect(stripSgrCodes(renderLine([left, flex, right], { maxLineWidth: 30 }, { terminalWidth: 60 }))).toBe(`LEFT${' '.repeat(55 - 9)}RIGHT`);
+
+        process.env.CCSTATUSLINE_MAX_WIDTH = '';
+        expect(getMaxLineWidth({ maxLineWidth: 80 })).toBe(80);
+        process.env.CCSTATUSLINE_MAX_WIDTH = '-3';
+        expect(getMaxLineWidth({ maxLineWidth: 80 })).toBe(80);
+    });
 });

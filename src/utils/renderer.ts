@@ -123,14 +123,19 @@ const RESERVED_COLUMNS = 5;
 
 /**
  * The widest a line may be, in columns, or null for no limit:
- * CCSTATUSLINE_MAX_WIDTH when it holds a positive number, else the
- * maxLineWidth setting (0 is no limit).
+ * CCSTATUSLINE_MAX_WIDTH when it holds a number (0 is no limit, whatever the
+ * setting), else the maxLineWidth setting (0 is no limit).
  */
 export function getMaxLineWidth(settings: Pick<Settings, 'maxLineWidth'>): number | null {
     const envRaw = process.env.CCSTATUSLINE_MAX_WIDTH;
-    const fromEnv = envRaw ? parsePositiveInteger(envRaw) : null;
-    if (fromEnv !== null) {
-        return fromEnv;
+    if (envRaw) {
+        if (Number.parseInt(envRaw, 10) === 0) {
+            return null;
+        }
+        const fromEnv = parsePositiveInteger(envRaw);
+        if (fromEnv !== null) {
+            return fromEnv;
+        }
     }
     const setting = settings.maxLineWidth;
     return setting > 0 ? setting : null;

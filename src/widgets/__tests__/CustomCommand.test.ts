@@ -207,8 +207,18 @@ describe('CustomCommandWidget', () => {
         }
     });
 
-    it('includes terminal_width in the JSON piped to the command', () => {
-        expect(renderParsed(142).terminal_width).toBe(142);
+    it('includes the width the line is laid out in as terminal_width in the JSON piped to the command', () => {
+        // The terminal's width less the 5 columns kept free at its right edge
+        expect(renderParsed(142).terminal_width).toBe(137);
+    });
+
+    it('passes the maximum line width as terminal_width when it is narrower than the terminal', () => {
+        const capped = (terminalWidth: number | null) => JSON.parse(widget.render(createItem(), createContext(terminalWidth), { ...settings, maxLineWidth: 100 }) ?? '{}') as Record<string, unknown>;
+
+        expect(capped(200).terminal_width).toBe(100);
+        expect(capped(60).terminal_width).toBe(55);
+        // The cap stands in for a width that can't be detected, as it does for the line
+        expect(capped(null).terminal_width).toBe(100);
     });
 
     it('still passes through the existing data fields', () => {
@@ -226,7 +236,7 @@ describe('CustomCommandWidget', () => {
 
         const output = widget.render(createItem(), context, settings);
 
-        expect(JSON.parse(output ?? '{}')).toEqual({ ...rawData, terminal_width: 142 });
+        expect(JSON.parse(output ?? '{}')).toEqual({ ...rawData, terminal_width: 137 });
     });
 
     it('omits terminal_width when the width is unknown', () => {

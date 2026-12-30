@@ -15,6 +15,10 @@ import {
 } from '../utils/ansi';
 import { runCustomCommand } from '../utils/custom-command';
 import { shouldInsertInput } from '../utils/input-guards';
+import {
+    getMaxLineWidth,
+    resolveEffectiveTerminalWidth
+} from '../utils/renderer';
 
 import { BlinkingCursor } from './shared/BlinkingCursor';
 import {
@@ -66,9 +70,12 @@ export class CustomCommandWidget implements Widget {
             return item.commandPath ? `[cmd: ${item.commandPath.substring(0, 20)}${item.commandPath.length > 20 ? '...' : ''}]` : '[No command]';
         } else if (item.commandPath && context.data) {
             const payload = context.rawData ?? context.data;
+            // The width the line is laid out in, so a command that fills or
+            // right-aligns stays inside the maximum line width
+            const lineWidth = resolveEffectiveTerminalWidth(context.terminalWidth ?? null, getMaxLineWidth(settings));
             const jsonInput = JSON.stringify(
-                typeof context.terminalWidth === 'number'
-                    ? { ...payload, terminal_width: context.terminalWidth }
+                typeof lineWidth === 'number'
+                    ? { ...payload, terminal_width: lineWidth }
                     : payload
             );
             const result = runCustomCommand({
@@ -77,7 +84,7 @@ export class CustomCommandWidget implements Widget {
                 timeoutMs: item.timeout ?? 1000,
                 ttlSeconds: context.customCommandCacheTtlSeconds,
                 sessionId: context.data.session_id,
-                terminalWidth: context.terminalWidth
+                terminalWidth: lineWidth
             });
 
             if (result.status === 'failed') {

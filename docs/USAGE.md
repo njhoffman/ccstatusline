@@ -121,7 +121,7 @@ Flex separators expand against the detected width in both regular and Powerline 
 
 ### Maximum line width
 
-On a wide terminal, flex separators can leave a gap wide enough to lose the right-hand widgets. **Max Line Width** under **Configure Status Line** caps every line at a number of columns: flex separators fill only up to it, and a longer line is truncated there. A terminal narrower than the cap still wins, with its 5 columns of padding. In `settings.json` it is `maxLineWidth` (`0-9999`; `0`, the default, is no limit), and `CCSTATUSLINE_MAX_WIDTH` overrides it:
+On a wide terminal, flex separators can leave a gap wide enough to lose the right-hand widgets. **Max Line Width** under **Configure Status Line** caps every line at a number of columns: flex separators fill only up to it, and a longer line is truncated there. A terminal narrower than the cap still wins, with its 5 columns of padding. In `settings.json` it is `maxLineWidth` (`0-9999`; `0`, the default, is no limit), and `CCSTATUSLINE_MAX_WIDTH` overrides it, `0` there turning a configured limit off:
 
 ```bash
 CCSTATUSLINE_MAX_WIDTH=140 ccstatusline
@@ -600,7 +600,7 @@ Execute shell commands and display their output dynamically:
 
 - Runs whenever Claude Code updates the status line by default; optionally reuse output with **Custom Command Cache TTL** under **Configure Status Line** (`customCommandCacheTtlSeconds`, `0-60` seconds, default `0`)
 - Receives the full Claude Code JSON data via stdin (model info, session ID, transcript path, etc.)
-- Also includes `terminal_width` — the detected terminal width in columns, added by ccstatusline (omitted when it can't be determined) — so scripts can adapt their output to the available space
+- Also includes `terminal_width` — the width the status line is laid out in, added by ccstatusline: the detected terminal width less its 5 columns of padding, and no more than the [maximum line width](#maximum-line-width) (the maximum alone when the terminal's width can't be determined; omitted when neither is known) — so scripts can adapt their output to the available space
 - Displays command output inline in your status line
 - Configurable timeout (default: 1000ms)
 - Optional max-width truncation
