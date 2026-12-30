@@ -72,3 +72,55 @@ describe('ModelWidget', () => {
         });
     });
 });
+
+describe('ModelWidget context suffix', () => {
+    const widget = new ModelWidget();
+    const OPUS_1M = makeContext({ data: { model: { id: 'claude-opus-4-6[1m]', display_name: 'Opus 4.6 (1M context)' } } });
+    const SONNET_200K = makeContext({ data: { model: { id: 'claude-sonnet-4-6', display_name: 'Sonnet 4.6 (200K context)' } } });
+    const PLAIN = makeContext({ data: { model: { id: 'claude-opus-4-6', display_name: 'Opus 4.6' } } });
+    const withSuffix = (suffix: string): WidgetItem => ({ ...ITEM, metadata: { contextSuffix: suffix } });
+
+    it('strips the suffix by default', () => {
+        expect(widget.render(ITEM, OPUS_1M, DEFAULT_SETTINGS)).toBe('Model: Opus 4.6');
+    });
+
+    it('shortens the suffix to its size', () => {
+        expect(widget.render(withSuffix('short'), OPUS_1M, DEFAULT_SETTINGS)).toBe('Model: Opus 4.6 1M');
+        expect(widget.render(withSuffix('short'), SONNET_200K, DEFAULT_SETTINGS)).toBe('Model: Sonnet 4.6 200K');
+        expect(widget.render({ ...withSuffix('short'), rawValue: true }, OPUS_1M, DEFAULT_SETTINGS)).toBe('Opus 4.6 1M');
+        expect(widget.render(withSuffix('short'), PLAIN, DEFAULT_SETTINGS)).toBe('Model: Opus 4.6');
+        expect(widget.render(withSuffix('short'), makeContext({ data: { model: 'Opus 4.6 (beta)' } }), DEFAULT_SETTINGS)).toBe('Model: Opus 4.6 beta');
+    });
+
+    it('keeps the full name when chosen', () => {
+        expect(widget.render(withSuffix('full'), OPUS_1M, DEFAULT_SETTINGS)).toBe('Model: Opus 4.6 (1M context)');
+        expect(widget.render(withSuffix('full'), PLAIN, DEFAULT_SETTINGS)).toBe('Model: Opus 4.6');
+    });
+
+    it('cycles strip, short and full, storing nothing for the default', () => {
+        const short = widget.handleEditorAction('cycle-context-suffix', ITEM);
+        const full = widget.handleEditorAction('cycle-context-suffix', short ?? ITEM);
+        const strip = widget.handleEditorAction('cycle-context-suffix', full ?? ITEM);
+
+        expect(short?.metadata).toEqual({ contextSuffix: 'short' });
+        expect(full?.metadata).toEqual({ contextSuffix: 'full' });
+        expect(strip?.metadata).toBeUndefined();
+        expect(widget.handleEditorAction('unknown', ITEM)).toBeNull();
+        expect(widget.getCustomKeybinds().map(keybind => keybind.key)).toEqual(['c']);
+    });
+
+    it('names the mode in the item list and the preview', () => {
+        expect(widget.getEditorDisplay(ITEM).modifierText).toBeUndefined();
+        expect(widget.getEditorDisplay(withSuffix('short')).modifierText).toBe('(short context suffix)');
+        expect(widget.getEditorDisplay(withSuffix('full')).modifierText).toBe('(full name)');
+        expect(widget.getEditorDisplay(withSuffix('bogus')).modifierText).toBeUndefined();
+        expect(widget.render(ITEM, { isPreview: true }, DEFAULT_SETTINGS)).toBe('Model: Claude');
+        expect(widget.render(withSuffix('short'), { isPreview: true }, DEFAULT_SETTINGS)).toBe('Model: Claude 1M');
+        expect(widget.render(withSuffix('full'), { isPreview: true }, DEFAULT_SETTINGS)).toBe('Model: Claude (1M context)');
+    });
+
+    it('describes a current model', () => {
+        expect(widget.getDescription()).not.toContain('3.5');
+        expect(widget.getDetails()).toContain('(1M context)');
+    });
+});

@@ -12,15 +12,11 @@ import {
 } from '../../utils/widgets';
 
 // Widgets being reworked on other branches, which bring their own details
-// text: Model, Cache Misses, Cache Hit Rate, Spend Limit Amount, Cache Timer,
-// Test Progress, and the timers built on shared/limit-timer-widget.ts. They
+// text: Cache Timer, Test Progress, and the timers built on
+// shared/limit-timer-widget.ts. They
 // may go without details until those branches land; details they do have must
 // still say something.
 const DETAILS_FROM_OTHER_BRANCHES: ReadonlySet<WidgetItemType> = new Set<WidgetItemType>([
-    'model',
-    'cache-misses',
-    'cache-hit-rate',
-    'spend-limit-amount',
     'cache-timer',
     'test-progress',
     'block-limit-timer',
