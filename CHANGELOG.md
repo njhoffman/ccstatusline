@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.41.3] - 2026-12-29
+
 ### Fixed
 
 - Settings this version doesn't know (from a newer release, or a setting an upstream merge dropped) survive a save from the TUI instead of being deleted, in `settings.json` and in each widget. A file written by a newer ccstatusline is backed up beside it (`settings.json.v<version>.bak`) before the first save over it, and the TUI says so. Importing a config still takes only the settings this version knows.
