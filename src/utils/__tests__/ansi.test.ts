@@ -236,8 +236,8 @@ describe('closeSgrAttributes', () => {
         expect(closeSgrAttributes('\x9b3mX')).toBe('\x9b3mX\x1b[22;23;24;25;27;28;29m');
     });
 
-    it('leaves plain text, and text ending in a reset, as it is', () => {
-        for (const text of ['plain', '\x1b[1mX\x1b[0m', '\x1b[1mX\x1b[m', '\x9b1mX\x9b0m']) {
+    it('leaves text that leaves no attribute on as it is, colors included', () => {
+        for (const text of ['plain', '\x1b[1mX\x1b[0m', '\x1b[1mX\x1b[m', '\x9b1mX\x9b0m', '\x9b31mred\x9b39m text', '\x1b[38;5;4mX', '\x1b[38;2;1;2;3mX', '\x1b[1mX\x1b[22m']) {
             expect(closeSgrAttributes(text)).toBe(text);
         }
     });

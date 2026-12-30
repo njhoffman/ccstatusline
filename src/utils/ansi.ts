@@ -460,18 +460,37 @@ export function stripSgrCodes(text: string): string {
 // Bold, dim, italic, underline, blink, inverse, hidden and strikethrough off:
 // the colors stay, for the renderer to close as it does every widget's
 const SGR_ATTRIBUTES_OFF = '\x1b[22;23;24;25;27;28;29m';
-const ENDS_IN_RESET = /(?:\x1b\[|\x9b)0*m$/;
+const SGR_ATTRIBUTE_ON = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 21]);
+
+// Whether the SGR codes in the text leave an attribute (not a color) on
+function leavesSgrAttributeOn(text: string): boolean {
+    let on = false;
+    for (const match of text.matchAll(SGR_REGEX)) {
+        const params = match[0].replace(/^(?:\x1b\[|\x9b)/, '').slice(0, -1).split(/[;:]/).map(param => param === '' ? 0 : Number(param));
+        for (let i = 0; i < params.length; i++) {
+            const param = params[i] ?? 0;
+            if (param === 38 || param === 48 || param === 58) {
+                // A color's own numbers: 5;N, or 2;R;G;B
+                i += params[i + 1] === 5 ? 2 : params[i + 1] === 2 ? 4 : 1;
+            } else if (param === 0) {
+                on = false;
+            } else if (SGR_ATTRIBUTE_ON.has(param)) {
+                on = true;
+            } else if (param >= 22 && param <= 29) {
+                on = false;
+            }
+        }
+    }
+    return on;
+}
 
 /**
  * Text of the user's own (a command's output, custom text) that styles itself
  * may leave bold or underline on, which would run into the rest of the line:
- * turn them off after it unless it ends in a reset.
+ * turn them off after it.
  */
 export function closeSgrAttributes(text: string): string {
-    if (stripSgrCodes(text) === text || ENDS_IN_RESET.test(text)) {
-        return text;
-    }
-    return `${text}${SGR_ATTRIBUTES_OFF}`;
+    return leavesSgrAttributeOn(text) ? `${text}${SGR_ATTRIBUTES_OFF}` : text;
 }
 
 // What an SGR parameter does to an attribute: clears it, sets it, or leaves

@@ -10,7 +10,6 @@ import type {
     WidgetEditorProps,
     WidgetItem
 } from '../types/Widget';
-
 import { closeSgrAttributes } from '../utils/ansi';
 
 import { MERGE_TARGET_HIDDEN_HIDEABLE_STATE } from './shared/hideable';
