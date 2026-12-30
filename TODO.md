@@ -197,6 +197,8 @@ Sections 9 to 13 come from a full review on 2026-12-29. Upstream links and npm o
   Model.ts:31 strips `(1M context)`: a toggle to keep it, or a short `1M`.
 - [x] **JJ placeholders mix `no jj` and `(no jj)`.** (p3) [bug] (added 2026-12-29) (done 2026-12-30 00:04) The git widgets now all use parenthesized placeholders (`(no git)`, `(no remote)`, `(no upstream)`); the JJ widgets still mix both styles. Bring them in line.
 - [ ] **Spend limit figures stay after their reset.** (p3) [bug] (added 2026-12-30) rollOverResetWindows (src/utils/usage-windows.ts) rolls over only the session and weekly windows, so once `rate_limits.spend_limit.resets_at` passes, Spend Limit Reset Timer reads `reset` while Spend Limit Usage and Spend Limit Amount keep the old spend. Roll the spend window over the same way (0 and `reset`).
+- [ ] **Project Version shows `no version` without parentheses.** (p3) [bug] (added 2026-12-30) src/widgets/ProjectVersion.ts:68 (NO_VERSION_TEXT); the git and jj placeholders are all parenthesized now (`(no git)`, `(no jj)`). Use `(no version)`. It is hidden by default (the `none` hide state), so only users who turned that off see it.
+- [ ] **Git Is Fork shows `isFork: false` when not a fork.** (p3) [bug] (added 2026-12-30) src/widgets/GitIsFork.ts:72 renders a debug-looking `isFork: false` (raw `false`) where the fork case shows `⑂`. Decide the not-a-fork display: a parenthesized placeholder like `(no fork)`, or nothing by default with a hide state, as the other widgets do.
 
 ## 12. TUI and CLI (2026-12-29)
 
