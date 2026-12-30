@@ -422,7 +422,8 @@ describe('completion data', () => {
         ['ccstatusline help widget ', { widgets: widgetRows().map(([type]) => type).sort() }],
         ['ccstatusline doctor -', { options: ['--help', '--prune', '-h'] }],
         ['ccstatusline --test-view ', { views: TOPICS.filter(t => t.usage[0]?.includes('--test-view')).map(t => t.name).sort() }],
-        ['ccstatusline --test-view right -', { options: ['--global', '-t'] }]
+        ['ccstatusline --test-view right -', { options: ['--global', '-t'] }],
+        ['ccstatusline --test-view=right -', { options: ['--global', '-t'] }]
     ] as const)('zsh completes "%s" in groups of their own', (line, want) => {
         expect(offeredByTag(line)).toEqual(want);
     }, 20000);
@@ -630,7 +631,7 @@ describe('a reader that goes before the output', () => {
             const result = spawnSync('bash', ['-c', '(sleep 0.5; exec "$@") | true; exit "${PIPESTATUS[0]}"', 'bash', process.execPath, entry, ...args], {
                 encoding: 'utf-8',
                 timeout: 20000,
-                env: { ...process.env, HOME: home, NO_COLOR: '1', CLAUDE_CONFIG_DIR: path.join(home, '.claude') }
+                env: { ...process.env, HOME: home, NO_COLOR: '1', CLAUDE_CONFIG_DIR: path.join(home, '.claude'), XDG_BIN_HOME: path.join(home, 'bin') }
             });
             expect(result.stderr).toBe('');
             // doctor's own status: the scratch home has no install

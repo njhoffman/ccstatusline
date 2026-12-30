@@ -157,7 +157,7 @@ export function renderZsh(): string {
         '  fi',
         '  # past --test-view and its view: the switches that go with it, or a view',
         '  integer view=${words[(I)--test-view(|=*)]}',
-        '  if (( view )) && { (( view < CURRENT - 1 )) || [[ ${words[view]} == --test-view=* && view < CURRENT ]] }; then',
+        '  if (( view )) && { (( view < CURRENT - 1 )) || { [[ ${words[view]} == --test-view=* ]] && (( view < CURRENT )) } }; then',
         '    if [[ ${words[CURRENT-1]} == -t ]]; then',
         `      ${panesFn}`,
         '      return',
