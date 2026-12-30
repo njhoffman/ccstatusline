@@ -26,6 +26,7 @@ extern char **environ;
 #define PROTOCOL "ccstatusline-render 1"
 #define SCRIPT_NAME "ccstatusline-client.sh"
 #define CLIENT_PID_ENV "CCSTATUSLINE_CLIENT_PID"
+#define CLIENT_DEADLINE_ENV "CCSTATUSLINE_CLIENT_DEADLINE"
 
 typedef struct {
     char *data;
@@ -184,6 +185,12 @@ int main(int argc, char **argv) {
     if (server < 0)
         run_script(&input);
     struct timeval timeout = answer_timeout();
+    /* When this client stops waiting, in epoch milliseconds: the server skips
+     * a request still queued then */
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    long long deadline = ((long long)now.tv_sec + timeout.tv_sec) * 1000
+        + ((long long)now.tv_usec + timeout.tv_usec) / 1000;
     setsockopt(server, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
     setsockopt(server, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
     if (connect(server, (struct sockaddr *)&address, sizeof address) < 0) {
@@ -198,12 +205,16 @@ int main(int argc, char **argv) {
     append_field(&request, cwd);
     append_field(&request, config);
     for (char **entry = environ; *entry; entry++)
-        if (**entry && strncmp(*entry, CLIENT_PID_ENV "=", sizeof CLIENT_PID_ENV) != 0)
+        if (**entry && strncmp(*entry, CLIENT_PID_ENV "=", sizeof CLIENT_PID_ENV) != 0
+            && strncmp(*entry, CLIENT_DEADLINE_ENV "=", sizeof CLIENT_DEADLINE_ENV) != 0)
             append_field(&request, *entry);
     /* This process: the server looks for the terminal above it */
     char client_pid[sizeof CLIENT_PID_ENV + 24];
     snprintf(client_pid, sizeof client_pid, "%s=%ld", CLIENT_PID_ENV, (long)getpid());
     append_field(&request, client_pid);
+    char client_deadline[sizeof CLIENT_DEADLINE_ENV + 24];
+    snprintf(client_deadline, sizeof client_deadline, "%s=%lld", CLIENT_DEADLINE_ENV, deadline);
+    append_field(&request, client_deadline);
     append(&request, "", 1);
     append(&request, input.data ? input.data : "", input.length);
     append(&request, "", 1);

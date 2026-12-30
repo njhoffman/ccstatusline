@@ -49,13 +49,34 @@ elif [ -z "$direct" ] && command -v socat >/dev/null 2>&1; then
     answer=
     listening=no
     if [ -S "$sock" ]; then
+        # When this script stops waiting, in epoch milliseconds: the server
+        # skips a request still queued then. date's %N is GNU's; elsewhere the
+        # next whole second, so the deadline errs late, never early.
+        now=$(date +%s%3N 2>/dev/null)
+        case $now in
+            *[!0-9]*) now= ;;
+        esac
+        [ "${#now}" -ge 13 ] || now=$(( ($(date +%s) + 1) * 1000 ))
+        # CCSTATUSLINE_CLIENT_TIMEOUT in milliseconds, without leading zeros
+        # (shell arithmetic reads those as octal)
+        seconds=${wait%%.*}
+        while case $seconds in 0?*) true ;; *) false ;; esac; do seconds=${seconds#0}; done
+        case $wait in
+            *[!0-9.]* | *.*.* | . | '') wait_ms=2000 ;;
+            *.*)
+                fraction=${wait#*.}000
+                fraction=${fraction%"${fraction#???}"}
+                wait_ms=$(( ${seconds:-0} * 1000 + 1$fraction - 1000 ))
+                ;;
+            *) wait_ms=$(( seconds * 1000 )) ;;
+        esac
         # socat's -T ends the wait once the server has been quiet that long, and
         # it exits 0 then; it fails when nothing listens on the socket
         answer=$(
             {
                 printf 'ccstatusline-render 1\0%s\0%s\0' "$(pwd -P)" "$config"
                 # This script's pid: the server looks for the terminal above it
-                env -0 "CCSTATUSLINE_CLIENT_PID=$$"
+                env -0 "CCSTATUSLINE_CLIENT_PID=$$" "CCSTATUSLINE_CLIENT_DEADLINE=$((now + wait_ms))"
                 printf '\0%s\0' "$input"
             } | socat -T "$wait" - "UNIX-CONNECT:$sock,shut-none" 2>/dev/null
             printf 'x%s' "$?"
