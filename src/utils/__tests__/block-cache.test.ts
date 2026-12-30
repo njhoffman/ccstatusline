@@ -202,6 +202,23 @@ describe('Block Cache Functions', () => {
             expect(parsed.startTime).toBe(secondDate.toISOString());
             expect(parsed.configDir).toBe(path.resolve(configDir));
         });
+
+        it('replaces the cache file rather than rewriting it under a reader', () => {
+            const configDir = path.join(tempDir, '.claude-profile-a');
+            writeBlockCache(new Date('2025-01-26T14:00:00.000Z'), configDir);
+            const cachePath = getBlockCachePath(configDir);
+            const before = fs.readFileSync(cachePath, 'utf-8');
+
+            const reader = fs.openSync(cachePath, 'r');
+            try {
+                writeBlockCache(new Date('2025-01-26T16:00:00.000Z'), configDir);
+                // Another session that opened the old file still reads it whole
+                expect(fs.readFileSync(reader, 'utf-8')).toBe(before);
+            } finally {
+                fs.closeSync(reader);
+            }
+            expect(fs.readdirSync(path.dirname(cachePath))).toEqual([path.basename(cachePath)]);
+        });
     });
 });
 

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { ColorLevelString } from '../types/ColorLevel';
 import type { WidgetItem } from '../types/Widget';
 
+import { writeFileAtomic } from './atomic-write';
 import { getColorAnsiCode } from './colors';
 import { getHttps } from './lazy-https';
 import { isExcludedFromProxy } from './no-proxy';
@@ -240,7 +241,7 @@ function readCachedClaudeStatus(): CachedClaudeStatus | null {
 function writeCachedClaudeStatus(cache: CachedClaudeStatus): void {
     try {
         ensureCacheDirExists();
-        fs.writeFileSync(CACHE_FILE, JSON.stringify(cache));
+        writeFileAtomic(CACHE_FILE, JSON.stringify(cache));
     } catch {
         // Best-effort caching
     }

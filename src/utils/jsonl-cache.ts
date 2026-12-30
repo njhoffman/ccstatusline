@@ -5,12 +5,12 @@ import path from 'node:path';
 
 import type { BlockMetrics } from '../types';
 
+import { writeFileAtomic } from './atomic-write';
 import { withCacheLock } from './cache-lock';
 import { getClaudeConfigDir } from './claude-settings';
 import { getBlockMetrics } from './jsonl-blocks';
 
 const readFileSync = fs.readFileSync;
-const writeFileSync = fs.writeFileSync;
 const mkdirSync = fs.mkdirSync;
 const existsSync = fs.existsSync;
 
@@ -159,7 +159,7 @@ function writeEmptyBlockCache(emptyUntil: Date, configDir = getClaudeConfigDir()
             emptyUntil: emptyUntil.toISOString(),
             configDir: normalizedConfigDir
         };
-        writeFileSync(cachePath, JSON.stringify(cache), 'utf-8');
+        writeFileAtomic(cachePath, JSON.stringify(cache));
     } catch {
         // Silently fail - caching is best-effort
     }
@@ -181,7 +181,7 @@ export function writeBlockCache(startTime: Date, configDir = getClaudeConfigDir(
             startTime: startTime.toISOString(),
             configDir: normalizedConfigDir
         };
-        writeFileSync(cachePath, JSON.stringify(cache), 'utf-8');
+        writeFileAtomic(cachePath, JSON.stringify(cache));
     } catch {
         // Silently fail - caching is best-effort
     }

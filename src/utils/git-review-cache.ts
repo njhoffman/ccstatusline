@@ -9,6 +9,7 @@ import {
     mkdirSync,
     openSync,
     readFileSync,
+    renameSync,
     statSync,
     unlinkSync,
     writeFileSync
@@ -22,6 +23,7 @@ import {
     getVisibleWidth,
     truncateStyledText
 } from './ansi';
+import { writeFileAtomic } from './atomic-write';
 import { resolveExecutable } from './executable-path';
 import { runGit } from './git';
 import {
@@ -188,6 +190,7 @@ export interface GitReviewCacheDeps {
     mkdirSync: typeof mkdirSync;
     openSync: typeof openSync;
     readFileSync: typeof readFileSync;
+    renameSync: typeof renameSync;
     getScriptPath: () => string | undefined;
     spawn: typeof spawn;
     statSync: typeof statSync;
@@ -206,6 +209,7 @@ const DEFAULT_GIT_REVIEW_CACHE_DEPS: GitReviewCacheDeps = {
     mkdirSync,
     openSync,
     readFileSync,
+    renameSync,
     getScriptPath: () => process.argv[1],
     spawn,
     statSync,
@@ -375,7 +379,7 @@ function writeCache(
             checksQueried: data === null || checksQueried,
             commitChecks
         };
-        deps.writeFileSync(cachePath, JSON.stringify(stored), 'utf-8');
+        writeFileAtomic(cachePath, JSON.stringify(stored), {}, deps);
     } catch {
         // Best-effort caching
     }

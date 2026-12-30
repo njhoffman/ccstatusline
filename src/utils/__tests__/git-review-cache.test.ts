@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {
     describe,
     expect,
@@ -27,6 +28,9 @@ interface FakeCacheFile {
 interface PrCacheHarness {
     cacheFiles: Map<string, FakeCacheFile>;
     deps: GitReviewCacheDeps;
+    // Paths written, and renames, in order
+    writes: string[];
+    renames: { from: string; to: string }[];
     execCalls: { args: string[]; cmd: string; cwd?: string; env?: NodeJS.ProcessEnv }[];
     ghDurations: number[];
     ghResponses: (Error | string)[];
@@ -52,6 +56,8 @@ function createHarness(): PrCacheHarness {
     const commitResponses: (Error | string)[] = [];
     let pushedCommit: string | null = null;
     const spawnCalls: { args: string[]; command: string }[] = [];
+    const writes: string[] = [];
+    const renames: { from: string; to: string }[] = [];
     let now = 1_700_000_000_000;
     let currentRef = 'feature/cache-a';
     const tags = new Set<string>();
@@ -166,6 +172,15 @@ function createHarness(): PrCacheHarness {
         },
         now: () => now,
         readFileSync: (filePath => cacheFiles.get(String(filePath))?.content ?? '') as GitReviewCacheDeps['readFileSync'],
+        renameSync: (from, to) => {
+            const file = cacheFiles.get(String(from));
+            if (!file) {
+                throw new Error('ENOENT');
+            }
+            cacheFiles.delete(String(from));
+            cacheFiles.set(String(to), file);
+            renames.push({ from: String(from), to: String(to) });
+        },
         getScriptPath: () => '/app/ccstatusline.js',
         spawn: ((command, args) => {
             spawnCalls.push({
@@ -181,6 +196,7 @@ function createHarness(): PrCacheHarness {
             }
         },
         writeFileSync: (filePath, content) => {
+            writes.push(String(filePath));
             const normalizedContent = typeof content === 'string'
                 ? content
                 : Buffer.isBuffer(content)
@@ -196,6 +212,8 @@ function createHarness(): PrCacheHarness {
     return {
         cacheFiles,
         deps,
+        writes,
+        renames,
         execCalls,
         ghDurations,
         ghResponses,
@@ -466,6 +484,22 @@ describe('git-review-cache', () => {
         expect([...harness.cacheFiles.keys()].some(filePath => filePath.endsWith('.lock'))).toBe(false);
         expect(getCachedGitReviewData('/tmp/repo', {}, harness.deps)?.title).toBe('Background result');
         expect(harness.spawnCalls).toHaveLength(1);
+    });
+
+    it('writes the cache to a temp file renamed over it, so another session never reads it half written', () => {
+        const harness = createHarness();
+        const cachePath = prepareCachePath(harness);
+        harness.ghResponses.push(new Error('no pull request found'));
+        harness.ghResponses.push(new Error('no pull request found'));
+
+        expect(fetchGitReviewData('/tmp/repo', harness.deps)).toBeNull();
+
+        expect(harness.writes).not.toContain(cachePath);
+        expect(harness.renames).toHaveLength(1);
+        expect(harness.renames[0]?.to).toBe(cachePath);
+        expect(harness.writes).toContain(harness.renames[0]?.from);
+        expect(path.dirname(harness.renames[0]?.from ?? '')).toBe(path.dirname(cachePath));
+        expect([...harness.cacheFiles.keys()]).toEqual([cachePath]);
     });
 
     it('returns stale data while scheduling a refresh', () => {

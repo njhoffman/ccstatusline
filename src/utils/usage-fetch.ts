@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import type { AccountEmailResult } from '../types/AccountEmail';
 
+import { writeFileAtomic } from './atomic-write';
 import { withCacheLock } from './cache-lock';
 import { getClaudeConfigDir } from './claude-settings';
 import { getHttps } from './lazy-https';
@@ -761,7 +762,7 @@ function getUsageCredentialsWithBackoff(now: number): UsageCredentials | null {
     if (!credentials) {
         try {
             ensureCacheDirExists();
-            fs.writeFileSync(getUsageFilePath('credentials.lock'), JSON.stringify({ blockedUntil: now + LOCK_MAX_AGE, source }));
+            writeFileAtomic(getUsageFilePath('credentials.lock'), JSON.stringify({ blockedUntil: now + LOCK_MAX_AGE, source }));
         } catch {
             // Ignore lock file errors
         }
@@ -827,7 +828,7 @@ function writeUsageLock(blockedUntil: number, error: UsageLockError): string {
     const contents = JSON.stringify({ blockedUntil, error });
     try {
         ensureCacheDirExists();
-        fs.writeFileSync(getUsageFilePath('lock'), contents);
+        writeFileAtomic(getUsageFilePath('lock'), contents);
     } catch {
         // Ignore lock file errors
     }
@@ -1126,7 +1127,7 @@ export async function fetchUsageData(options: FetchUsageDataOptions = {}): Promi
         // Save to cache
         try {
             ensureCacheDirExists();
-            fs.writeFileSync(getUsageFilePath('json'), JSON.stringify({ ...usageData, tokenHash: cacheIdentity?.preferredHash }));
+            writeFileAtomic(getUsageFilePath('json'), JSON.stringify({ ...usageData, tokenHash: cacheIdentity?.preferredHash }));
         } catch {
             // Ignore cache write errors
         }
@@ -1198,7 +1199,7 @@ function storeUsageAccountEntry(entry: UsageAccountEntry): void {
     try {
         ensureCacheDirExists();
         withCacheLock(USAGE_ACCOUNT_CACHE_FILE, () => {
-            fs.writeFileSync(USAGE_ACCOUNT_CACHE_FILE, JSON.stringify(withUsageAccountEntry(readUsageAccountEntries(), entry)));
+            writeFileAtomic(USAGE_ACCOUNT_CACHE_FILE, JSON.stringify(withUsageAccountEntry(readUsageAccountEntries(), entry)));
         });
     } catch {
         // Not kept, so the next render looks it up again
@@ -1331,7 +1332,7 @@ function writeAccountEmailLock(tokenHash: string, blockedUntil: number): void {
     try {
         ensureCacheDirExists();
         const deadline = Math.max(blockedUntil, readAccountEmailBackoff(tokenHash, Math.floor(Date.now() / 1000)));
-        fs.writeFileSync(getAccountEmailPath(tokenHash, 'lock'), JSON.stringify({ blockedUntil: deadline, tokenHash }));
+        writeFileAtomic(getAccountEmailPath(tokenHash, 'lock'), JSON.stringify({ blockedUntil: deadline, tokenHash }));
     } catch {
         // Ignore lock file errors
     }
