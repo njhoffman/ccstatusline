@@ -395,7 +395,7 @@ describe('App with a status line command it doesn\'t recognize as installed', ()
             await pressKey(rendered, KEYS.enter, 'Enter custom command cache TTL in seconds (0-60): 0s');
             await pressKey(rendered, '7', 'Enter custom command cache TTL in seconds (0-60): 07s');
             await pressKey(rendered, KEYS.enter, '✓ Custom command cache TTL updated');
-            await pressKey(rendered, KEYS.ctrlS, '✓ Configuration saved');
+            await pressKey(rendered, KEYS.ctrlS, '✓ Saved: 1 setting changed');
 
             const saved = JSON.parse(fs.readFileSync(sandbox.settingsPath, 'utf-8')) as { customCommandCacheTtlSeconds: number };
             expect(saved.customCommandCacheTtlSeconds).toBe(7);
@@ -522,7 +522,7 @@ describe('App after a global update run from the TUI', () => {
             expect(runUpdate).toHaveBeenCalledOnce();
             expect(rendered.getFrame()).not.toContain('Pinned Install Version Mismatch');
 
-            await pressKey(rendered, KEYS.ctrlS, '✓ Configuration saved');
+            await pressKey(rendered, KEYS.ctrlS, '✓ Saved: ');
             const saved = JSON.parse(fs.readFileSync(sandbox.settingsPath, 'utf-8')) as {
                 colorLevel: number;
                 installation: InstallationMetadata;
@@ -629,7 +629,7 @@ describe('App live label preview', () => {
             await pressKey(rendered, ' ', '7d Claude');
             await pressKey(rendered, KEYS.enter, 'Edit Line 2');
             expect(rendered.getFrame()).toContain('7d Claude');
-            await pressKey(rendered, KEYS.ctrlS, '✓ Configuration saved');
+            await pressKey(rendered, KEYS.ctrlS, '✓ Saved: ');
             expect(JSON.parse(fs.readFileSync(sandbox.settingsPath, 'utf-8'))).toMatchObject({ lines: [initial.lines[0], [{ id: 'model', metadata: { label: '7d ' } }]] });
 
             await pressKey(rendered, 'e', '(default: "Model: ")');
@@ -956,7 +956,7 @@ describe('App main menu highlight across Ctrl+S', () => {
 
         try {
             await changeAndMoveDownTo(rendered, '📦 Install to Claude Code');
-            await pressKey(rendered, KEYS.ctrlS, '✓ Configuration saved');
+            await pressKey(rendered, KEYS.ctrlS, '✓ Saved: ');
             expect(rendered.getFrame()).not.toContain('💾 Save & Exit');
             expect(rendered.getFrame()).toContain('▶  📦 Install to Claude Code');
 
@@ -976,7 +976,7 @@ describe('App main menu highlight across Ctrl+S', () => {
 
         try {
             await changeAndMoveDownTo(rendered, highlighted);
-            await pressKey(rendered, KEYS.ctrlS, '✓ Configuration saved');
+            await pressKey(rendered, KEYS.ctrlS, '✓ Saved: ');
             await waitFor(() => {
                 expect(rendered.getFrame()).toContain(`▶  ${after}`);
             });

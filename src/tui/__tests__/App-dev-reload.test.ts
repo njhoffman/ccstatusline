@@ -226,7 +226,7 @@ describe('App under dev reload', () => {
 
             stdin.write(CTRL_S);
             await waitFor(() => {
-                expect(stripAnsi(chunks.join(''))).toContain('Configuration saved');
+                expect(stripAnsi(chunks.join(''))).toContain('✓ Saved: ');
             });
             await waitFor(() => {
                 expect(readDevReloadSnapshot(stateFile)).toBeNull();

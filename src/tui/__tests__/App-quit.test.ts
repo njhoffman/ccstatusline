@@ -76,6 +76,7 @@ describe('App quit with q', () => {
         await makeUnsavedEdit(rendered);
         await pressKey(rendered, 'q', 'You have unsaved changes');
         expect(savedColorLevel()).toBe(2);
+        expect(rendered.getFrame()).toContain('- Color level: 256 colors → truecolor');
 
         rendered.stdin.write(KEYS.enter);
         await rendered.waitUntilExit();

@@ -84,6 +84,11 @@ import {
     installPowerlineFonts,
     type PowerlineFontStatus
 } from '../utils/powerline';
+import {
+    describeSettingsChange,
+    diffSettings,
+    summarizeSettingsChanges
+} from '../utils/settings-diff';
 import { getPackageVersion } from '../utils/terminal';
 import {
     checkForUpdates,
@@ -769,6 +774,9 @@ export const App: React.FC = () => {
                 void (async () => {
                     try {
                         const toSave = withRefreshBase(settings, currentRefreshInterval);
+                        const savedSummary = originalSettings
+                            ? summarizeSettingsChanges(diffSettings(originalSettings, toSave))
+                            : null;
                         const skippedHooks = await saveSettings(toSave);
                         setSettings(toSave);
                         setOriginalSettings(cloneSettings(toSave));
@@ -783,7 +791,7 @@ export const App: React.FC = () => {
                             setScreen('flowNotice');
                         } else {
                             setFlashMessage({
-                                text: '✓ Configuration saved',
+                                text: savedSummary ? `✓ Saved: ${savedSummary}` : '✓ Configuration saved',
                                 color: 'green'
                             });
                         }
@@ -1478,6 +1486,7 @@ export const App: React.FC = () => {
                     )}
                     {screen === 'quitPrompt' && (
                         <QuitPrompt
+                            changes={originalSettings ? diffSettings(originalSettings, settings).map(describeSettingsChange) : []}
                             onSelect={(action) => {
                                 setScreen('main');
                                 if (action !== 'cancel') {
