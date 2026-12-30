@@ -4,6 +4,7 @@ import {
     wantsCli
 } from './cli/wants';
 import { runPiped } from './piped';
+import { maybePruneCaches } from './utils/cache-prune';
 import {
     initConfigPath,
     loadSettings,
@@ -99,7 +100,7 @@ async function main() {
     // The render server ccstatusline-client talks to (see utils/render-server.ts)
     if (process.argv.includes(SERVE_FLAG)) {
         try {
-            await serve({ socketPath: getSocketPath(), render: runPiped, entryFile: process.argv[1] ?? null });
+            await serve({ socketPath: getSocketPath(), render: runPiped, entryFile: process.argv[1] ?? null, afterAnswer: maybePruneCaches });
         } catch (error) {
             console.error(error instanceof Error ? error.message : String(error));
             process.exit(1);
@@ -138,6 +139,8 @@ async function main() {
             process.exit(result.code);
         }
         writeProfile();
+        // Once the line is out, so it never waits for this
+        maybePruneCaches();
     } else {
         // Interactive mode - run TUI
         // With CCSTATUSLINE_DEV_RELOAD=1 this process only supervises: it runs

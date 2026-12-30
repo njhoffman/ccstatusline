@@ -247,6 +247,25 @@ describe('serve', () => {
         await served;
     });
 
+    it('runs its housekeeping after each answer, in that request\'s environment, and survives it throwing', async () => {
+        const seen: (string | undefined)[] = [];
+        const served = serve({
+            socketPath,
+            entryFile: null,
+            idleMs: 300,
+            render: () => Promise.resolve(ok('line\n')),
+            afterAnswer: () => {
+                seen.push(process.env.HOUSEKEEPING_PROBE);
+                throw new Error('housekeeping failed');
+            }
+        });
+        await waitFor(() => fs.existsSync(socketPath));
+        expect(await send(socketPath, request({ cwd: dir, env: { ...env, HOUSEKEEPING_PROBE: 'one' }, input: '' }))).toBe('ok\nline\n');
+        expect(await send(socketPath, request({ cwd: dir, env: { ...env, HOUSEKEEPING_PROBE: 'two' }, input: '' }))).toBe('ok\nline\n');
+        expect(seen).toEqual(['one', 'two']);
+        await served;
+    });
+
     it('answers, then exits, once its entry has been rebuilt', async () => {
         const entry = path.join(dir, 'ccstatusline.js');
         fs.writeFileSync(entry, 'old');

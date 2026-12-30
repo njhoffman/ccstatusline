@@ -212,13 +212,15 @@ export interface ServeOptions {
     // The built entry: once it changes, the server answers and exits
     entryFile: string | null;
     idleMs?: number;
+    // Housekeeping run after each answer, in that request's environment
+    afterAnswer?: () => void;
 }
 
 /**
  * Serves until idle or rebuilt; resolves at once when another server already answers,
  * and rejects when other users can enter the socket's directory.
  */
-export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }: ServeOptions): Promise<void> {
+export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS, afterAnswer }: ServeOptions): Promise<void> {
     preparePrivateSocketDirectory(socketPath);
     // Another server is starting: the next draw uses that one
     const startLock = `${socketPath}.starting`;
@@ -262,6 +264,13 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }:
                         return;
                     }
                     connection.end(await answerRequest(request, render));
+                    if (request) {
+                        try {
+                            afterAnswer?.();
+                        } catch {
+                            // Housekeeping never stops the server
+                        }
+                    }
                     restartIdleTimer();
                     if (entryFile && modifiedAt(entryFile) !== entryModifiedAt) {
                         close();
