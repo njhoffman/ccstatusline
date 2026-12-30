@@ -18,7 +18,7 @@ const DEFAULT_SYMBOL = '🔖';
 
 export class JjBookmarksWidget extends JjWidgetBase {
     protected readonly previewValue = 'main';
-    protected readonly noJjText = 'no jj';
+    protected readonly noJjText = '(no jj)';
     protected override readonly emptyText = '(none)';
 
     getDefaultColor(): string { return 'magenta'; }

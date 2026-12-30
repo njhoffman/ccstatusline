@@ -66,14 +66,14 @@ const cases: {
     // Whether the no-jj hide state also drops commandFailed
     hidesCommandFailed: boolean;
 }[] = [
-    { name: 'JjBookmarksWidget', itemType: 'jj-bookmarks', widget: new JjBookmarksWidget(), color: 'magenta', displayName: 'JJ Bookmarks', rawValue: true, keys: ['g'], noJj: '🔖 no jj', commandFailed: '🔖 (none)', hidesCommandFailed: true },
-    { name: 'JjWorkspaceWidget', itemType: 'jj-workspace', widget: new JjWorkspaceWidget(), color: 'blue', displayName: 'JJ Workspace', rawValue: true, keys: ['g'], noJj: '◆ no jj', commandFailed: '◆ no jj', hidesCommandFailed: true },
-    { name: 'JjRootDirWidget', itemType: 'jj-root-dir', widget: new JjRootDirWidget(), color: 'cyan', displayName: 'JJ Root Dir', rawValue: false, keys: [], noJj: 'no jj', commandFailed: 'no jj', hidesCommandFailed: true },
+    { name: 'JjBookmarksWidget', itemType: 'jj-bookmarks', widget: new JjBookmarksWidget(), color: 'magenta', displayName: 'JJ Bookmarks', rawValue: true, keys: ['g'], noJj: '🔖 (no jj)', commandFailed: '🔖 (none)', hidesCommandFailed: true },
+    { name: 'JjWorkspaceWidget', itemType: 'jj-workspace', widget: new JjWorkspaceWidget(), color: 'blue', displayName: 'JJ Workspace', rawValue: true, keys: ['g'], noJj: '◆ (no jj)', commandFailed: '◆ (no jj)', hidesCommandFailed: true },
+    { name: 'JjRootDirWidget', itemType: 'jj-root-dir', widget: new JjRootDirWidget(), color: 'cyan', displayName: 'JJ Root Dir', rawValue: false, keys: [], noJj: '(no jj)', commandFailed: '(no jj)', hidesCommandFailed: true },
     { name: 'JjChangesWidget', itemType: 'jj-changes', widget: new JjChangesWidget(), color: 'yellow', displayName: 'JJ Changes', rawValue: false, keys: ['g'], noJj: '(no jj)', commandFailed: '(no jj)', hidesCommandFailed: true },
     { name: 'JjInsertionsWidget', itemType: 'jj-insertions', widget: new JjInsertionsWidget(), color: 'green', displayName: 'JJ Insertions', rawValue: false, keys: ['g'], noJj: '(no jj)', commandFailed: '(no jj)', hidesCommandFailed: true },
     { name: 'JjDeletionsWidget', itemType: 'jj-deletions', widget: new JjDeletionsWidget(), color: 'red', displayName: 'JJ Deletions', rawValue: false, keys: ['g'], noJj: '(no jj)', commandFailed: '(no jj)', hidesCommandFailed: true },
-    { name: 'JjDescriptionWidget', itemType: 'jj-description', widget: new JjDescriptionWidget(), color: 'white', displayName: 'JJ Description', rawValue: false, keys: [], noJj: 'no jj', commandFailed: 'no jj', hidesCommandFailed: true },
-    { name: 'JjRevisionWidget', itemType: 'jj-revision', widget: new JjRevisionWidget(), color: 'green', displayName: 'JJ Revision', rawValue: true, keys: ['g'], noJj: ' no jj', commandFailed: ' no jj', hidesCommandFailed: true }
+    { name: 'JjDescriptionWidget', itemType: 'jj-description', widget: new JjDescriptionWidget(), color: 'white', displayName: 'JJ Description', rawValue: false, keys: [], noJj: '(no jj)', commandFailed: '(no jj)', hidesCommandFailed: true },
+    { name: 'JjRevisionWidget', itemType: 'jj-revision', widget: new JjRevisionWidget(), color: 'green', displayName: 'JJ Revision', rawValue: true, keys: ['g'], noJj: ' (no jj)', commandFailed: ' (no jj)', hidesCommandFailed: true }
 ];
 
 // The widgets whose glyph is one prefix (the item's character), with what
@@ -87,8 +87,8 @@ const glyphCases: {
     commandFailedText: string;
 }[] = [
     { name: 'JjBookmarksWidget', itemType: 'jj-bookmarks', widget: new JjBookmarksWidget(), output: 'main feature', value: 'main, feature', commandFailedText: '(none)' },
-    { name: 'JjWorkspaceWidget', itemType: 'jj-workspace', widget: new JjWorkspaceWidget(), output: 'feature\n', value: 'feature', commandFailedText: 'no jj' },
-    { name: 'JjRevisionWidget', itemType: 'jj-revision', widget: new JjRevisionWidget(), output: 'kkmpptxz', value: 'kkmpptxz', commandFailedText: 'no jj' }
+    { name: 'JjWorkspaceWidget', itemType: 'jj-workspace', widget: new JjWorkspaceWidget(), output: 'feature\n', value: 'feature', commandFailedText: '(no jj)' },
+    { name: 'JjRevisionWidget', itemType: 'jj-revision', widget: new JjRevisionWidget(), output: 'kkmpptxz', value: 'kkmpptxz', commandFailedText: '(no jj)' }
 ];
 
 // The widgets whose +/- signs are named symbol slots
@@ -207,7 +207,7 @@ describe('JJ widget glyph prefixes', () => {
         const item = makeItem(itemType, { character: '★', rawValue: true });
 
         mockJjOutputs();
-        expect(widget.render(item, {}, DEFAULT_SETTINGS)).toBe('★ no jj');
+        expect(widget.render(item, {}, DEFAULT_SETTINGS)).toBe('★ (no jj)');
 
         mockJjOutputs('/tmp/repo\n');
         expect(widget.render(item, {}, DEFAULT_SETTINGS)).toBe(`★ ${commandFailedText}`);

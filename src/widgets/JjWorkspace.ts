@@ -19,7 +19,7 @@ const DEFAULT_SYMBOL = '◆';
 
 export class JjWorkspaceWidget extends JjWidgetBase {
     protected readonly previewValue = 'default';
-    protected readonly noJjText = 'no jj';
+    protected readonly noJjText = '(no jj)';
 
     getDefaultColor(): string { return 'blue'; }
     getDescription(): string { return 'Shows the current jujutsu workspace name'; }

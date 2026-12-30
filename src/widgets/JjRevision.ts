@@ -18,7 +18,7 @@ const DEFAULT_SYMBOL = '';
 
 export class JjRevisionWidget extends JjWidgetBase {
     protected readonly previewValue = 'kkmpptxz';
-    protected readonly noJjText = 'no jj';
+    protected readonly noJjText = '(no jj)';
 
     getDefaultColor(): string { return 'green'; }
     getDescription(): string { return 'Shows the current jujutsu change ID (short)'; }

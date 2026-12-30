@@ -120,7 +120,7 @@ describe('JjBookmarksWidget', () => {
     it('should render no jj when not in jj repo', () => {
         mockExecFileSync.mockImplementation(() => { throw new Error('Not a jj repo'); });
 
-        expect(render()).toBe('🔖 no jj');
+        expect(render()).toBe('🔖 (no jj)');
     });
 
     it('should hide no jj when configured', () => {

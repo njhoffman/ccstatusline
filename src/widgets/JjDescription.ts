@@ -6,7 +6,7 @@ import { JjWidgetBase } from './shared/jj-widget-base';
 
 export class JjDescriptionWidget extends JjWidgetBase {
     protected readonly previewValue = '(no description)';
-    protected readonly noJjText = 'no jj';
+    protected readonly noJjText = '(no jj)';
 
     getDefaultColor(): string { return 'white'; }
     getDescription(): string { return 'Shows the current jujutsu change description'; }

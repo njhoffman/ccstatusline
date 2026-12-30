@@ -71,7 +71,7 @@ describe('JjDescriptionWidget', () => {
     it('should render no jj when not in repo', () => {
         mockExecFileSync.mockImplementation(() => { throw new Error('No jj'); });
 
-        expect(render()).toBe('no jj');
+        expect(render()).toBe('(no jj)');
     });
 
     it('should hide no jj when configured', () => {
@@ -91,7 +91,7 @@ describe('JjDescriptionWidget', () => {
         mockExecFileSync.mockReturnValueOnce('/my/project\n');
         mockExecFileSync.mockImplementation(() => { throw new Error('Failed'); });
 
-        expect(render({ cwd: '/my/project' })).toBe('no jj');
+        expect(render({ cwd: '/my/project' })).toBe('(no jj)');
     });
 
     it('should hide when command fails and hideNoJj enabled', () => {

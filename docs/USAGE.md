@@ -539,7 +539,7 @@ Supported states by widget family:
 - **Git widgets** (the remote and fork widgets included): `no-git` hides the `(no git)` placeholder outside a repo (Git Branch and Git Worktree show it after their glyph)
 - **Git count widgets** (`Git Changes`, `Git Insertions`, `Git Deletions`, `Git Staged/Unstaged/Untracked Files`, `Git Conflicts`): `zero` hides the widget while its count is zero
 - **Git Conflicts**: `zero` is enabled by default, so a conflict-free tree shows nothing; uncheck it to show `⚠0` or the clean glyph
-- **JJ widgets**: `no-jj` hides the `(no jj)` placeholder outside a jj repo, and the placeholder a widget shows when its jj command fails
+- **JJ widgets**: `no-jj` hides the `(no jj)` placeholder outside a jj repo, and the placeholder a widget shows when its jj command fails (JJ Bookmarks, JJ Revision and JJ Workspace show it after their glyph)
 - **Git Origin widgets**: `no-remote` hides the `(no remote)` placeholder
 - **Git Upstream widgets / Git Ahead/Behind**: `no-upstream` hides the `(no upstream)` placeholder
 - **Git Ahead/Behind**: `zero` hides `↑0↓0` when the branch is not diverged (enabled by default; uncheck it to show zeros)

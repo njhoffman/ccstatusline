@@ -6,7 +6,7 @@ import { JjWidgetBase } from './shared/jj-widget-base';
 
 export class JjRootDirWidget extends JjWidgetBase {
     protected readonly previewValue = 'my-repo';
-    protected readonly noJjText = 'no jj';
+    protected readonly noJjText = '(no jj)';
 
     getDefaultColor(): string { return 'cyan'; }
     getDescription(): string { return 'Shows the jujutsu repository root directory name'; }
