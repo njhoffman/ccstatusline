@@ -349,8 +349,9 @@ describe('TestProgressWidget', () => {
     it('shows a sample in the preview', () => {
         expect(render({ isPreview: true })).toBe('Tests: 2358/4716 ✗1');
         expect(render({ isPreview: true, item: LAYOUT })).toBe('Tests: compact bottom · 2358/4716 ✗1');
-        // With the bar kept after the run, a finished run shows
-        expect(render({ isPreview: true, item: { metadata: { bar: 'always', barStyle: 'ascii' } } })).toBe('Tests: [##########] ✗3 · 12m ago');
+        // With the bar kept after the run, a finished run shows, its failures
+        // keeping the bar short of full
+        expect(render({ isPreview: true, item: { metadata: { bar: 'always', barStyle: 'ascii' } } })).toBe('Tests: [#########-] ✗3 · 12m ago');
     });
 
     it('is registered', () => {

@@ -112,9 +112,7 @@ describe('--serve-status', () => {
     it('exits 1 with a message when run with no server', () => {
         // Bun's own spawn: other files spy on node:child_process, and under Bun
         // those spies reach this file
-        const run = Bun.spawnSync([process.execPath, ENTRY, '--serve-status'], {
-            env: { ...process.env, HOME: dir, CCSTATUSLINE_SOCKET: socketPath }
-        });
+        const run = Bun.spawnSync([process.execPath, ENTRY, '--serve-status'], { env: { ...process.env, HOME: dir, CCSTATUSLINE_SOCKET: socketPath } });
         expect(run.exitCode).toBe(1);
         expect(run.stdout.toString()).toBe('');
         expect(run.stderr.toString()).toBe(`ccstatusline: No render server is running on ${socketPath}.\n`);
