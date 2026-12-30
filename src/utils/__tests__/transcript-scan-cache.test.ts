@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import * as v8 from 'node:v8';
 import {
     afterEach,
     beforeEach,
@@ -180,6 +181,35 @@ describe('incremental transcript scan', () => {
         const third: string[] = [];
         expect(scanJsonlIncrementally(file, spec(third), { cacheDir }).count).toBe(4);
         expect(third).toEqual(['{"n":4}']);
+    });
+
+    it('saves the requests of a long session in columns, and resumes it to the numbers of a full scan', async () => {
+        // 3000 calls, each a prompt, a response in two chunks and a tool result
+        const usage = { input_tokens: 100, output_tokens: 7, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+        const lines: string[] = [];
+        for (let turn = 0; turn < 3000; turn++) {
+            const base = Date.UTC(2026, 11, 2) + turn * 10_000;
+            const time = (ms: number) => new Date(base + ms).toISOString();
+            lines.push(
+                JSON.stringify({ type: 'user', timestamp: time(0), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${turn - 1}`, content: 'ok' }] } }),
+                JSON.stringify({ type: 'assistant', timestamp: time(2000), message: { id: `m${turn}`, stop_reason: null, usage, content: [{ type: 'text', text: 'a' }] } }),
+                JSON.stringify({ type: 'assistant', timestamp: time(3000), message: { id: `m${turn}`, stop_reason: 'tool_use', usage, content: [{ type: 'tool_use', id: `t${turn}`, name: 'Read' }] } })
+            );
+        }
+        const half = lines.length / 2 + 1;
+        fs.writeFileSync(file, `${lines.slice(0, half).join('\n')}\n`);
+        await incremental();
+        fs.appendFileSync(file, `${lines.slice(half).join('\n')}\n`);
+
+        expect(await incremental()).toEqual(await full());
+
+        const [saved] = fs.readdirSync(cacheDir);
+        const record = v8.deserialize(fs.readFileSync(path.join(cacheDir, saved ?? ''))) as { state: { speedState: Record<string, unknown>; tokenState: Record<string, unknown> } };
+        expect(record.state.speedState.numbers).toBeInstanceOf(Float64Array);
+        expect(record.state.speedState).not.toHaveProperty('requests');
+        expect(record.state.speedState).not.toHaveProperty('requestsByMessageId');
+        expect(record.state.tokenState.countedOutputs).toBeInstanceOf(Float64Array);
+        expect(record.state.tokenState).not.toHaveProperty('countedOutputByMessageId');
     });
 
     it('writes nothing when nothing was appended', () => {

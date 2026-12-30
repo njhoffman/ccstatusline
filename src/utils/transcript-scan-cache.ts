@@ -16,7 +16,8 @@ import { getPackageVersion } from './terminal';
 // up (a replaced or rewritten file, another release, another runtime, a scan
 // that needs other collectors) starts over from the beginning.
 
-const FORMAT = 1;
+// 2: a spec may store its state in its own encoding (encode/decode)
+const FORMAT = 2;
 // Samples of the scanned bytes are checked, so a file rewritten in place to
 // the same size or longer isn't resumed: its start, its last bytes before the
 // offset (a resume never lands inside a record) and points between
@@ -24,7 +25,7 @@ const EDGE_SAMPLE_BYTES = 256;
 const INNER_SAMPLES = 8;
 const INNER_SAMPLE_BYTES = 64;
 
-interface SavedScan<S> {
+interface SavedScan {
     format: number;
     runtime: string;
     version: string;
@@ -34,7 +35,8 @@ interface SavedScan<S> {
     offset: number;
     fingerprint: string;
     key: string;
-    state: S;
+    // The state, or the spec's encoding of it
+    state: unknown;
 }
 
 export interface IncrementalScanSpec<S> {
@@ -42,6 +44,12 @@ export interface IncrementalScanSpec<S> {
     key: string;
     create: () => S;
     collect: (state: S, line: string) => void;
+    // A cheaper form to save the state in, and the state back from it (null when
+    // the saved form isn't usable). The V8 serializer walks every object, so a
+    // state of thousands of small ones costs tens of milliseconds a read; one
+    // of typed arrays costs well under one.
+    encode?: (state: S) => unknown;
+    decode?: (saved: unknown) => S | null;
 }
 
 export interface IncrementalScanOptions { cacheDir?: string }
@@ -82,13 +90,14 @@ function fingerprintBefore(filePath: string, offset: number): string {
     return hash.digest('hex');
 }
 
-function loadSaved<S>(dir: string, filePath: string, stat: fs.Stats, key: string): SavedScan<S> | null {
+function loadSaved<S>(dir: string, filePath: string, stat: fs.Stats, spec: IncrementalScanSpec<S>): { offset: number; state: S } | null {
     const bytes = readSessionCacheBytes(dir, filePath);
     if (!bytes) {
         return null;
     }
     try {
-        const saved = v8.deserialize(bytes) as Partial<SavedScan<S>> | null;
+        const saved = v8.deserialize(bytes) as Partial<SavedScan> | null;
+        const key = spec.key;
         if (saved?.format !== FORMAT
             || saved.runtime !== runtimeName()
             || saved.version !== getPackageVersion()
@@ -101,7 +110,8 @@ function loadSaved<S>(dir: string, filePath: string, stat: fs.Stats, key: string
             || saved.fingerprint !== fingerprintBefore(filePath, saved.offset)) {
             return null;
         }
-        return saved as SavedScan<S>;
+        const state = spec.decode ? spec.decode(saved.state) : saved.state as S;
+        return state === null ? null : { offset: saved.offset, state };
     } catch {
         // A torn or foreign file is no state
         return null;
@@ -117,14 +127,14 @@ function loadSaved<S>(dir: string, filePath: string, stat: fs.Stats, key: string
 export function scanJsonlIncrementally<S>(filePath: string, spec: IncrementalScanSpec<S>, options: IncrementalScanOptions = {}): S {
     const dir = options.cacheDir ?? getTranscriptScanCacheDir();
     const stat = fs.statSync(filePath);
-    const saved = loadSaved<S>(dir, filePath, stat, spec.key);
+    const saved = loadSaved(dir, filePath, stat, spec);
     const state = saved?.state ?? spec.create();
     const start = saved?.offset ?? 0;
 
     const { end, tail } = readJsonlLinesFrom(filePath, start, (line) => { spec.collect(state, line); });
 
     if (!saved || end !== start) {
-        const record: SavedScan<S> = {
+        const record: SavedScan = {
             format: FORMAT,
             runtime: runtimeName(),
             version: getPackageVersion(),
@@ -134,7 +144,7 @@ export function scanJsonlIncrementally<S>(filePath: string, spec: IncrementalSca
             offset: end,
             fingerprint: fingerprintBefore(filePath, end),
             key: spec.key,
-            state
+            state: spec.encode ? spec.encode(state) : state
         };
         try {
             writeSessionCacheBytes(dir, filePath, v8.serialize(record));

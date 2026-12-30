@@ -738,6 +738,147 @@ interface ScanState {
     automaticTitle: string | null;
 }
 
+// The saved form of a speed collector: its requests in columns (typed arrays and
+// one id list) instead of thousands of small objects, which the V8 serializer
+// would walk one by one. The id map is rebuilt from the requests, and the last
+// request and its interval, which the collector extends in place, are saved by
+// index so they are the same objects again after a load.
+interface EncodedSpeedState {
+    ids: (string | null)[];
+    // inputTokens, outputTokens, assistantTimestampMs (NaN for none) per request
+    numbers: Float64Array;
+    // Where each request's intervals start in intervals, and one past the last
+    intervalOffsets: Uint32Array;
+    // startMs, endMs per interval
+    intervals: Float64Array;
+    latestTimestampMs: number | null;
+    lastUserTimestampMs: number | null;
+    lastRequestIndex: number;
+    lastIntervalIndex: number;
+}
+
+interface EncodedTokenState extends Omit<TokenMetricState, 'countedOutputByMessageId'> {
+    countedOutputIds: string[];
+    countedOutputs: Float64Array;
+}
+
+interface EncodedScanState extends Omit<ScanState, 'tokenState' | 'speedState'> {
+    tokenState: EncodedTokenState | null;
+    speedState: EncodedSpeedState | null;
+}
+
+function encodeSpeedState(state: SpeedMetricCollectorState): EncodedSpeedState {
+    const { requests } = state;
+    const numbers = new Float64Array(requests.length * 3);
+    const intervalOffsets = new Uint32Array(requests.length + 1);
+    let intervalCount = 0;
+    for (const request of requests) {
+        intervalCount += request.intervals.length;
+    }
+    const intervals = new Float64Array(intervalCount * 2);
+    let next = 0;
+    requests.forEach((request, index) => {
+        numbers[index * 3] = request.inputTokens;
+        numbers[index * 3 + 1] = request.outputTokens;
+        numbers[index * 3 + 2] = request.assistantTimestampMs ?? Number.NaN;
+        intervalOffsets[index] = next;
+        for (const interval of request.intervals) {
+            intervals[next * 2] = interval.startMs;
+            intervals[next * 2 + 1] = interval.endMs;
+            next++;
+        }
+    });
+    intervalOffsets[requests.length] = next;
+
+    const lastRequestIndex = state.lastRequest ? requests.lastIndexOf(state.lastRequest) : -1;
+    const lastInterval = state.lastRequestInterval;
+    const lastIntervalIndex = lastInterval && state.lastRequest ? state.lastRequest.intervals.indexOf(lastInterval) : -1;
+    return {
+        ids: requests.map(request => request.messageId),
+        numbers,
+        intervalOffsets,
+        intervals,
+        latestTimestampMs: state.latestTimestampMs,
+        lastUserTimestampMs: state.lastUserTimestampMs,
+        lastRequestIndex,
+        lastIntervalIndex
+    };
+}
+
+function decodeSpeedState(encoded: EncodedSpeedState): SpeedMetricCollectorState {
+    const requests: SpeedRequest[] = [];
+    const requestsByMessageId = new Map<string, SpeedRequest>();
+    encoded.ids.forEach((messageId, index) => {
+        const intervals: SpeedInterval[] = [];
+        const end = encoded.intervalOffsets[index + 1] ?? 0;
+        for (let at = encoded.intervalOffsets[index] ?? 0; at < end; at++) {
+            intervals.push({ startMs: encoded.intervals[at * 2] ?? 0, endMs: encoded.intervals[at * 2 + 1] ?? 0 });
+        }
+        const timestamp = encoded.numbers[index * 3 + 2] ?? Number.NaN;
+        const request: SpeedRequest = {
+            messageId,
+            inputTokens: encoded.numbers[index * 3] ?? 0,
+            outputTokens: encoded.numbers[index * 3 + 1] ?? 0,
+            assistantTimestampMs: Number.isNaN(timestamp) ? null : timestamp,
+            intervals
+        };
+        requests.push(request);
+        if (messageId !== null) {
+            requestsByMessageId.set(messageId, request);
+        }
+    });
+
+    const lastRequest = requests[encoded.lastRequestIndex] ?? null;
+    return {
+        requests,
+        latestTimestampMs: encoded.latestTimestampMs,
+        lastUserTimestampMs: encoded.lastUserTimestampMs,
+        lastRequest,
+        lastRequestInterval: lastRequest?.intervals[encoded.lastIntervalIndex] ?? null,
+        requestsByMessageId
+    };
+}
+
+function encodeScanState(state: ScanState): EncodedScanState {
+    const { tokenState, speedState } = state;
+    let encodedTokens: EncodedTokenState | null = null;
+    if (tokenState) {
+        const { countedOutputByMessageId, ...rest } = tokenState;
+        encodedTokens = {
+            ...rest,
+            countedOutputIds: [...countedOutputByMessageId.keys()],
+            countedOutputs: Float64Array.from(countedOutputByMessageId.values())
+        };
+    }
+    return {
+        ...state,
+        tokenState: encodedTokens,
+        speedState: speedState ? encodeSpeedState(speedState) : null
+    };
+}
+
+function decodeScanState(saved: unknown): ScanState | null {
+    try {
+        const encoded = saved as EncodedScanState;
+        let tokenState: TokenMetricState | null = null;
+        if (encoded.tokenState) {
+            const { countedOutputIds, countedOutputs, ...rest } = encoded.tokenState;
+            tokenState = {
+                ...rest,
+                countedOutputByMessageId: new Map(countedOutputIds.map((id, index) => [id, countedOutputs[index] ?? 0]))
+            };
+        }
+        return {
+            ...encoded,
+            tokenState,
+            speedState: encoded.speedState ? decodeSpeedState(encoded.speedState) : null
+        };
+    } catch {
+        // Not a state this release saved
+        return null;
+    }
+}
+
 function createScanState(options: TranscriptScanOptions): ScanState {
     return {
         tokenState: options.includeTokenMetrics ? createTokenMetricState() : null,
@@ -836,7 +977,9 @@ async function scanTranscript(transcriptPath: string, options: TranscriptScanOpt
             ? scanJsonlIncrementally(transcriptPath, {
                 key: getScanStateKey(options),
                 create: () => createScanState(options),
-                collect: (scanState, line) => { collectScanLine(scanState, options, line); }
+                collect: (scanState, line) => { collectScanLine(scanState, options, line); },
+                encode: encodeScanState,
+                decode: decodeScanState
             }, options.incremental)
             : await scanTranscriptFully(transcriptPath, options);
         const {
