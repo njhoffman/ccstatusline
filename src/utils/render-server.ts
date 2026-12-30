@@ -218,7 +218,9 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }:
     let socketInode: number | null = null;
 
     return new Promise((resolve) => {
-        // Half-open allowed, for a client that closes its side once its request is sent
+        // Half-open allowed, so the server decides when a connection ends. A
+        // client must keep its side open until the answer: one that closes it
+        // is taken as gone, and its queued request is skipped (see answer)
         const server = net.createServer({ allowHalfOpen: true }, (connection) => {
             const chunks: Buffer[] = [];
             let size = 0;
@@ -229,8 +231,12 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS }:
                 }
                 answered = true;
                 queue = queue.then(async () => {
-                    // A client that gave up waiting (behind a slow draw) drew on its own
-                    if (connection.destroyed) {
+                    // A client that gave up waiting (behind a slow draw) drew on its
+                    // own. Under Bun its socket is destroyed by then; under Node,
+                    // with half-open allowed, its close only ends the readable side.
+                    // The clients never close their side while they wait, so an
+                    // ended side means the client has gone.
+                    if (connection.destroyed || connection.readableEnded) {
                         return;
                     }
                     connection.end(await answerRequest(request, render));

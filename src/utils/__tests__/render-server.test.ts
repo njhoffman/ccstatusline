@@ -145,7 +145,7 @@ describe('serve', () => {
         process.chdir(savedCwd);
     });
 
-    it('answers after the client half-closes, a request at a time, and leaves the socket to the user alone', async () => {
+    it('answers a request at a time, and leaves the socket to the user alone', async () => {
         let running = 0;
         let most = 0;
         const served = serve({

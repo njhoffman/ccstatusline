@@ -11,6 +11,7 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 - A `null` in any status JSON field Claude Code sends (a cost, the model name, a rate-limit window) no longer blanks the whole status line: the field is read as absent and the rest renders.
 - A line cut to the terminal width now ends with a color reset, so its last colors no longer run on into whatever the terminal draws next.
 - Auto-align in the bubble and rainbow styles lines columns up again: widths were measured with the padding in settings.json instead of the style's own.
+- The render server no longer draws for a client that stopped waiting behind a slow draw. Under Node, which the built status line runs on, it drew every such request anyway, so one slow widget doubled the server's work.
 
 ## [2.41.1] - 2026-12-29
 
