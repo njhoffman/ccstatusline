@@ -177,6 +177,10 @@ export function computeCiRollup(rollup: unknown): GitCiChecks | null {
 const GIT_REVIEW_CACHE_TTL = 30_000;
 const CLI_TIMEOUT = 5_000;
 const REFRESH_LOCK_STALE_MS = 30_000;
+// After a failed refresh the next waits this long, doubling with each failure
+// in a row up to REFRESH_BACKOFF_MAX_MS
+const REFRESH_BACKOFF_BASE_MS = 30_000;
+const REFRESH_BACKOFF_MAX_MS = 600_000;
 const DEFAULT_TITLE_MAX_WIDTH = 30;
 const GH_PR_METADATA_FIELDS = 'url,number,title,state,reviewDecision';
 const GH_PR_WITH_CHECKS_FIELDS = `${GH_PR_METADATA_FIELDS},statusCheckRollup`;
@@ -380,9 +384,61 @@ function writeCache(
             commitChecks
         };
         writeFileAtomic(cachePath, JSON.stringify(stored), {}, deps);
+        clearRefreshFailure(cachePath, deps);
     } catch {
         // Best-effort caching
     }
+}
+
+interface RefreshFailure {
+    failures: number;
+    failedAt: number;
+}
+
+// Beside the cache, which a failed refresh leaves as it was: its age is what
+// tells a render that the data is stale
+function getRefreshFailurePath(cachePath: string): string {
+    return `${cachePath}.failed`;
+}
+
+function readRefreshFailure(cachePath: string, deps: GitReviewCacheDeps): RefreshFailure | null {
+    try {
+        const parsed = JSON.parse(deps.readFileSync(getRefreshFailurePath(cachePath), 'utf-8')) as Partial<RefreshFailure> | null;
+        if (typeof parsed?.failures === 'number' && parsed.failures >= 1 && typeof parsed.failedAt === 'number') {
+            return { failures: parsed.failures, failedAt: parsed.failedAt };
+        }
+    } catch {
+        // No failure recorded
+    }
+    return null;
+}
+
+function recordRefreshFailure(cachePath: string, deps: GitReviewCacheDeps): void {
+    const failures = (readRefreshFailure(cachePath, deps)?.failures ?? 0) + 1;
+    try {
+        writeFileAtomic(getRefreshFailurePath(cachePath), JSON.stringify({ failures, failedAt: deps.now() }), {}, deps);
+    } catch {
+        // Best-effort: without it the next render retries sooner
+    }
+}
+
+function clearRefreshFailure(cachePath: string, deps: GitReviewCacheDeps): void {
+    try {
+        deps.unlinkSync(getRefreshFailurePath(cachePath));
+    } catch {
+        // None recorded
+    }
+}
+
+function isRefreshBackedOff(cachePath: string, deps: GitReviewCacheDeps): boolean {
+    const failure = readRefreshFailure(cachePath, deps);
+    if (!failure) {
+        return false;
+    }
+    const backoffMs = Math.min(REFRESH_BACKOFF_BASE_MS * 2 ** (failure.failures - 1), REFRESH_BACKOFF_MAX_MS);
+    const elapsed = deps.now() - failure.failedAt;
+    // A failure dated ahead of now was recorded under a clock since set back
+    return elapsed >= 0 && elapsed < backoffMs;
 }
 
 function getOriginUrl(cwd: string, deps: GitReviewCacheDeps): string | null {
@@ -818,9 +874,11 @@ export function fetchGitReviewData(
         } catch { /* try next provider */ }
     }
 
-    // Keep useful stale data on transient refresh failures. A later statusline
-    // invocation will schedule another refresh because its mtime stays stale.
+    // Keep useful stale data on transient refresh failures. Its mtime stays
+    // stale, so renders keep asking for a refresh: the recorded failure backs
+    // those off, rather than each spawning one as the last one's lock expires.
     if (cached !== 'miss' && cached.data !== null) {
+        recordRefreshFailure(cachePath, deps);
         return cached.data;
     }
 
@@ -879,6 +937,10 @@ function scheduleRefresh(
 ): void {
     const scriptPath = deps.getScriptPath();
     if (!scriptPath) {
+        return;
+    }
+
+    if (isRefreshBackedOff(cachePath, deps)) {
         return;
     }
 

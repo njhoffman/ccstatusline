@@ -518,6 +518,85 @@ describe('git-review-cache', () => {
         expect(harness.spawnCalls).toHaveLength(1);
     });
 
+    describe('after failed refreshes', () => {
+        const openPullRequest = JSON.stringify({
+            number: 42,
+            reviewDecision: '',
+            state: 'OPEN',
+            title: 'Last known',
+            url: 'https://github.com/example-owner/example-repo/pull/42'
+        });
+
+        // Renders until one spawns a refresh, then runs that refresh as its
+        // detached process would, with gh failing; returns the waits between
+        function failRefreshes(harness: PrCacheHarness, count: number, stepMs: number): number[] {
+            const waits: number[] = [];
+            for (let i = 0; i < count; i++) {
+                let waited = 0;
+                harness.spawnCalls.length = 0;
+                const render = (): boolean => {
+                    expect(getCachedGitReviewData('/tmp/repo', {}, harness.deps)?.title).toBe('Last known');
+                    return harness.spawnCalls.length > 0;
+                };
+                while (!render()) {
+                    harness.advanceNow(stepMs);
+                    waited += stepMs;
+                }
+                waits.push(waited);
+                const lockPath = harness.spawnCalls[0]?.args.at(-1) ?? '';
+                harness.ghResponses.push(new Error('HTTP 502'), new Error('HTTP 502'));
+                refreshGitReviewCacheFromCli('/tmp/repo', {}, lockPath, harness.deps);
+                harness.ghResponses.length = 0;
+            }
+            return waits;
+        }
+
+        function seedStaleCache(harness: PrCacheHarness): void {
+            harness.ghResponses.push(openPullRequest);
+            expect(fetchGitReviewData('/tmp/repo', harness.deps)?.title).toBe('Last known');
+            harness.advanceNow(30_001);
+        }
+
+        it('keeps showing the old data and backs off 30 s, doubling up to 10 min', () => {
+            const harness = createHarness();
+            seedStaleCache(harness);
+
+            const waits = failRefreshes(harness, 8, 1_000);
+
+            // The first refresh starts at once; each failure then doubles the wait
+            expect(waits).toEqual([0, 30_000, 60_000, 120_000, 240_000, 480_000, 600_000, 600_000]);
+        });
+
+        it('starts no refresh while backed off, even once the last one\'s lock has expired', () => {
+            const harness = createHarness();
+            seedStaleCache(harness);
+            failRefreshes(harness, 2, 1_000);
+
+            // The second failure waits 60 s; the 30 s lock is no longer what holds it
+            harness.spawnCalls.length = 0;
+            harness.advanceNow(45_000);
+            expect(getCachedGitReviewData('/tmp/repo', {}, harness.deps)?.title).toBe('Last known');
+            expect(harness.spawnCalls).toHaveLength(0);
+        });
+
+        it('starts over at 30 s once a refresh succeeds', () => {
+            const harness = createHarness();
+            seedStaleCache(harness);
+            failRefreshes(harness, 3, 1_000);
+
+            harness.advanceNow(120_000);
+            harness.spawnCalls.length = 0;
+            expect(getCachedGitReviewData('/tmp/repo', {}, harness.deps)?.title).toBe('Last known');
+            const lockPath = harness.spawnCalls[0]?.args.at(-1) ?? '';
+            harness.ghResponses.push(openPullRequest);
+            refreshGitReviewCacheFromCli('/tmp/repo', {}, lockPath, harness.deps);
+            expect([...harness.cacheFiles.keys()].some(filePath => filePath.endsWith('.failed'))).toBe(false);
+
+            harness.advanceNow(30_001);
+            expect(failRefreshes(harness, 2, 1_000)).toEqual([0, 30_000]);
+        });
+    });
+
     it('recovers a stale refresh lock', () => {
         const harness = createHarness();
         expect(getCachedGitReviewData('/tmp/repo', {}, harness.deps)).toBeNull();
