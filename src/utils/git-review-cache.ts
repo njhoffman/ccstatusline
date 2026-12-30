@@ -203,6 +203,9 @@ export interface GitReviewCacheDeps {
     getHomedir: typeof os.homedir;
     now: typeof Date.now;
     runGit?: typeof runGit;
+    // One refresh's git answers by command, so a lookup asked by several steps
+    // (origin's URL, the branch) starts git once
+    gitAnswers?: Map<string, string>;
 }
 
 const DEFAULT_GIT_REVIEW_CACHE_DEPS: GitReviewCacheDeps = {
@@ -233,8 +236,14 @@ function getGitReviewCacheDir(deps: GitReviewCacheDeps): string {
 }
 
 function runGitForCache(args: string[], cwd: string, deps: GitReviewCacheDeps): string {
+    const key = `${cwd}\0${args.join('\0')}`;
+    const known = deps.gitAnswers?.get(key);
+    if (known !== undefined) {
+        return known;
+    }
+    let answer = '';
     try {
-        return deps.execFileSync(resolveExecutable('git'), [...GIT_HARDENING_ARGS, ...args], {
+        answer = deps.execFileSync(resolveExecutable('git'), [...GIT_HARDENING_ARGS, ...args], {
             encoding: 'utf8',
             stdio: ['pipe', 'pipe', 'ignore'],
             cwd,
@@ -242,8 +251,10 @@ function runGitForCache(args: string[], cwd: string, deps: GitReviewCacheDeps): 
             windowsHide: true
         }).trim();
     } catch {
-        return '';
+        // Not a repository, no such ref or remote: an empty answer
     }
+    deps.gitAnswers?.set(key, answer);
+    return answer;
 }
 
 const BRANCH_REF_PREFIX = 'refs/heads/';
@@ -516,9 +527,19 @@ function getOriginRepoRef(cwd: string, deps: GitReviewCacheDeps): string | null 
     return url ? toHttpsRepoRef(url, deps) : null;
 }
 
+// An origin on this machine (a path or file:// URL), which no forge serves
+export function isLocalRemoteUrl(url: string): boolean {
+    return /^(?:\/|\.\.?(?:\/|\\|$)|~|file:\/\/|[A-Za-z]:[\\/])/.test(url.trim());
+}
+
 // Self-hosted hosts that name neither forge are resolved by probing each CLI's
-// `auth status --hostname <host>` and keeping those that are authed.
+// `auth status --hostname <host>` and keeping those that are authed. An origin
+// on this machine has no pull requests to find, so neither CLI is asked.
 function getProviderCandidates(cwd: string, deps: GitReviewCacheDeps): GitReviewProvider[] {
+    const url = getOriginUrl(cwd, deps);
+    if (url && isLocalRemoteUrl(url)) {
+        return [];
+    }
     const host = getOriginHost(cwd, deps);
     if (!host) {
         return ['gh', 'glab'];
@@ -830,9 +851,10 @@ function hasQueriedChecks(cached: CachedGitReviewData): boolean {
 
 export function fetchGitReviewData(
     cwd: string,
-    deps: GitReviewCacheDeps = DEFAULT_GIT_REVIEW_CACHE_DEPS,
+    givenDeps: GitReviewCacheDeps = DEFAULT_GIT_REVIEW_CACHE_DEPS,
     options: GitReviewFetchOptions = {}
 ): GitReviewData | null {
+    const deps: GitReviewCacheDeps = { ...givenDeps, gitAnswers: new Map() };
     const includeChecks = options.includeChecks ?? false;
     const cachePath = getCachePath(cwd, getCacheRef(cwd, deps), deps);
     const cached = readCache(cachePath, deps);

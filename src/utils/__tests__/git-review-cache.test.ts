@@ -13,6 +13,7 @@ import {
     fetchGitReviewData,
     getCachedGitCiChecks,
     getCachedGitReviewData,
+    isLocalRemoteUrl,
     refreshGitReviewCacheFromCli,
     type GitReviewCacheDeps
 } from '../git-review-cache';
@@ -1450,5 +1451,54 @@ describe('CI checks of a pushed commit', () => {
 
         expect(apiCalls(unpushed)).toHaveLength(0);
         expect(apiCalls(gitlab)).toHaveLength(0);
+    });
+});
+
+describe('git lookups of one refresh', () => {
+    const gitCalls = (harness: PrCacheHarness, command: string) => harness.execCalls.filter(call => call.cmd === 'git' && gitCommandOf(call.args).startsWith(command));
+
+    it('ask git for origin and the branch once each, with checks', () => {
+        const harness = createHarness();
+        harness.setOriginRemoteUrl('git@github.com:example-owner/example-repo.git');
+        harness.setPushedCommit('a'.repeat(40));
+        harness.ghResponses.push(new Error('no pull requests found'), new Error('no pull requests found'));
+
+        fetchGitReviewData('/tmp/repo', harness.deps, { includeChecks: true });
+
+        expect(gitCalls(harness, 'remote get-url')).toHaveLength(1);
+        expect(gitCalls(harness, 'symbolic-ref')).toHaveLength(1);
+    });
+
+    it('ask again on the next refresh', () => {
+        const harness = createHarness();
+        harness.setOriginRemoteUrl('git@github.com:example-owner/example-repo.git');
+        harness.ghResponses.push(new Error('none'), new Error('none'), new Error('none'), new Error('none'));
+
+        fetchGitReviewData('/tmp/repo', harness.deps);
+        harness.advanceNow(60_000);
+        fetchGitReviewData('/tmp/repo', harness.deps);
+
+        expect(gitCalls(harness, 'remote get-url')).toHaveLength(2);
+    });
+
+    it('ask neither gh nor glab when origin is a path on this machine', () => {
+        const harness = createHarness();
+        harness.setOriginRemoteUrl('/home/user/repos/project');
+        harness.setGlabAvailable(true);
+
+        expect(fetchGitReviewData('/tmp/repo', harness.deps, { includeChecks: true })).toBeNull();
+
+        expect(harness.execCalls.filter(call => call.cmd === 'gh' || call.cmd === 'glab')).toHaveLength(0);
+        expect(gitCalls(harness, 'merge-base')).toHaveLength(0);
+    });
+});
+
+describe('isLocalRemoteUrl', () => {
+    it.each(['/srv/git/repo', './repo', '../repo', '..', '~/repos/x', 'file:///srv/git/repo.git', 'C:\\repos\\x', 'C:/repos/x'])('takes %s as on this machine', (url) => {
+        expect(isLocalRemoteUrl(url)).toBe(true);
+    });
+
+    it.each(['git@github.com:owner/repo.git', 'https://gitlab.com/owner/repo', 'ssh://git@host:2222/owner/repo.git', 'myhost:owner/repo.git'])('takes %s as a remote', (url) => {
+        expect(isLocalRemoteUrl(url)).toBe(false);
     });
 });
