@@ -126,6 +126,13 @@ static void run_script_directly(const Buffer *input) {
     run_script(input);
 }
 
+/* As run_script, when nothing listens on the socket: the script starts a
+ * server without asking first, as it can't ask without socat */
+static void run_script_without_server(const Buffer *input) {
+    setenv("CCSTATUSLINE_CLIENT_NO_SERVER", "1", 1);
+    run_script(input);
+}
+
 static struct timeval answer_timeout(void) {
     const char *configured = getenv("CCSTATUSLINE_CLIENT_TIMEOUT");
     char *end = NULL;
@@ -183,7 +190,7 @@ int main(int argc, char **argv) {
         /* Too busy to take another connection, so there is a server */
         if (errno == EAGAIN)
             run_script_directly(&input);
-        run_script(&input);
+        run_script_without_server(&input);
     }
 
     Buffer request = { 0 };

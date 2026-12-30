@@ -251,3 +251,58 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
         expect(received).toHaveLength(0);
     });
 });
+
+// Only the sh script needs socat: the compiled client asks the server itself, and
+// with nothing listening has the script start one, socat or not
+describe.skipIf(compiledDir === null)('the compiled ccstatusline-client without socat', () => {
+    let dir: string;
+
+    beforeEach(() => {
+        dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ccsl-nosocat-')));
+        // A PATH with what the script runs, and no socat
+        const bin = path.join(dir, 'bin');
+        fs.mkdirSync(bin);
+        for (const name of ['sh', 'cat', 'touch', 'setsid', 'nohup', 'env']) {
+            const found = (process.env.PATH ?? '').split(path.delimiter).map(entry => path.join(entry, name)).find(file => fs.existsSync(file));
+            if (found) {
+                fs.symlinkSync(found, path.join(bin, name));
+            }
+        }
+        fs.writeFileSync(path.join(dir, 'entry.sh'), [
+            'if [ "$1" = --serve ]; then touch "$MARKS/started"; exit 0; fi',
+            'printf \'ccstatusline %s:\' "$*"',
+            'cat'
+        ].join('\n'));
+    });
+
+    afterEach(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('draws itself and starts a server when none answers', async () => {
+        const run = await new Promise<{ stdout: string; code: number | null }>((resolve) => {
+            const child = spawn(path.join(compiledDir ?? '', 'ccstatusline-client'), [], {
+                cwd: dir,
+                env: {
+                    PATH: path.join(dir, 'bin'),
+                    HOME: dir,
+                    MARKS: dir,
+                    CCSTATUSLINE_SOCKET: path.join(dir, 'server.sock'),
+                    CCSTATUSLINE_NODE: 'sh',
+                    CCSTATUSLINE_ENTRY: path.join(dir, 'entry.sh')
+                }
+            });
+            let stdout = '';
+            child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8'); });
+            child.on('close', (code) => { resolve({ stdout, code }); });
+            child.stdin.end('{}');
+        });
+
+        expect(run).toEqual({ stdout: 'ccstatusline :{}', code: 0 });
+        const deadline = Date.now() + 3000;
+        while (!fs.existsSync(path.join(dir, 'started')) && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        expect(fs.existsSync(path.join(dir, 'started'))).toBe(true);
+    });
+});

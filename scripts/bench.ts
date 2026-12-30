@@ -22,6 +22,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import { isCompiledClient } from '../src/utils/compiled-client';
 import type { RenderProfile } from '../src/utils/profile';
 
 interface Options {
@@ -53,6 +54,11 @@ function parseOptions(argv: string[]): Options {
 const ROOT = path.resolve(import.meta.dir, '..');
 const ENTRY = path.join(ROOT, 'dist', 'ccstatusline.js');
 const CLIENT = path.join(ROOT, 'dist', 'ccstatusline-client');
+
+// The compiled client talks to the server itself; the sh script needs socat
+function clientUsable(): boolean {
+    return fs.existsSync(CLIENT) && (isCompiledClient(CLIENT) || Bun.which('socat') !== null);
+}
 
 interface Run {
     wallMs: number;
@@ -140,7 +146,7 @@ interface ServedRuns {
 
 // Draws through ccstatusline-client and a render server of the bench's own
 function drawThroughServer(configArgs: string[], input: string, work: string, runs: number): ServedRuns | null {
-    if (!fs.existsSync(CLIENT) || spawnSync('sh', ['-c', 'command -v socat'], { encoding: 'utf8' }).status !== 0) {
+    if (!clientUsable()) {
         return null;
     }
     const socket = path.join(work, 'render', 'server.sock');
@@ -203,7 +209,7 @@ function removeGitCachesUnder(work: string): void {
 // its own clone, sharing a server. Counted for minutes, as output kept for one
 // minute would otherwise expire just outside the count.
 function drawSessions(configArgs: string[], transcript: string | null, work: string, options: Options, interval: number): SessionsRun | null {
-    if (!fs.existsSync(CLIENT) || Bun.which('socat') === null) {
+    if (!clientUsable()) {
         return null;
     }
     const shims = path.join(work, 'counting');
@@ -365,7 +371,7 @@ function main(): void {
             out(`| ccstatusline-client and the server | ${ms(median(served.client.map(run => run.wallMs)))} | ${ms(clientCpu)} + ${ms(served.serverCpuMs)} = ${ms(total)} | ${(total / 10).toFixed(1)}% |`);
         }
     } else {
-        out('Not measured: needs dist/ccstatusline-client and socat.');
+        out('Not measured: needs dist/ccstatusline-client, and socat for the sh script.');
     }
 
     if (sessions) {

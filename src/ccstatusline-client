@@ -23,7 +23,8 @@ entry=${CCSTATUSLINE_ENTRY:-$dir/ccstatusline.js}
 sock=${CCSTATUSLINE_SOCKET:-$HOME/.cache/ccstatusline/render/server.sock}
 wait=${CCSTATUSLINE_CLIENT_TIMEOUT:-2}
 direct=${CCSTATUSLINE_CLIENT_DIRECT:-}
-unset CCSTATUSLINE_CLIENT_DIRECT
+no_server=${CCSTATUSLINE_CLIENT_NO_SERVER:-}
+unset CCSTATUSLINE_CLIENT_DIRECT CCSTATUSLINE_CLIENT_NO_SERVER
 
 config=
 if [ "$#" -eq 2 ] && [ "$1" = --config ]; then
@@ -36,7 +37,15 @@ fi
 input=$(cat; printf x)
 input=${input%x}
 
-if [ -z "$direct" ] && command -v socat >/dev/null 2>&1; then
+# The compiled client found nothing listening, so there is nothing to ask:
+# start a server, which it needs, socat or not
+if [ -n "$no_server" ] && [ -z "$direct" ]; then
+    if command -v setsid >/dev/null 2>&1; then
+        setsid "$node" "$entry" --serve </dev/null >/dev/null 2>&1 &
+    else
+        nohup "$node" "$entry" --serve </dev/null >/dev/null 2>&1 &
+    fi
+elif [ -z "$direct" ] && command -v socat >/dev/null 2>&1; then
     answer=
     listening=no
     if [ -S "$sock" ]; then

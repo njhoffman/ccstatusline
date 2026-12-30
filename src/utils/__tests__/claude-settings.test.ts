@@ -261,8 +261,14 @@ describe('isRenderServerClientAvailable', () => {
         expect(isRenderServerClientAvailable()).toBe(true);
     });
 
+    onPosix('takes the compiled client without socat', () => {
+        mockPath({ 'ccstatusline': 'dist/ccstatusline.js', 'ccstatusline-client': 'dist/ccstatusline-client' });
+        fs.writeFileSync(path.join(testClaudeConfigDir, 'dist/ccstatusline-client'), Buffer.from([0x7F, 0x45, 0x4C, 0x46, 2, 1, 1]));
+        expect(isRenderServerClientAvailable()).toBe(true);
+    });
+
     const unavailable: [string, Record<string, string>][] = [
-        ['without socat', { 'ccstatusline': 'dist/ccstatusline.js', 'ccstatusline-client': 'dist/ccstatusline-client' }],
+        ['without socat for the script client', { 'ccstatusline': 'dist/ccstatusline.js', 'ccstatusline-client': 'dist/ccstatusline-client' }],
         ['without the client', { ccstatusline: 'dist/ccstatusline.js', socat: 'bin/socat' }],
         ['without either', { socat: 'bin/socat' }],
         ['with the client of another copy', { 'ccstatusline': 'dist/ccstatusline.js', 'ccstatusline-client': 'other/ccstatusline-client', 'socat': 'bin/socat' }]

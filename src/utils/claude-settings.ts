@@ -12,6 +12,7 @@ import {
     type Settings
 } from '../types/Settings';
 
+import { isCompiledClient } from './compiled-client';
 import {
     getConfigPath,
     isCustomConfigPath,
@@ -300,19 +301,22 @@ function getFirstResolvedDirectory(command: string): string | null {
 }
 
 /**
- * Whether the status line can draw through the render server: socat is there, and the
- * `ccstatusline-client` on PATH belongs to the `ccstatusline` on PATH, since the client
- * runs the build beside it and could otherwise draw with another copy.
+ * Whether the status line can draw through the render server: the client is the compiled
+ * one or socat is there for the script, and the `ccstatusline-client` on PATH belongs to
+ * the `ccstatusline` on PATH, since the client runs the build beside it and could
+ * otherwise draw with another copy.
  */
 export function isRenderServerClientAvailable(): boolean {
     if (process.platform === 'win32') {
         return false;
     }
 
+    const client = getCommandResolutionPaths(CCSTATUSLINE_COMMANDS.CLIENT).at(0);
     const clientDirectory = getFirstResolvedDirectory(CCSTATUSLINE_COMMANDS.CLIENT);
-    return clientDirectory !== null
+    return client !== undefined
+        && clientDirectory !== null
         && clientDirectory === getFirstResolvedDirectory(CCSTATUSLINE_COMMANDS.GLOBAL)
-        && isExecutableAvailable('socat');
+        && (isCompiledClient(client) || isExecutableAvailable('socat'));
 }
 
 export function getPackageCommandAvailability(): PackageCommandAvailability {
