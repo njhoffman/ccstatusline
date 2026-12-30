@@ -303,3 +303,69 @@ describe('Cache widgets threshold colors', () => {
         expect(write.getThresholdPreset(turnItem('cache-write'))).toEqual([]);
     });
 });
+
+describe('Cache Hit Rate source', () => {
+    const TOKEN_METRICS = {
+        inputTokens: 1000,
+        outputTokens: 200,
+        cachedTokens: 10000,
+        cacheReadTokens: 6000,
+        cacheCreationTokens: 4000,
+        totalTokens: 11200,
+        contextLength: 11000
+    };
+    const CURRENT_USAGE = { input_tokens: 500, output_tokens: 100, cache_creation_input_tokens: 2000, cache_read_input_tokens: 8000 };
+    const reported = (hitRatio: number | null): RenderContext => ({
+        data: { context_window: { current_usage: CURRENT_USAGE }, prompt_cache: { hit_ratio: hitRatio } },
+        tokenMetrics: TOKEN_METRICS
+    });
+    const forced = sessionItem('cache-hit-rate', { metadata: { cacheScopeSession: 'true', cacheSourceTranscript: 'true' } });
+
+    it('uses Claude Code\'s reported hit ratio for the session, as a percentage', async () => {
+        const widget = new (await loadWidgets()).CacheHitRateWidget();
+
+        expect(widget.render(sessionItem('cache-hit-rate'), reported(0.91), DEFAULT_SETTINGS)).toBe('Cache Hit: 91.0%');
+        expect(widget.getNumericValue(reported(0.91), sessionItem('cache-hit-rate'))).toBeCloseTo(91);
+        // No transcript metrics needed
+        expect(widget.render(sessionItem('cache-hit-rate'), { data: { prompt_cache: { hit_ratio: 0.5 } } }, DEFAULT_SETTINGS)).toBe('Cache Hit: 50.0%');
+    });
+
+    it('falls back to the transcript totals without a reported ratio', async () => {
+        const widget = new (await loadWidgets()).CacheHitRateWidget();
+
+        expect(widget.render(sessionItem('cache-hit-rate'), reported(null), DEFAULT_SETTINGS)).toBe('Cache Hit: 60.0%');
+        expect(widget.render(sessionItem('cache-hit-rate'), { data: {}, tokenMetrics: TOKEN_METRICS }, DEFAULT_SETTINGS)).toBe('Cache Hit: 60.0%');
+    });
+
+    it('uses the transcript totals when the transcript source is forced', async () => {
+        const widget = new (await loadWidgets()).CacheHitRateWidget();
+
+        expect(widget.render(forced, reported(0.91), DEFAULT_SETTINGS)).toBe('Cache Hit: 60.0%');
+        expect(widget.getNumericValue(reported(0.91), forced)).toBe(60);
+    });
+
+    it('keeps the turn scope on the payload\'s current usage', async () => {
+        const widget = new (await loadWidgets()).CacheHitRateWidget();
+
+        expect(widget.render(turnItem('cache-hit-rate'), reported(0.91), DEFAULT_SETTINGS)).toBe('Cache Hit: 80.0%');
+    });
+
+    it('toggles the source in the session scope and names it in the item list', async () => {
+        const widget = new (await loadWidgets()).CacheHitRateWidget();
+        const on = widget.handleEditorAction('toggle-cache-hit-source', sessionItem('cache-hit-rate'));
+        const off = widget.handleEditorAction('toggle-cache-hit-source', on ?? sessionItem('cache-hit-rate'));
+
+        expect(on?.metadata).toEqual({ cacheScopeSession: 'true', cacheSourceTranscript: 'true' });
+        expect(off?.metadata).toEqual({ cacheScopeSession: 'true' });
+        expect(widget.getEditorDisplay(forced).modifierText).toBe('(session, transcript)');
+        expect(widget.getEditorDisplay(sessionItem('cache-hit-rate')).modifierText).toBe('(session)');
+        expect(widget.getCustomKeybinds(sessionItem('cache-hit-rate')).map(keybind => keybind.key)).toEqual(['t', 's']);
+        expect(widget.getCustomKeybinds(turnItem('cache-hit-rate')).map(keybind => keybind.key)).toEqual(['t']);
+    });
+
+    it('clamps a reported ratio to 0-100%', async () => {
+        const widget = new (await loadWidgets()).CacheHitRateWidget();
+
+        expect(widget.render(sessionItem('cache-hit-rate'), reported(1.2), DEFAULT_SETTINGS)).toBe('Cache Hit: 100.0%');
+    });
+});
