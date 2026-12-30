@@ -54,10 +54,11 @@ interface UsageProbeResult {
     profileAuthorization: string | null;
     accountCache: unknown;
     profileLeasesDuringProfileRequest: string[];
+    backgroundStarts: string[][];
 }
 
 interface ProbeReply {
-    mode: 'error' | 'status' | 'success' | 'unexpected';
+    mode: 'error' | 'hang' | 'status' | 'success' | 'unexpected';
     responseBody?: string;
     responseHeaders?: Record<string, string>;
     statusCode?: number;
@@ -77,7 +78,7 @@ interface ProbeOptions {
     lockWrittenDuringRequest?: string;
     lowercaseHttpsProxy?: string;
     noProxy?: string;
-    mode?: 'error' | 'status' | 'success' | 'unexpected';
+    mode?: 'error' | 'hang' | 'status' | 'success' | 'unexpected';
     nowMs: number;
     pathDir?: string;
     requiredFields?: string[];
@@ -88,7 +89,13 @@ interface ProbeOptions {
     // fetchAccountEmail, whose status also drives the real email widget,
     // fetchUsageData and then lookUpUsageAccount, reported as { account }, or
     // those and then fetchAccountEmail, reported as { account, accountEmail }.
-    target?: 'account-email' | 'usage' | 'usage-account' | 'usage-account-and-email';
+    // 'refresh' runs runUsageRefresh with refreshOperands, then what the
+    // next draw would: fetchAccountEmail after a profile refresh, else fetchUsageData.
+    target?: 'account-email' | 'refresh' | 'usage' | 'usage-account' | 'usage-account-and-email';
+    // Hands refreshes to a stand-in for usage-refresh.ts, which records their
+    // operands and reports them started ('start') or not ('fail')
+    background?: 'fail' | 'start';
+    refreshOperands?: string[];
     // The reply to profile requests; without it they get the usage reply.
     profileReply?: ProbeReply;
 }
@@ -97,6 +104,7 @@ function createProbeHarness() {
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-usage-test-'));
     const probeScriptPath = path.join(tempRoot, 'probe-usage.mjs');
     const usageModulePath = fileURLToPath(new URL('../usage.ts', import.meta.url));
+    const usageFetchModulePath = fileURLToPath(new URL('../usage-fetch.ts', import.meta.url));
 
     const probeScript = `
 import * as fs from 'node:fs';
@@ -176,6 +184,11 @@ https.request = (...args) => {
                 fs.writeFileSync(lockFile, process.env.TEST_LOCK_DURING_REQUEST);
             }
 
+            // A usage API that never answers: only the request deadline ends it
+            if (mode === 'hang') {
+                return;
+            }
+
             if (mode === 'error') {
                 const handlers = requestHandlers.get('error') || [];
                 for (const handler of handlers) {
@@ -214,6 +227,7 @@ https.request = (...args) => {
 };
 
 const { fetchAccountEmail, fetchUsageData, getUsageAccountKey, getUsageFetchedAtMs, isStaleUsageFallback, lookUpUsageAccount } = await import(${JSON.stringify(usageModulePath)});
+const { runUsageRefresh } = await import(${JSON.stringify(usageFetchModulePath)});
 
 const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 const configHash = createHash('sha256').update(path.resolve(configDir)).digest('hex').slice(0, 16);
@@ -226,18 +240,32 @@ const nowMs = Number(process.env.TEST_NOW_MS || Date.now());
 const requiredFields = JSON.parse(process.env.TEST_REQUIRED_FIELDS_JSON || '[]');
 Date.now = () => nowMs;
 
+const backgroundStarts = [];
+const background = process.env.TEST_BACKGROUND
+    ? { refreshInBackground: (operands) => { backgroundStarts.push(operands); return process.env.TEST_BACKGROUND === 'start'; } }
+    : {};
 const fetchOnce = async () => {
     if (process.env.TEST_PROBE_TARGET === 'account-email') {
-        return fetchAccountEmail();
+        return fetchAccountEmail(background);
     }
-    const usageData = await fetchUsageData({ requiredFields });
+    const usageData = await fetchUsageData({ requiredFields, ...background });
     if (process.env.TEST_PROBE_TARGET === 'usage-account-and-email') {
-        return { account: await lookUpUsageAccount(), accountEmail: await fetchAccountEmail() };
+        return { account: await lookUpUsageAccount(background), accountEmail: await fetchAccountEmail(background) };
     }
-    return process.env.TEST_PROBE_TARGET === 'usage-account' ? { account: await lookUpUsageAccount() } : usageData;
+    return process.env.TEST_PROBE_TARGET === 'usage-account' ? { account: await lookUpUsageAccount(background) } : usageData;
 };
-const first = await fetchOnce();
-const second = await fetchOnce();
+let first;
+let second;
+if (process.env.TEST_PROBE_TARGET === 'refresh') {
+    const refreshOperands = JSON.parse(process.env.TEST_REFRESH_OPERANDS_JSON || '[]');
+    await runUsageRefresh(refreshOperands);
+    first = { refreshed: true };
+    // What the next draw reads
+    second = refreshOperands[0] === 'profile' ? await fetchAccountEmail() : await fetchOnce();
+} else {
+    first = await fetchOnce();
+    second = await fetchOnce();
+}
 let renderedEmail = null;
 if (process.env.TEST_PROBE_TARGET === 'account-email') {
     const { ClaudeAccountEmailWidget } = await import(${JSON.stringify(fileURLToPath(new URL('../../widgets/ClaudeAccountEmail.ts', import.meta.url)))});
@@ -271,7 +299,8 @@ process.stdout.write(JSON.stringify({
     requestPaths,
     profileAuthorization,
     accountCache: readAccountCache(),
-    profileLeasesDuringProfileRequest
+    profileLeasesDuringProfileRequest,
+    backgroundStarts
 }));
 `;
 
@@ -354,7 +383,9 @@ process.stdout.write(JSON.stringify({
             TEST_RESPONSE_HEADERS_JSON: JSON.stringify(options.responseHeaders ?? {}),
             TEST_STATUS_CODE: String(options.statusCode ?? (options.mode === 'success' ? 200 : 500)),
             TEST_PROBE_TARGET: options.target ?? 'usage',
-            TEST_PROFILE_REPLY_JSON: options.profileReply ? JSON.stringify(options.profileReply) : ''
+            TEST_PROFILE_REPLY_JSON: options.profileReply ? JSON.stringify(options.profileReply) : '',
+            TEST_BACKGROUND: options.background ?? '',
+            TEST_REFRESH_OPERANDS_JSON: JSON.stringify(options.refreshOperands ?? [])
         });
 
         if (options.claudeConfigDir !== undefined) {
@@ -3812,6 +3843,277 @@ describe('parseUsageApiResponse limits[] fallback (#503)', () => {
             sessionResetAt: '2030-07-01T00:00:00.000Z',
             weeklyUsage: 0,
             weeklyResetAt: '2030-07-07T00:00:00.000Z'
+        });
+    });
+});
+
+describe('usage refreshes handed to another process', () => {
+    const tokenHash = createHash('sha256').update('test-token').digest('hex').slice(0, 16);
+    const updatedBody = JSON.stringify({
+        five_hour: { utilization: 55, resets_at: '2030-01-02T00:00:00.000Z' },
+        seven_day: { utilization: 21, resets_at: '2030-01-08T00:00:00.000Z' }
+    });
+
+    // A cache past its 180 s lifetime, not yet past the refresh that follows
+    function seedDueCache(home: TokenHome): number {
+        const seeded = seedUsageCache(home, { sessionUsage: 11, weeklyUsage: 5, tokenHash });
+        return Math.floor(seeded.mtimeMs) + 200_000;
+    }
+
+    function render(harness: ReturnType<typeof createProbeHarness>, home: TokenHome, options: Omit<ProbeOptions, 'home'>): UsageProbeResult {
+        return harness.runProbe({ home: home.home, claudeConfigDir: home.claudeConfig, pathDir: home.bin, ...options });
+    }
+
+    it('serves a due cache at once and starts its refresh elsewhere, without waiting on a usage API that hangs', () => {
+        const harness = createProbeHarness();
+        try {
+            const home = harness.createTokenHome('background-due');
+            const nowMs = seedDueCache(home);
+            const blockedUntil = Math.floor(nowMs / 1000) + 30;
+
+            const startedAt = performance.now();
+            const result = render(harness, home, { nowMs, mode: 'hang', background: 'start' });
+            const elapsedMs = performance.now() - startedAt;
+
+            // An inline fetch would wait out the 5 s request deadline
+            expect(elapsedMs).toBeLessThan(4000);
+            expect(result.requestCount).toBe(0);
+            expect(result.first).toEqual({ sessionUsage: 11, weeklyUsage: 5 });
+            expect(result.second).toEqual({ sessionUsage: 11, weeklyUsage: 5 });
+            expect(result.staleFallback).toEqual([false, false]);
+            // Started once, under the in-flight lock this draw wrote
+            expect(result.backgroundStarts).toEqual([['usage', String(blockedUntil), '']]);
+            expect(parseLockContents(result.lockContents)).toEqual({ blockedUntil, error: 'timeout' });
+        } finally {
+            harness.cleanup();
+        }
+    });
+
+    it('passes the fields the draw needs to the refresh', () => {
+        const harness = createProbeHarness();
+        try {
+            const home = harness.createTokenHome('background-fields');
+            const nowMs = seedDueCache(home);
+
+            const result = render(harness, home, { nowMs, mode: 'unexpected', background: 'start', requiredFields: ['sessionUsage', 'weeklyUsage'] });
+
+            expect(result.backgroundStarts[0]?.[2]).toBe('sessionUsage,weeklyUsage');
+            expect(result.requestCount).toBe(0);
+        } finally {
+            harness.cleanup();
+        }
+    });
+
+    it('refreshes the cache under the lock it was started with, then clears the lock', () => {
+        const harness = createProbeHarness();
+        try {
+            const home = harness.createTokenHome('background-run');
+            const nowMs = seedDueCache(home);
+            const started = render(harness, home, { nowMs, mode: 'unexpected', background: 'start' });
+            const operands = started.backgroundStarts[0] ?? [];
+
+            const refreshed = render(harness, home, { nowMs: nowMs + 1000, mode: 'success', responseBody: updatedBody, target: 'refresh', refreshOperands: operands });
+
+            expect(refreshed.requestCount).toBe(1);
+            expect(refreshed.lockExists).toBe(false);
+            expect(refreshed.cacheTokenHash).toBe(tokenHash);
+            // The next draw reads what the refresh cached
+            expect(refreshed.second).toMatchObject({ sessionUsage: 55, weeklyUsage: 21 });
+        } finally {
+            harness.cleanup();
+        }
+    });
+
+    it('keeps the backoff a failed refresh writes, and serves the cache through it', () => {
+        const harness = createProbeHarness();
+        try {
+            const home = harness.createTokenHome('background-rate-limited');
+            const nowMs = seedDueCache(home);
+            const started = render(harness, home, { nowMs, mode: 'unexpected', background: 'start' });
+
+            const refreshed = render(harness, home, {
+                nowMs: nowMs + 1000,
+                mode: 'status',
+                statusCode: 429,
+                responseHeaders: { 'retry-after': '300' },
+                target: 'refresh',
+                refreshOperands: started.backgroundStarts[0] ?? []
+            });
+
+            expect(refreshed.requestCount).toBe(1);
+            expect(parseLockContents(refreshed.lockContents)).toEqual({ blockedUntil: Math.floor(nowMs / 1000) + 1 + 300, error: 'rate-limited' });
+            expect(refreshed.second).toEqual({ sessionUsage: 11, weeklyUsage: 5 });
+        } finally {
+            harness.cleanup();
+        }
+    });
+
+    it('does nothing when its lock has been replaced or has run out', () => {
+        const harness = createProbeHarness();
+        try {
+            const home = harness.createTokenHome('background-stray');
+            const nowMs = seedDueCache(home);
+            const started = render(harness, home, { nowMs, mode: 'unexpected', background: 'start' });
+            const operands = started.backgroundStarts[0] ?? [];
+            const otherLock = JSON.stringify({ blockedUntil: Math.floor(nowMs / 1000) + 300, error: 'rate-limited' });
+            fs.writeFileSync(usageFilePath(home, 'lock'), otherLock);
+
+            const replaced = render(harness, home, { nowMs: nowMs + 1000, mode: 'unexpected', target: 'refresh', refreshOperands: operands });
+            expect(replaced.requestCount).toBe(0);
+            expect(replaced.lockContents).toBe(otherLock);
+
+            // Started too late: its lock's deadline has passed. The cache is
+            // made current, so any request would be the refresh's own.
+            const lateMs = nowMs + 60_000;
+            fs.writeFileSync(usageFilePath(home, 'lock'), started.lockContents ?? '');
+            const { cacheFile } = seedUsageCache(home, { sessionUsage: 11, weeklyUsage: 5, tokenHash });
+            fs.utimesSync(cacheFile, (lateMs - 10_000) / 1000, (lateMs - 10_000) / 1000);
+            const late = render(harness, home, { nowMs: lateMs, mode: 'unexpected', target: 'refresh', refreshOperands: operands });
+            expect(late.requestCount).toBe(0);
+            expect(late.lockContents).toBe(started.lockContents);
+
+            for (const operandsTried of [['usage', 'soon', ''], ['usage'], ['bogus'], []]) {
+                fs.writeFileSync(usageFilePath(home, 'lock'), started.lockContents ?? '');
+                const stray = render(harness, home, { nowMs: nowMs + 1000, mode: 'unexpected', target: 'refresh', refreshOperands: operandsTried });
+                expect(stray.requestCount).toBe(0);
+            }
+        } finally {
+            harness.cleanup();
+        }
+    });
+
+    it('fetches inline when there is no cache to serve meanwhile', () => {
+        const harness = createProbeHarness();
+        try {
+            const home = harness.createTokenHome('background-first-draw');
+
+            const result = render(harness, home, { nowMs: Date.now(), mode: 'success', responseBody: updatedBody, background: 'start' });
+
+            expect(result.backgroundStarts).toEqual([]);
+            expect(result.requestCount).toBe(1);
+            expect(result.first).toMatchObject({ sessionUsage: 55 });
+        } finally {
+            harness.cleanup();
+        }
+    });
+
+    it('fetches inline when the cache lacks a field the draw needs', () => {
+        const harness = createProbeHarness();
+        try {
+            const home = harness.createTokenHome('background-missing-field');
+            const nowMs = seedDueCache(home);
+
+            const result = render(harness, home, { nowMs, mode: 'success', responseBody: updatedBody, background: 'start', requiredFields: ['extraUsageEnabled'] });
+
+            expect(result.backgroundStarts).toEqual([]);
+            expect(result.requestCount).toBe(1);
+        } finally {
+            harness.cleanup();
+        }
+    });
+
+    it('fetches inline when the refresh cannot be started', () => {
+        const harness = createProbeHarness();
+        try {
+            const home = harness.createTokenHome('background-no-start');
+            const nowMs = seedDueCache(home);
+
+            const result = render(harness, home, { nowMs, mode: 'success', responseBody: updatedBody, background: 'fail' });
+
+            expect(result.backgroundStarts).toHaveLength(1);
+            expect(result.requestCount).toBe(1);
+            expect(result.first).toMatchObject({ sessionUsage: 55 });
+            expect(result.lockExists).toBe(false);
+        } finally {
+            harness.cleanup();
+        }
+    });
+
+    describe('profile lookups', () => {
+        const profileBody = JSON.stringify({
+            account: { uuid: 'account-uuid', email: 'current@example.com' },
+            organization: { uuid: 'org-uuid' }
+        });
+        const emailLockFile = (home: TokenHome) => path.join(home.home, '.cache', 'ccstatusline', `account-email-${tokenHash}.lock`);
+
+        it('keeps a first email lookup inline', () => {
+            const harness = createProbeHarness();
+            try {
+                const home = harness.createTokenHome('background-email-first');
+
+                const result = render(harness, home, { nowMs: Date.now(), mode: 'success', responseBody: profileBody, background: 'start', target: 'account-email' });
+
+                expect(result.backgroundStarts).toEqual([]);
+                expect(result.requestCount).toBe(1);
+                expect(result.first).toEqual({ status: 'available', email: 'current@example.com' });
+            } finally {
+                harness.cleanup();
+            }
+        });
+
+        it('retries a lookup that failed before in another process, under the lease the draw took', () => {
+            const harness = createProbeHarness();
+            try {
+                const home = harness.createTokenHome('background-email-retry');
+                const nowMs = Date.now();
+                // A failed lookup's backoff, run out
+                fs.mkdirSync(path.dirname(emailLockFile(home)), { recursive: true });
+                fs.writeFileSync(emailLockFile(home), JSON.stringify({ blockedUntil: Math.floor(nowMs / 1000) - 10, tokenHash }));
+
+                const startedAt = performance.now();
+                const started = render(harness, home, { nowMs, mode: 'hang', background: 'start', target: 'account-email' });
+                expect(performance.now() - startedAt).toBeLessThan(4000);
+                expect(started.requestCount).toBe(0);
+                expect(started.first).toEqual({ status: 'unavailable' });
+                const operands = started.backgroundStarts[0] ?? [];
+                expect(operands.slice(0, 3)).toEqual(['profile', 'email', tokenHash]);
+                // The lease stays with the refresh, so the second call started none
+                expect(started.backgroundStarts).toHaveLength(1);
+
+                const refreshed = render(harness, home, { nowMs: nowMs + 1000, mode: 'success', responseBody: profileBody, target: 'refresh', refreshOperands: operands });
+                expect(refreshed.requestPaths).toEqual(['/api/oauth/profile']);
+                expect(refreshed.second).toEqual({ status: 'available', email: 'current@example.com' });
+                expect(fs.readdirSync(path.dirname(emailLockFile(home))).filter(name => name.endsWith('.inflight'))).toEqual([]);
+            } finally {
+                harness.cleanup();
+            }
+        });
+
+        it('retries an account lookup the same way, falling back to the fingerprint meanwhile', () => {
+            const harness = createProbeHarness();
+            try {
+                const home = harness.createTokenHome('background-account-retry');
+                const nowMs = seedDueCache(home) - 200_000;
+                fs.writeFileSync(emailLockFile(home), JSON.stringify({ blockedUntil: Math.floor(nowMs / 1000) - 10, tokenHash }));
+
+                const started = render(harness, home, { nowMs, mode: 'hang', background: 'start', target: 'usage-account' });
+
+                expect(started.requestCount).toBe(0);
+                expect(started.first).toEqual({ account: null });
+                expect(started.backgroundStarts.map(operands => operands.slice(0, 3))).toEqual([['profile', 'accountKey', tokenHash]]);
+            } finally {
+                harness.cleanup();
+            }
+        });
+
+        it('lets a stray profile refresh change nothing', () => {
+            const harness = createProbeHarness();
+            try {
+                const home = harness.createTokenHome('background-profile-stray');
+                const nowMs = Date.now();
+                // Another draw's refresh holds the lease
+                const leaseFile = path.join(home.home, '.cache', 'ccstatusline', `account-email-${tokenHash}.inflight`);
+                const lease = JSON.stringify({ owner: 'the-owner', expiresAt: Math.floor(nowMs / 1000) + 30 });
+                fs.mkdirSync(path.dirname(leaseFile), { recursive: true });
+                fs.writeFileSync(leaseFile, lease);
+
+                const result = render(harness, home, { nowMs, mode: 'unexpected', target: 'refresh', refreshOperands: ['profile', 'email', tokenHash, 'not-the-owner'] });
+
+                expect(result.requestCount).toBe(0);
+                expect(fs.readFileSync(leaseFile, 'utf8')).toBe(lease);
+            } finally {
+                harness.cleanup();
+            }
         });
     });
 });

@@ -42,14 +42,6 @@ const RESET_EACH_RENDER: Record<string, string> = {
     'utils/usage-fetch.ts lastUsageCredentials': 'the login of the last fetch'
 };
 
-// Fixed on a branch not merged yet: drop each entry once it lands (the test
-// fails on entries that are no longer found)
-const FIXED_ELSEWHERE: Record<string, string> = {
-    'utils/usage-fetch.ts CACHE_DIR': 'resolved per use on the usage branch',
-    'utils/usage-fetch.ts LEGACY_ACCOUNT_EMAIL_CACHE_FILE': 'resolved per use on the usage branch',
-    'utils/usage-fetch.ts USAGE_ACCOUNT_CACHE_FILE': 'resolved per use on the usage branch'
-};
-
 const SAFE_TO_SHARE: Record<string, string> = {
     'utils/ansi.ts clusterWidthCache': 'a pure function of the text',
     'utils/claude-service-status.ts memoryCache': 'one status page for everyone, checked for age',
@@ -317,7 +309,7 @@ describe('module state and the render server', () => {
 
     it('is all either reset before each render or safe to share', () => {
         const found = findModuleState(sourceFiles(), inRenderPath);
-        const listed = new Set([...Object.keys(RESET_EACH_RENDER), ...Object.keys(SAFE_TO_SHARE), ...Object.keys(FIXED_ELSEWHERE)]);
+        const listed = new Set([...Object.keys(RESET_EACH_RENDER), ...Object.keys(SAFE_TO_SHARE)]);
         const unlisted = found.filter(entry => !listed.has(entry.key)).map(entry => `${entry.key} (${entry.kind})`);
         expect(unlisted, 'module state that outlives a render: resolve it per use, reset it in resetRunState or list why it is safe to share').toEqual([]);
         const foundKeys = new Set(found.map(entry => entry.key));

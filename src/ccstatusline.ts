@@ -31,6 +31,7 @@ import {
     TEST_VIEW_FLAG,
     runTestViewCommand
 } from './utils/test-view';
+import { USAGE_REFRESH_FLAG } from './utils/usage-refresh';
 import { ensureWindowsUtf8CodePage } from './utils/windows-code-page';
 
 // Captured before --config is parsed out of process.argv, so the dev reload
@@ -72,12 +73,31 @@ function handleGitReviewRefresh(): boolean {
     return true;
 }
 
+async function handleUsageRefresh(): Promise<boolean> {
+    const flagIndex = process.argv.indexOf(USAGE_REFRESH_FLAG);
+    if (flagIndex === -1) {
+        return false;
+    }
+
+    const { runUsageRefresh } = await import('./utils/usage-fetch');
+    try {
+        await runUsageRefresh(process.argv.slice(flagIndex + 1));
+    } catch {
+        // Its lock or lease runs out, and a later draw tries again
+    }
+    return true;
+}
+
 async function main() {
     startProfile();
     // Detached cache refreshes re-enter this executable without reading stdin
     // or loading user settings. This mode intentionally emits no output.
     if (handleGitReviewRefresh()) {
         return;
+    }
+    if (await handleUsageRefresh()) {
+        // A proxy agent's sockets must not keep it running
+        process.exit(0);
     }
 
     // --help and the commands (help, completion, manpage); bin.ts sends them

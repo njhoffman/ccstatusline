@@ -34,15 +34,18 @@ import {
     setUsageField
 } from './usage-types';
 
-// Cache configuration
-const CACHE_DIR = path.join(os.homedir(), '.cache', 'ccstatusline');
+// Cache configuration. The folder is found when used, not at load: the
+// render server renders for clients whose HOME may differ.
+function getCacheDir(): string {
+    return path.join(os.homedir(), '.cache', 'ccstatusline');
+}
 // Use the effective directory for file identity, independently of the raw
 // environment value Claude Code uses to name Keychain services. Shared legacy
 // files are left untouched: their cache/lock cannot be assigned to a profile.
 function getUsageFilePath(suffix: 'json' | 'lock' | 'credentials.lock'): string {
     const configDir = path.resolve(getClaudeConfigDir());
     const configHash = createHash('sha256').update(configDir).digest('hex').slice(0, 16);
-    return path.join(CACHE_DIR, `usage-${configHash}.${suffix}`);
+    return path.join(getCacheDir(), `usage-${configHash}.${suffix}`);
 }
 const CACHE_MAX_AGE = 180; // seconds
 const LOCK_MAX_AGE = 30;   // rate limit: only try API once per 30 seconds
@@ -60,7 +63,18 @@ const MACOS_SECURITY_DUMP_MAX_BUFFER = 8 * 1024 * 1024;
 // unlock prompt must not hold the status line until someone answers it.
 const MACOS_SECURITY_TIMEOUT_MS = 5000;
 
-export interface FetchUsageDataOptions { requiredFields?: readonly UsageDataField[] }
+/**
+ * Starts a refresh in another process, with the operands runUsageRefresh
+ * reads, and says whether it started. The status line passes one so a due
+ * cache is served while it refreshes (usage-refresh.ts); without one, a
+ * refresh runs inline.
+ */
+export type StartUsageRefresh = (operands: string[]) => boolean;
+
+export interface FetchUsageDataOptions {
+    requiredFields?: readonly UsageDataField[];
+    refreshInBackground?: StartUsageRefresh;
+}
 
 // The access token is what the API is called with; the refresh token is kept
 // alongside it only to fingerprint the account (see getUsageCacheIdentity).
@@ -431,8 +445,9 @@ type MacKeychainCredentialResult = { kind: 'found'; credentials: UsageCredential
     | { kind: 'timeout' };
 
 function ensureCacheDirExists(): void {
-    if (!fs.existsSync(CACHE_DIR)) {
-        fs.mkdirSync(CACHE_DIR, { recursive: true });
+    const cacheDir = getCacheDir();
+    if (!fs.existsSync(cacheDir)) {
+        fs.mkdirSync(cacheDir, { recursive: true });
     }
 }
 
@@ -502,15 +517,18 @@ function getStaleUsageOrError(
         if (complete || requiredFields.some(field => hasRequiredUsageField(stale.data, field))) {
             // Widgets share this response: an expired window must not discard
             // another widget's valid fields. Only missing fields use the error.
-            const data = complete ? stale.data : { ...stale.data, error };
-            if (hasUsageCacheOutlivedRefresh(now)) {
-                staleUsageFallbacks.add(data);
-            }
-            return cacheUsageData(data, now, stale.fetchedAtMs);
+            return serveStaleUsage(complete ? stale.data : { ...stale.data, error }, stale.fetchedAtMs, now);
         }
     }
 
     return setCachedUsageError(error, now, errorCacheMaxAge);
+}
+
+function serveStaleUsage(data: UsageData, fetchedAtMs: number, now: number): UsageData {
+    if (hasUsageCacheOutlivedRefresh(now)) {
+        staleUsageFallbacks.add(data);
+    }
+    return cacheUsageData(data, now, fetchedAtMs);
 }
 
 function normalizeSecurityTimedateValue(rawValue: string): string | null {
@@ -1126,9 +1144,33 @@ export async function fetchUsageData(options: FetchUsageDataOptions = {}): Promi
         );
     }
 
-    const inFlightLock = writeUsageLock(now + LOCK_MAX_AGE, 'timeout');
+    const blockedUntil = now + LOCK_MAX_AGE;
+    const inFlightLock = writeUsageLock(blockedUntil, 'timeout');
 
-    // Fetch from API using Node's https module
+    // A cache that has come due is served while another process refreshes it,
+    // so a slow usage API never holds the draw. Inline fetches remain for a
+    // first draw, a new login and fields the cache lacks: there is nothing to
+    // serve meanwhile.
+    if (options.refreshInBackground) {
+        const stale = readStaleUsageCache(cacheIdentity, now);
+        if (stale && !stale.data.error && hasRequiredUsageFields(stale.data, requiredFields)
+            && options.refreshInBackground(['usage', String(blockedUntil), requiredFields.join(',')])) {
+            return serveStaleUsage(stale.data, stale.fetchedAtMs, now);
+        }
+    }
+
+    return refreshUsageCache(token, cacheIdentity, now, inFlightLock, requiredFields);
+}
+
+// Asks the usage API under the in-flight lock this process holds and caches
+// the answer. A failure keeps the lock or replaces it with a backoff.
+async function refreshUsageCache(
+    token: string,
+    cacheIdentity: UsageCacheIdentity | null,
+    now: number,
+    inFlightLock: string,
+    requiredFields: readonly UsageDataField[]
+): Promise<UsageData> {
     try {
         const response = await fetchFromUsageApi(token);
 
@@ -1186,7 +1228,9 @@ export async function fetchUsageData(options: FetchUsageDataOptions = {}): Promi
 // refresh doesn't change. Each fingerprint is looked up once, by the profile
 // request fetchAccountEmail also makes (lookUpProfile), and the answer kept in
 // usage-account.json.
-const USAGE_ACCOUNT_CACHE_FILE = path.join(CACHE_DIR, 'usage-account.json');
+function getUsageAccountCacheFile(): string {
+    return path.join(getCacheDir(), 'usage-account.json');
+}
 // Each token refresh adds a fingerprint, a few a day per login; this keeps a
 // few days of them for the logins used side by side.
 const MAX_CACHED_USAGE_ACCOUNTS = 32;
@@ -1209,7 +1253,7 @@ export interface UsageAccount {
 
 function readUsageAccountEntries(): UsageAccountEntry[] {
     try {
-        return parseJsonWithSchema(fs.readFileSync(USAGE_ACCOUNT_CACHE_FILE, 'utf8'), UsageAccountEntriesSchema) ?? [];
+        return parseJsonWithSchema(fs.readFileSync(getUsageAccountCacheFile(), 'utf8'), UsageAccountEntriesSchema) ?? [];
     } catch {
         return [];
     }
@@ -1231,8 +1275,9 @@ function findUsageAccount(tokenHash: string): UsageAccount | null {
 function storeUsageAccountEntry(entry: UsageAccountEntry): void {
     try {
         ensureCacheDirExists();
-        withCacheLock(USAGE_ACCOUNT_CACHE_FILE, () => {
-            writeFileAtomic(USAGE_ACCOUNT_CACHE_FILE, JSON.stringify(withUsageAccountEntry(readUsageAccountEntries(), entry)));
+        const cacheFile = getUsageAccountCacheFile();
+        withCacheLock(cacheFile, () => {
+            writeFileAtomic(cacheFile, JSON.stringify(withUsageAccountEntry(readUsageAccountEntries(), entry)));
         });
     } catch {
         // Not kept, so the next render looks it up again
@@ -1245,9 +1290,11 @@ function storeUsageAccountEntry(entry: UsageAccountEntry): void {
 // the usage above, belong to (#538). The profile endpoint answers for the
 // credentials themselves.
 // Read the old shared cache for existing entries, but never modify it.
-const LEGACY_ACCOUNT_EMAIL_CACHE_FILE = path.join(CACHE_DIR, 'account-email.json');
+function getLegacyAccountEmailCacheFile(): string {
+    return path.join(getCacheDir(), 'account-email.json');
+}
 function getAccountEmailPath(tokenHash: string, suffix: 'json' | 'lock' | 'inflight'): string {
-    return path.join(CACHE_DIR, `account-email-${tokenHash}.${suffix}`);
+    return path.join(getCacheDir(), `account-email-${tokenHash}.${suffix}`);
 }
 
 const ProfileApiResponseSchema = z.looseObject({ account: z.looseObject({ email: z.string().min(1).nullable().optional() }).nullable().optional() });
@@ -1276,7 +1323,7 @@ function readCachedAccountEmail(tokenHash: string): string | null {
         // Try a matching entry from the previous shared cache.
     }
     try {
-        const entries = parseJsonWithSchema(fs.readFileSync(LEGACY_ACCOUNT_EMAIL_CACHE_FILE, 'utf8'), z.array(CachedAccountEmailSchema));
+        const entries = parseJsonWithSchema(fs.readFileSync(getLegacyAccountEmailCacheFile(), 'utf8'), z.array(CachedAccountEmailSchema));
         return entries?.find(entry => entry.tokenHash === tokenHash)?.email ?? null;
     } catch {
         return null;
@@ -1387,29 +1434,53 @@ function parseProfileAnswer(body: string): ProfileAnswer {
     };
 }
 
+type ProfilePart = keyof ProfileAnswer;
+
+function isProfilePartAnswered(tokenHash: string, part: ProfilePart): boolean {
+    return part === 'email' ? readCachedAccountEmail(tokenHash) !== null : findUsageAccount(tokenHash) !== null;
+}
+
 // One profile request per login answers both fetchAccountEmail and
 // lookUpUsageAccount, each keeping its part in its own cache. It runs under
 // the login's lease, and when it leaves out the part the caller asked for,
 // it holds that login off. Null when held off, when the lease is another
-// render's, or when isAnswered finds that render has answered.
+// render's, when that render has answered, or when the lookup was handed to
+// another process.
 async function lookUpProfile(
     credentials: UsageCredentials,
     tokenHash: string,
-    part: keyof ProfileAnswer,
-    isAnswered: () => boolean
+    part: ProfilePart,
+    refreshInBackground?: StartUsageRefresh
 ): Promise<ProfileAnswer | null> {
     const now = Math.floor(Date.now() / 1000);
     if (readAccountEmailBackoff(tokenHash, now)) {
         return null;
     }
+    // A login whose lookup has failed before (its backoff record remains)
+    // is retried in another process: while the API is slow, each retry would
+    // otherwise hold a draw for the request deadline. A first lookup stays
+    // inline, as there is nothing to show without it.
+    const isRetry = refreshInBackground !== undefined && fs.existsSync(getAccountEmailPath(tokenHash, 'lock'));
     const owner = acquireAccountEmailLease(tokenHash, now);
     if (owner === null) {
         return null;
     }
+    if (isRetry && refreshInBackground(['profile', part, tokenHash, owner])) {
+        return null;
+    }
+    return answerProfileLookup(credentials, tokenHash, part, owner);
+}
 
+// The profile request itself, under the lease owner holds, which it releases
+async function answerProfileLookup(
+    credentials: UsageCredentials,
+    tokenHash: string,
+    part: ProfilePart,
+    owner: string
+): Promise<ProfileAnswer | null> {
     try {
         // Another render may have finished between the caller's read and the lease.
-        if (isAnswered() || readAccountEmailBackoff(tokenHash, Math.floor(Date.now() / 1000))) {
+        if (isProfilePartAnswered(tokenHash, part) || readAccountEmailBackoff(tokenHash, Math.floor(Date.now() / 1000))) {
             return null;
         }
         const response = await fetchFromUsageApi(credentials.accessToken, USAGE_API_TIMEOUT_MS, PROFILE_API_PATH)
@@ -1442,7 +1513,7 @@ async function lookUpProfile(
  * endpoint at most once per token fingerprint per backoff: 30 seconds after a
  * failure, or a 429's Retry-After, up to a day.
  */
-export async function lookUpUsageAccount(): Promise<UsageAccount | null> {
+export async function lookUpUsageAccount(options: { refreshInBackground?: StartUsageRefresh } = {}): Promise<UsageAccount | null> {
     const credentials = lastUsageCredentials;
     const tokenHash = lastUsageAccountKey;
     if (!credentials || tokenHash === null) {
@@ -1454,7 +1525,7 @@ export async function lookUpUsageAccount(): Promise<UsageAccount | null> {
         return cached;
     }
 
-    const answer = await lookUpProfile(credentials, tokenHash, 'accountKey', () => findUsageAccount(tokenHash) !== null);
+    const answer = await lookUpProfile(credentials, tokenHash, 'accountKey', options.refreshInBackground);
     // Read back for the account's other fingerprints, or another render's answer
     const accountKey = answer?.accountKey;
     return findUsageAccount(tokenHash) ?? (accountKey ? { key: accountKey, fingerprints: [tokenHash] } : null);
@@ -1465,7 +1536,7 @@ export async function lookUpUsageAccount(): Promise<UsageAccount | null> {
  * the widget never substitutes an unverified account snapshot after failure.
  * Successful answers are cached per login across access-token refreshes.
  */
-export async function fetchAccountEmail(): Promise<AccountEmailResult> {
+export async function fetchAccountEmail(options: { refreshInBackground?: StartUsageRefresh } = {}): Promise<AccountEmailResult> {
     const now = Math.floor(Date.now() / 1000);
     const credentials = getUsageCredentialsWithBackoff(now);
     if (!credentials) {
@@ -1480,8 +1551,62 @@ export async function fetchAccountEmail(): Promise<AccountEmailResult> {
         return { status: 'available', email: cached };
     }
 
-    const answer = await lookUpProfile(credentials, tokenHash, 'email', () => readCachedAccountEmail(tokenHash) !== null);
+    const answer = await lookUpProfile(credentials, tokenHash, 'email', options.refreshInBackground);
     // Without an answer of its own, another render's may be cached
     const email = answer ? answer.email : readCachedAccountEmail(tokenHash);
     return email === null ? { status: 'unavailable' } : { status: 'available', email };
+}
+
+const USAGE_FIELD_NAME = /^[A-Za-z]{1,64}$/;
+
+/**
+ * The refresh fetchUsageData, lookUpUsageAccount or fetchAccountEmail handed
+ * to another process, by the operands they passed (an internal switch of the
+ * entry runs it):
+ *   usage BLOCKED_UNTIL FIELD,...   the usage API, under the in-flight lock
+ *                                   with that deadline
+ *   profile PART TOKEN_HASH OWNER   the profile API, under that lease
+ * It runs only while the lock or lease it was started under is still the
+ * one on disk, for the login the environment's credentials name, so a late
+ * or stray start changes nothing.
+ */
+export async function runUsageRefresh(operands: string[]): Promise<void> {
+    const now = Math.floor(Date.now() / 1000);
+    const [kind, ...rest] = operands;
+    if (kind === 'usage') {
+        const [deadline, fields = ''] = rest;
+        const blockedUntil = Number(deadline);
+        if (!Number.isSafeInteger(blockedUntil) || blockedUntil <= now) {
+            return;
+        }
+        const inFlightLock = JSON.stringify({ blockedUntil, error: 'timeout' });
+        try {
+            if (fs.readFileSync(getUsageFilePath('lock'), 'utf8') !== inFlightLock) {
+                return;
+            }
+        } catch {
+            return;
+        }
+        const credentials = getUsageCredentialsWithBackoff(now);
+        if (!credentials) {
+            return;
+        }
+        // Each name only indexes the answer: one it doesn't have reads as missing
+        const requiredFields = fields.split(',').filter(field => USAGE_FIELD_NAME.test(field)) as UsageDataField[];
+        await refreshUsageCache(credentials.accessToken, getUsageCacheIdentity(credentials), now, inFlightLock, requiredFields);
+        return;
+    }
+
+    if (kind === 'profile') {
+        const [part, tokenHash, owner] = rest;
+        if ((part !== 'email' && part !== 'accountKey') || !tokenHash || !owner || !ownsAccountEmailLease(tokenHash, owner)) {
+            return;
+        }
+        const credentials = getUsageCredentialsWithBackoff(now);
+        if (credentials?.accessToken && getUsageCacheIdentity(credentials).preferredHash === tokenHash) {
+            await answerProfileLookup(credentials, tokenHash, part, owner);
+        } else {
+            releaseAccountEmailLease(tokenHash, owner);
+        }
+    }
 }

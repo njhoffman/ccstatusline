@@ -23,10 +23,12 @@ const SWITCHES: Record<string, { value: boolean }> = {
 /** The switches of the status line's own runs: the names, short and long. */
 export const KNOWN_SWITCHES = Object.keys(SWITCHES);
 
-// Internal: the detached git review cache refresh, with its own operands
-// (utils/git-review-cache.ts), and the TUI child a dev reload supervisor
-// starts (utils/dev-reload.ts). Neither is documented.
+// Internal: the detached git review cache refresh and usage refresh, each
+// with its own operands (utils/git-review-cache.ts, utils/usage-refresh.ts),
+// and the TUI child a dev reload supervisor starts (utils/dev-reload.ts).
+// None is documented.
 export const INTERNAL_REFRESH_SWITCH = '--internal-refresh-git-review-cache';
+export const INTERNAL_USAGE_REFRESH_SWITCH = '--internal-refresh-usage-cache';
 export const INTERNAL_DEV_RELOAD_CHILD_PREFIX = '--ccstatusline-dev-reload-child=';
 
 /**
@@ -35,7 +37,7 @@ export const INTERNAL_DEV_RELOAD_CHILD_PREFIX = '--ccstatusline-dev-reload-child
  * A lone - is an operand, not a switch.
  */
 export function findUnknownSwitch(args: string[]): string | undefined {
-    if (args.includes(INTERNAL_REFRESH_SWITCH)) {
+    if (args.includes(INTERNAL_REFRESH_SWITCH) || args.includes(INTERNAL_USAGE_REFRESH_SWITCH)) {
         return undefined;
     }
     const split = splitValueSwitches(args);

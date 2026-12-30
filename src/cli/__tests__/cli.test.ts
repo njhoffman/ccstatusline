@@ -14,6 +14,7 @@ import { GIT_REVIEW_REFRESH_FLAG } from '../../utils/git-review-cache';
 import { SERVE_FLAG } from '../../utils/render-server';
 import { TEST_PROGRESS_MODES } from '../../utils/test-progress';
 import { TEST_VIEW_FLAG } from '../../utils/test-view';
+import { USAGE_REFRESH_FLAG } from '../../utils/usage-refresh';
 import {
     renderBash,
     renderZsh
@@ -45,6 +46,7 @@ import {
 import {
     INTERNAL_DEV_RELOAD_CHILD_PREFIX,
     INTERNAL_REFRESH_SWITCH,
+    INTERNAL_USAGE_REFRESH_SWITCH,
     KNOWN_SWITCHES,
     findUnknownSwitch,
     splitValueSwitches,
@@ -519,6 +521,7 @@ describe('wantsCli', () => {
 
     it('knows the internal switches by the names their code uses', () => {
         expect(INTERNAL_REFRESH_SWITCH).toBe(GIT_REVIEW_REFRESH_FLAG);
+        expect(INTERNAL_USAGE_REFRESH_SWITCH).toBe(USAGE_REFRESH_FLAG);
         expect(INTERNAL_DEV_RELOAD_CHILD_PREFIX).toBe(DEV_RELOAD_CHILD_ARG_PREFIX);
     });
 
@@ -530,6 +533,8 @@ describe('wantsCli', () => {
             ['--config=--odd.json'],
             ['--test-view=next', '--global', '-t', '%1'],
             [GIT_REVIEW_REFRESH_FLAG, '/tmp/-x', 'checks', '/tmp/lock'],
+            [USAGE_REFRESH_FLAG, 'usage', '1767100000', 'sessionUsage,weeklyUsage'],
+            [USAGE_REFRESH_FLAG, 'profile', 'email', '0123456789abcdef', 'owner'],
             [`${DEV_RELOAD_CHILD_ARG_PREFIX}${'a'.repeat(64)}`, '--config', 'x.json']
         ]) {
             expect(findUnknownSwitch(args)).toBeUndefined();

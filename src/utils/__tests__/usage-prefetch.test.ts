@@ -24,6 +24,7 @@ import {
     hasUsageDependentWidgets,
     prefetchUsageDataIfNeeded
 } from '../usage-prefetch';
+import { startUsageRefresh } from '../usage-refresh';
 import type { UsageData } from '../usage-types';
 
 function makeLines(...lineItems: WidgetItem[][]): WidgetItem[][] {
@@ -251,7 +252,7 @@ describe('usage prefetch', () => {
 
         expect(usageData?.fableUsage).toBe(5);
         expect(mockFetchUsageData.mock.calls.length).toBe(1);
-        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['fableUsage'] }]);
+        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['fableUsage'], refreshInBackground: startUsageRefresh }]);
     });
 
     it.each([
@@ -322,7 +323,7 @@ describe('usage prefetch', () => {
 
         const usageData = await prefetchUsageDataIfNeeded([[session, weekly]]);
 
-        expect(mockFetchUsageData.mock.calls).toEqual([[{ requiredFields: ['sessionUsage', 'weeklyUsage'] }]]);
+        expect(mockFetchUsageData.mock.calls).toEqual([[{ requiredFields: ['sessionUsage', 'weeklyUsage'], refreshInBackground: startUsageRefresh }]]);
         expect(usageData).toEqual(partial);
         const context = { isPreview: false, usageData: usageData ?? undefined };
         expect(new WeeklyUsageWidget().render(weekly, context, DEFAULT_SETTINGS)).toBe('40.0%');
@@ -338,7 +339,7 @@ describe('usage prefetch', () => {
             { id: 'weekly', type: 'weekly-reset-timer' }
         ]));
 
-        expect(mockFetchUsageData.mock.calls).toEqual([[{ requiredFields: ['sessionResetAt', 'weeklyResetAt'] }]]);
+        expect(mockFetchUsageData.mock.calls).toEqual([[{ requiredFields: ['sessionResetAt', 'weeklyResetAt'], refreshInBackground: startUsageRefresh }]]);
         expect(usageData).toEqual({ weeklyUsage: 40, weeklyResetAt });
     });
 
@@ -362,7 +363,7 @@ describe('usage prefetch', () => {
             weeklyResetAt: epochToIso(1774540000)
         });
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['sessionResetAt'] }]
+            [{ requiredFields: ['sessionResetAt'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -386,7 +387,7 @@ describe('usage prefetch', () => {
 
         expect(usageData).toEqual({ sessionUsage: 42 });
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['sessionResetAt'] }]
+            [{ requiredFields: ['sessionResetAt'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -408,7 +409,7 @@ describe('usage prefetch', () => {
 
         expect(usageData).toEqual({ weeklyUsage: 72 });
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['weeklyResetAt'] }]
+            [{ requiredFields: ['weeklyResetAt'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -421,7 +422,7 @@ describe('usage prefetch', () => {
 
         expect(usageData).toEqual({ weeklyUsage: 72, weeklyResetAt: epochToIso(1776211200), fableUsage: 8 });
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['fableUsage'] }]
+            [{ requiredFields: ['fableUsage'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -434,7 +435,7 @@ describe('usage prefetch', () => {
 
         expect(usageData).toEqual({ weeklyUsage: 72, weeklyResetAt: epochToIso(1776211200) });
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['fableUsage'] }]
+            [{ requiredFields: ['fableUsage'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -449,7 +450,7 @@ describe('usage prefetch', () => {
 
         expect(usageData).toBeNull();
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['weeklyResetAt'] }]
+            [{ requiredFields: ['weeklyResetAt'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -465,7 +466,7 @@ describe('usage prefetch', () => {
         expect(usageData?.sessionUsage).toBe(100);
         expect(usageData?.apiSessionUsage).toBe(100);
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['sessionUsage'] }]
+            [{ requiredFields: ['sessionUsage'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -494,7 +495,7 @@ describe('usage prefetch', () => {
         // The usage widgets keep the payload's percent; only the hide state reads the API's
         expect(usageData).toEqual({ sessionUsage: 97, sessionResetAt: epochToIso(1774020000), apiSessionUsage: 100 });
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['sessionUsage'] }]
+            [{ requiredFields: ['sessionUsage'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -595,7 +596,7 @@ describe('usage prefetch', () => {
         // The widget keeps showing the payload's percent; only the hide state reads the API's
         expect(usageData).toEqual({ sessionUsage: 97, sessionResetAt: epochToIso(1774020000), apiSessionUsage: 100 });
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['sessionUsage'] }]
+            [{ requiredFields: ['sessionUsage'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -611,7 +612,7 @@ describe('usage prefetch', () => {
 
         expect(usageData?.apiSessionUsage).toBe(100);
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['sessionUsage'] }]
+            [{ requiredFields: ['sessionUsage'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -668,7 +669,7 @@ describe('usage prefetch', () => {
             error: 'no-credentials'
         });
         expect(mockFetchUsageData.mock.calls.length).toBe(1);
-        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['weeklySonnetUsage'] }]);
+        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['weeklySonnetUsage'], refreshInBackground: startUsageRefresh }]);
     });
 
     it('preserves API errors when statusline data has no usable usage fields', async () => {
@@ -698,7 +699,7 @@ describe('usage prefetch', () => {
             weeklySonnetUsage: 8
         });
         expect(mockFetchUsageData.mock.calls.length).toBe(1);
-        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['weeklySonnetUsage'] }]);
+        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['weeklySonnetUsage'], refreshInBackground: startUsageRefresh }]);
     });
 
     it('uses aggregate weekly reset as the cursor fallback without fetching for fable reset data', async () => {
@@ -715,7 +716,7 @@ describe('usage prefetch', () => {
             fableUsage: 8
         });
         expect(mockFetchUsageData.mock.calls.length).toBe(1);
-        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['fableUsage'] }]);
+        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['fableUsage'], refreshInBackground: startUsageRefresh }]);
     });
 
     it('fetches extra usage fields while preserving statusline usage data', async () => {
@@ -746,7 +747,8 @@ describe('usage prefetch', () => {
                     'extraUsageUtilization',
                     'extraUsageLimit',
                     'extraUsageUsed'
-                ]
+                ],
+                refreshInBackground: startUsageRefresh
             }]
         ]);
     });
@@ -766,7 +768,7 @@ describe('usage prefetch', () => {
             extraUsageLimit: 50000
         });
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['extraUsageEnabled', 'extraUsageLimit'] }]
+            [{ requiredFields: ['extraUsageEnabled', 'extraUsageLimit'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -787,7 +789,7 @@ describe('usage prefetch', () => {
             extraUsageUsed: 12345
         });
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['extraUsageEnabled', 'extraUsageLimit', 'extraUsageUsed'] }]
+            [{ requiredFields: ['extraUsageEnabled', 'extraUsageLimit', 'extraUsageUsed'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 
@@ -810,7 +812,8 @@ describe('usage prefetch', () => {
                     'extraUsageEnabled',
                     'extraUsageLimit',
                     'extraUsageUsed'
-                ]
+                ],
+                refreshInBackground: startUsageRefresh
             }]
         ]);
     });
@@ -855,7 +858,7 @@ describe('usage prefetch', () => {
         expect(usageData?.weeklySonnetUsage).toBe(8);
         expect(usageData?.weeklyOpusUsage).toBe(2);
         expect(mockFetchUsageData.mock.calls).toEqual([[
-            { requiredFields: ['weeklySonnetUsage', 'weeklyOpusUsage'] }
+            { requiredFields: ['weeklySonnetUsage', 'weeklyOpusUsage'], refreshInBackground: startUsageRefresh }
         ]]);
     });
 
@@ -960,7 +963,7 @@ describe('usage prefetch', () => {
 
         expect(usageData?.spendLimitUsage).toBe(62.8);
         expect(usageData?.extraUsageUsed).toBe(1000);
-        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['extraUsageEnabled', 'extraUsageUsed'] }]);
+        expect(mockFetchUsageData.mock.calls[0]).toEqual([{ requiredFields: ['extraUsageEnabled', 'extraUsageUsed'], refreshInBackground: startUsageRefresh }]);
     });
 });
 
@@ -1020,7 +1023,7 @@ describe('usage prefetch in a session left idle', () => {
 
         expect(usageData).toMatchObject({ sessionUsage: 60, weeklyUsage: 55 });
         expect(mockFetchUsageData.mock.calls).toHaveLength(1);
-        expect(mockFetchUsageData.mock.calls[0]?.[0]).toMatchObject({ requiredFields: ['sessionUsage', 'weeklyUsage'] });
+        expect(mockFetchUsageData.mock.calls[0]?.[0]).toMatchObject({ requiredFields: ['sessionUsage', 'weeklyUsage'], refreshInBackground: startUsageRefresh });
     });
 
     it.each([
@@ -1048,7 +1051,7 @@ describe('usage prefetch in a session left idle', () => {
         await prefetchUsageDataIfNeeded(makeLines([{ id: '1', type: 'session-usage' }]), payloadAfterResponse(NOW - 20 * MINUTE));
 
         expect(mockFetchUsageData.mock.calls).toHaveLength(1);
-        expect(mockFetchUsageData.mock.calls[0]?.[0]).toMatchObject({ requiredFields: ['sessionUsage'] });
+        expect(mockFetchUsageData.mock.calls[0]?.[0]).toMatchObject({ requiredFields: ['sessionUsage'], refreshInBackground: startUsageRefresh });
     });
 
     it.each([
@@ -1159,7 +1162,7 @@ describe('today\'s extra usage spend', () => {
         });
         expect(mockObserveSpend.mock.calls).toEqual([['work-login', 12345, FETCHED_AT]]);
         expect(mockFetchUsageData.mock.calls).toEqual([
-            [{ requiredFields: ['extraUsageEnabled', 'extraUsageUsed'] }]
+            [{ requiredFields: ['extraUsageEnabled', 'extraUsageUsed'], refreshInBackground: startUsageRefresh }]
         ]);
     });
 

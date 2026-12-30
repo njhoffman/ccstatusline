@@ -19,6 +19,7 @@ import {
     isStaleUsageFallback,
     lookUpUsageAccount
 } from './usage';
+import { startUsageRefresh } from './usage-refresh';
 import type { UsageDataField } from './usage-types';
 import {
     WEEKLY_MODEL_USAGE_BUCKETS,
@@ -152,7 +153,7 @@ async function withSpendToday(data: UsageData, lines: WidgetItem[][]): Promise<U
         return data;
     }
 
-    const account = await lookUpUsageAccount();
+    const account = await lookUpUsageAccount({ refreshInBackground: startUsageRefresh });
     const spentToday = account
         ? observeExtraUsageSpend(account.key, data.extraUsageUsed, fetchedAtMs, undefined, account.fingerprints)
         : observeExtraUsageSpend(accountKey, data.extraUsageUsed, fetchedAtMs);
@@ -420,7 +421,7 @@ export async function prefetchUsageDataIfNeeded(lines: WidgetItem[][], data?: St
         return rateLimitsData;
     }
 
-    const apiData = await fetchUsageData({ requiredFields: missingFields });
+    const apiData = await fetchUsageData({ requiredFields: missingFields, refreshInBackground: startUsageRefresh });
     if (apiData.error && missingRequirements.suppressFetchError) {
         return hasAnyUsageDataField(apiData)
             ? mergeUsageData(rateLimitsData, { ...apiData, error: undefined })
