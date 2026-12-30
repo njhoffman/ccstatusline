@@ -59,7 +59,7 @@ ccstatusline --version
 - **Git Status** / **Git Staged** / **Git Unstaged** / **Git Untracked** / **Git Ahead/Behind** / **Git Conflicts** / **Git SHA** - Show compact repo-state indicators, upstream divergence, merge-conflict count, and the current short commit SHA.
 - **Git Staged Files** / **Git Unstaged Files** / **Git Untracked Files** / **Git Clean Status** - Show file-level status counts and clean/dirty state. Git Clean Status supports custom clean/dirty glyphs through `g`; raw mode shows the words `clean` or `dirty`. When `git status` fails or times out, they show nothing instead of reporting a clean tree, and so do Git Status, Git Staged, Git Unstaged and Git Untracked.
 - **Git Origin Owner** / **Git Origin Repo** / **Git Origin Owner/Repo** - Show parsed `origin` remote metadata.
-- **Git Upstream Owner** / **Git Upstream Repo** / **Git Upstream Owner/Repo** / **Git Is Fork** - Show upstream remote metadata and whether the current repo is a fork. Git Is Fork displays `⑂` for forks by default; press `g` to customize it, or use raw mode for `true`/`false`.
+- **Git Upstream Owner** / **Git Upstream Repo** / **Git Upstream Owner/Repo** / **Git Is Fork** - Show upstream remote metadata and whether the current repo is a fork. Git Is Fork displays `⑂` for forks by default and is hidden in a repository that is not a fork (`(no fork)` with its `not-fork` hide state off); press `g` to customize the glyph, or use raw mode for `true`/`false`.
 - **Git Worktree** / **Git Worktree Mode** / **Git Worktree Name** / **Git Worktree Branch** / **Git Worktree Original Branch** - Show worktree status plus the active worktree's name and branch metadata. Git Worktree supports `f` for fish-style abbreviation, including `main` → `m`.
 
 The count widgets (Git Changes, Git Insertions, Git Deletions, Git Conflicts and Git Staged/Unstaged/Untracked Files) count the whole repository, as Git Status does, even when the session is in a subdirectory or your git config sets `diff.relative`. Git Untracked Files counts each file inside a new directory. Under `status.showUntrackedFiles = no` it shows 0, as `git status` lists no untracked files there.
@@ -548,7 +548,7 @@ Supported states by widget family:
 - **Git Ahead/Behind**: `zero` hides `↑0↓0` when the branch is not diverged (enabled by default; uncheck it to show zeros)
 - **Git PR** (rendered as "MR" for GitLab origins): `no-data` hides the `(no PR)` placeholder, `status` and `title` hide those segments of the PR display
 - **Git CI Status**: `no-data` hides the `-` placeholder when neither the branch's pull request nor its pushed commit has CI jobs
-- **Git Is Fork**: `not-fork` hides the `isFork: false` display when the repo is not a fork
+- **Git Is Fork**: `not-fork` hides the widget when the repo is not a fork (on by default; off, it shows `(no fork)`, raw value `false`)
 - **Token widgets**: `zero` hides `0` token counts at session start
 - **Session Cost**: `zero` hides `$0.00`
 - **Session Lines Changed**: `zero` hides `(+0,-0)`
@@ -581,6 +581,8 @@ boolean keys (`hideNoGit`, `hideNoJj`, `hideNoRemote`, `hideZero`,
 `hideWhenNotFork`) are converted to the unified key automatically by the
 settings migration on first load. `hideNoRemote` and `hideWhenNotFork` also
 turn on `no-git`, since those widgets used to hide outside a repo through them.
+A `hideWhenNotFork` switched off (`"false"`) becomes an empty list, so Git Is
+Fork keeps showing in a repository that is not a fork.
 After that, downgrading to an older
 ccstatusline keeps the config readable, but older versions ignore the `hide`
 key, so previously hidden placeholders show again until you upgrade back.

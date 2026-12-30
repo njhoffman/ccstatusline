@@ -121,8 +121,11 @@ function copyV1Fields(data: Record<string, unknown>, target: Record<string, unkn
 // to several states where one flag covered multiple placeholders: Git
 // Ahead/Behind also hid '(no upstream)' and Git PR also hid the no-PR
 // placeholder. defaultEnabled lists states a widget hides without any
-// metadata (Git Ahead/Behind's 0/0 auto-hide); they seed a list this migration
-// creates, so writing one does not turn them off. stateOrder doubles as the
+// metadata (Git Ahead/Behind's 0/0 auto-hide, Git Is Fork's not-fork); they
+// seed a list this migration creates, so writing one does not turn them off,
+// except a state a flag set to 'false' covered: v3 hid it only on request, so
+// an explicit 'false' (the editor's toggle switched back off) keeps it shown.
+// stateOrder doubles as the
 // filter over the merged set, so it has to name every state its widget
 // declares or a hand-written entry is dropped.
 export interface HideFlagRule {
@@ -191,7 +194,11 @@ export const V4_HIDE_FLAG_RULES: Record<string, HideFlagRule> = {
     'git-upstream-owner': NO_UPSTREAM_HIDE_RULE,
     'git-upstream-repo': NO_UPSTREAM_HIDE_RULE,
     'git-upstream-owner-repo': NO_UPSTREAM_HIDE_RULE,
-    'git-is-fork': { legacy: { hideWhenNotFork: ['no-git', 'not-fork'] }, stateOrder: ['no-git', 'not-fork'] },
+    'git-is-fork': {
+        legacy: { hideWhenNotFork: ['no-git', 'not-fork'] },
+        stateOrder: ['no-git', 'not-fork'],
+        defaultEnabled: ['not-fork']
+    },
     'jj-bookmarks': NO_JJ_HIDE_RULE,
     'jj-workspace': NO_JJ_HIDE_RULE,
     'jj-root-dir': NO_JJ_HIDE_RULE,
@@ -252,7 +259,11 @@ function migrateItemHideFlags(item: unknown): unknown {
     // widget's defaults rather than merging with them; defaults only seed a
     // list this migration is creating from scratch.
     const writtenList = typeof metadata.hide === 'string' ? metadata.hide : undefined;
-    const enabled = new Set<string>(writtenList === undefined ? rule.defaultEnabled ?? [] : []);
+    const explicitlyShown = new Set(presentKeys
+        .filter(key => metadata[key] === 'false')
+        .flatMap(key => rule.legacy[key] ?? []));
+    const seeded = (rule.defaultEnabled ?? []).filter(state => !explicitlyShown.has(state));
+    const enabled = new Set<string>(writtenList === undefined ? seeded : []);
     if (writtenList !== undefined) {
         for (const key of writtenList.split(',')) {
             if (key.trim().length > 0) {

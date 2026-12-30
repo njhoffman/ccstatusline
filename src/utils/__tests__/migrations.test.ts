@@ -221,6 +221,16 @@ describe('v3 to v4 hide flag migration', () => {
         expect(item?.metadata).toBeUndefined();
     });
 
+    // Git Is Fork hides its not-fork state by default now, but v3 showed
+    // `isFork: false` unless the flag was on, so a flag switched back off keeps
+    // it shown. An item without the flag takes the new default.
+    it('keeps Git Is Fork not-fork shown when hideWhenNotFork was switched off', () => {
+        expect(migrateItem({ id: '1', type: 'git-is-fork', metadata: { hideWhenNotFork: 'false' } })?.metadata).toEqual({ hide: '' });
+        // A hand-written list still wins; matching the default, it is left implicit
+        expect(migrateItem({ id: '1', type: 'git-is-fork', metadata: { hideWhenNotFork: 'false', hide: 'not-fork' } })?.metadata).toBeUndefined();
+        expect(migrateItem({ id: '1', type: 'git-is-fork' })?.metadata).toBeUndefined();
+    });
+
     // An explicit empty list is how the editor records "hide nothing", so it has
     // to outlive the conversion; folding it away re-enables default-enabled
     // states the user turned off.

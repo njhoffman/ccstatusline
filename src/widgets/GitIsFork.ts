@@ -22,12 +22,13 @@ import {
 } from './shared/symbol-override';
 
 const DEFAULT_SYMBOL = '⑂';
-const NOT_FORK_HIDEABLE_STATE: HideableState = { key: 'not-fork', label: 'when repo is not a fork' };
+const NOT_FORK_HIDEABLE_STATE: HideableState = { key: 'not-fork', label: 'when the repository is not a fork', defaultEnabled: true };
+const NOT_FORK_TEXT = '(no fork)';
 
 export class GitIsForkWidget implements Widget {
     getDefaultColor(): string { return 'yellow'; }
     getDescription(): string { return 'Shows fork indicator when repo is a fork of upstream'; }
-    getDetails(): string { return '⑂ when the repository is a fork: origin and an upstream remote (or a remote named fork) point at different repositories. Otherwise it shows isFork: false, which the not-fork state hides; raw value shows true or false, and g changes the glyph. Shows (no git) outside a repository.'; }
+    getDetails(): string { return '⑂ when the repository is a fork: origin and an upstream remote (or a remote named fork) point at different repositories. Otherwise it is hidden, or shows (no fork) with the not-fork hide state off; raw value shows true or false, and g changes the glyph. Shows (no git) outside a repository.'; }
     getDisplayName(): string { return 'Git Is Fork'; }
     getCategory(): string { return 'Git'; }
 
@@ -65,11 +66,11 @@ export class GitIsForkWidget implements Widget {
         }
 
         // Not a fork
-        if (isHidden(item, NOT_FORK_HIDEABLE_STATE.key)) {
+        if (isHidden(item, NOT_FORK_HIDEABLE_STATE.key, true)) {
             return null;
         }
 
-        return item.rawValue ? 'false' : 'isFork: false';
+        return item.rawValue ? 'false' : NOT_FORK_TEXT;
     }
 
     supportsRawValue(): boolean { return true; }

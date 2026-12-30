@@ -86,12 +86,21 @@ describe('GitIsForkWidget', () => {
         expect(render({ rawValue: true })).toBe('true');
     });
 
-    it('renders isFork: false outside a fork and hides via the unified state', () => {
+    it('hides outside a fork by default, and shows (no fork) with the not-fork state off', () => {
         useRepo(CLONE);
-        expect(render()).toBe('isFork: false');
+        expect(render()).toBeNull();
 
         clearGitCache();
-        expect(render({ hide: 'not-fork' })).toBeNull();
+        expect(render({ rawValue: true })).toBeNull();
+
+        clearGitCache();
+        expect(render({ hide: '' })).toBe('(no fork)');
+
+        clearGitCache();
+        expect(render({ hide: '', rawValue: true })).toBe('false');
+
+        clearGitCache();
+        expect(render({ hide: 'no-git,not-fork' })).toBeNull();
     });
 
     it('renders (no git) outside a repository, hidden by no-git but not by not-fork', () => {
@@ -102,8 +111,8 @@ describe('GitIsForkWidget', () => {
         expect(render({ hide: 'not-fork' })).toBe('(no git)');
     });
 
-    it('offers no-git and not-fork as hideable states', () => {
-        expect(new GitIsForkWidget().getHideableStates().map(state => state.key)).toEqual(['no-git', 'not-fork']);
+    it('offers no-git and not-fork as hideable states, not-fork on by default', () => {
+        expect(new GitIsForkWidget().getHideableStates().map(state => [state.key, state.defaultEnabled ?? false])).toEqual([['no-git', false], ['not-fork', true]]);
     });
 
     it('honors a glyph override', () => {
