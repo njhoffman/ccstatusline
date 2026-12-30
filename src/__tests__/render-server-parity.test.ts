@@ -32,15 +32,20 @@ interface Session {
     input: string;
 }
 
-// What the git-branch widget shows for the repository: its branch, or the
-// short commit when HEAD is detached, as in CI's checkout of a pushed tag
-function headLabel(): string {
-    const git = (...args: string[]) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
-    const branch = git('symbolic-ref', '--short', '-q', 'HEAD');
-    if (branch.status === 0 && branch.stdout.trim() !== '') {
-        return branch.stdout.trim();
-    }
-    return git('rev-parse', '--short', 'HEAD').stdout.trim();
+// The branch of the repository the sessions draw in: short, so Git Branch
+// never truncates it, and the same whatever branch this checkout is on
+const BRANCH = 'parity-branch';
+
+function makeRepository(repo: string): void {
+    fs.mkdirSync(repo);
+    const git = (...args: string[]) => {
+        const result = spawnSync('git', ['-c', 'user.name=parity', '-c', 'user.email=parity@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' });
+        if (result.status !== 0) {
+            throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+        }
+    };
+    git('init', '-q', '-b', BRANCH);
+    git('commit', '-q', '--allow-empty', '-m', 'parity');
 }
 
 function collect(child: ChildProcess, input: string): Promise<string> {
@@ -80,11 +85,13 @@ describe('the render server draws what a new process draws', () => {
         }));
         const outside = path.join(dir, 'not-a-repo');
         fs.mkdirSync(outside);
+        const repo = path.join(dir, 'repo');
+        makeRepository(repo);
 
         const env = (extra: Record<string, string>) => ({ PATH: process.env.PATH ?? '', HOME: home, ...extra });
-        const payload = (model: string) => JSON.stringify({ session_id: `s-${model}`, model: { id: model, display_name: model }, cwd: ROOT, transcript_path: '/nonexistent.jsonl' });
+        const payload = (model: string) => JSON.stringify({ session_id: `s-${model}`, model: { id: model, display_name: model }, cwd: repo, transcript_path: '/nonexistent.jsonl' });
         sessions = [
-            { name: 'in the repository, 150 wide', cwd: ROOT, env: env({ COLUMNS: '150' }), input: payload('claude-opus-5-5') },
+            { name: 'in the repository, 150 wide', cwd: repo, env: env({ COLUMNS: '150' }), input: payload('claude-opus-5-5') },
             { name: 'outside any repository, 90 wide', cwd: outside, env: env({ COLUMNS: '90' }), input: payload('claude-sonnet-5-5') }
         ];
 
@@ -132,7 +139,7 @@ describe('the render server draws what a new process draws', () => {
         const expected = await Promise.all(sessions.map(fresh));
         // The two lines differ, or the comparison would prove little
         expect(expected[0]).not.toBe(expected[1]);
-        expect(expected[0]).toContain(headLabel());
+        expect(expected[0]).toContain(BRANCH);
 
         for (const index of [0, 1, 0, 1]) {
             const session = sessions[index];
