@@ -82,7 +82,7 @@ describe('ProjectVersionWidget', () => {
     it('hides without a version by default, and says so when the hide state is off', () => {
         resolveSpy.mockReturnValue(null);
         expect(render(ITEM)).toBeNull();
-        expect(render(withMetadata({ hide: '' }))).toBe('no version');
+        expect(render(withMetadata({ hide: '' }))).toBe('(no version)');
     });
 
     it('previews without resolving, showing the enabled markers', () => {
