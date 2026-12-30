@@ -6,6 +6,22 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Changed
+
+- Bars are full, and percentages read 100%, only at 100%: a 10-cell bar at 95% leaves its last cell empty (smooth bars show seven eighths), and 99.97% reads 99.9% rather than 100%. Likewise a percentage above zero never reads 0. A finished test run with failures draws its bar short of full.
+- The unsaved changes list and the Ctrl+S summary report lines that swapped places as moved, not as one removed and one added.
+
+### Fixed
+
+- A served draw that showed slow widgets' last output still waited for their refresh (and the daily cache prune) before the client got its end, and a client that timed out threw a good answer away. The server now sends the answer whole first.
+- A render server whose idle time ran out during a draw closed its socket under the draws after it; and two servers starting beside a stale start lock could both take it over.
+- The sh client with an unreadable `CCSTATUSLINE_CLIENT_TIMEOUT` (or 0) never reached the server and started one on every draw.
+- A `rate_limits` reset time past what a date can hold (sent in microseconds) replaced the whole status line with an error; the field is now dropped.
+- Custom Text and Custom Command output that turned on bold or underline left it on for the separators and widgets after it.
+- A custom command timeout of 0 or less set by hand left the command without a deadline; it now gets the default 1000 ms.
+- `--help` and the other commands wrote Node's compile cache under `~/.cache` (help-format v1: help writes nothing). Draws still use it.
+- zsh completion offered nothing after `--test-view=VIEW` (the `=` form).
+
 ## [2.45.0] - 2026-12-30
 
 ### Added
