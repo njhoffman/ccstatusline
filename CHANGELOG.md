@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.44.0] - 2026-12-30
+
 ### Added
 
 - `ccstatusline help environment`: the environment variables and files ccstatusline reads, also the man page's ENVIRONMENT and FILES sections.
