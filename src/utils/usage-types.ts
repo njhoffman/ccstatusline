@@ -21,6 +21,8 @@ export interface UsageData {
     spendLimitUsage?: number;      // rate_limits.spend_limit.used_percentage (statusline payload only)
     spendLimitUsedUsd?: number;    // rate_limits.spend_limit.used_usd
     spendLimitLimitUsd?: number;   // rate_limits.spend_limit.limit_usd
+    spendLimitResetAt?: string;    // rate_limits.spend_limit.resets_at
+    spendLimitPeriod?: string;     // rate_limits.spend_limit.period, as sent (e.g. 'monthly')
     extraUsageEnabled?: boolean;
     extraUsageLimit?: number;      // in cents (divide by 100 for dollars)
     extraUsageUsed?: number;       // in cents (divide by 100 for dollars)
@@ -45,7 +47,7 @@ export type UsageDataField = Exclude<keyof UsageData, 'error' | 'extraUsageUsedT
 
 // Fields that exist only in the statusline payload, never in the usage API
 // response or its on-disk cache.
-export type StatuslineOnlyUsageField = 'spendLimitUsage' | 'spendLimitUsedUsd' | 'spendLimitLimitUsd';
+export type StatuslineOnlyUsageField = 'spendLimitUsage' | 'spendLimitUsedUsd' | 'spendLimitLimitUsd' | 'spendLimitResetAt' | 'spendLimitPeriod';
 
 // TypeScript can't narrow `target[field] = value` when `field` is a plain
 // UsageDataField union at the call site (it can't prove `value`'s type

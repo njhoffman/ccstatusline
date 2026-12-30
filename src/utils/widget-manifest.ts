@@ -108,6 +108,7 @@ export const WIDGET_MANIFEST: WidgetManifestEntry[] = [
     { type: 'fable-weekly-limit-timer', create: () => new widgets.FableWeeklyLimitTimerWidget() },
     { type: 'spend-limit-usage', create: () => new widgets.SpendLimitUsageWidget() },
     { type: 'spend-limit-amount', create: () => new widgets.SpendLimitAmountWidget() },
+    { type: 'spend-limit-reset-timer', create: () => new widgets.SpendLimitResetTimerWidget() },
     { type: 'reset-timer', create: () => new widgets.BlockResetTimerWidget() },
     { type: 'weekly-reset-timer', create: () => new widgets.WeeklyResetTimerWidget() },
     { type: 'context-bar', create: () => new widgets.ContextBarWidget() },

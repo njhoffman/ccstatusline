@@ -45,7 +45,8 @@ const BASE_USAGE_WIDGET_TYPES = [
     'extra-usage-daily-budget',
     'extra-usage-today',
     'spend-limit-usage',
-    'spend-limit-amount'
+    'spend-limit-amount',
+    'spend-limit-reset-timer'
 ];
 
 const USAGE_WIDGET_TYPES = new Set<string>([
@@ -62,6 +63,8 @@ const USAGE_DATA_FIELDS: UsageDataField[] = [
     'spendLimitUsage',
     'spendLimitUsedUsd',
     'spendLimitLimitUsd',
+    'spendLimitResetAt',
+    'spendLimitPeriod',
     'extraUsageEnabled',
     'extraUsageLimit',
     'extraUsageUsed',
@@ -376,7 +379,9 @@ export function extractUsageDataFromRateLimits(rateLimits: StatusJSON['rate_limi
         weeklyResetAt: epochSecondsToIsoString(rateLimits.seven_day?.resets_at),
         spendLimitUsage: rateLimits.spend_limit?.used_percentage ?? undefined,
         spendLimitUsedUsd: rateLimits.spend_limit?.used_usd ?? undefined,
-        spendLimitLimitUsd: rateLimits.spend_limit?.limit_usd ?? undefined
+        spendLimitLimitUsd: rateLimits.spend_limit?.limit_usd ?? undefined,
+        spendLimitResetAt: epochSecondsToIsoString(rateLimits.spend_limit?.resets_at),
+        spendLimitPeriod: rateLimits.spend_limit?.period ?? undefined
         // Note: rate_limits does not include extra_usage data (extraUsageEnabled, etc.).
         // Those fields are only available via the API fetch path.
     };

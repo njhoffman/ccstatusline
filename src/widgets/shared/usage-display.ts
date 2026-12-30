@@ -409,3 +409,86 @@ export function getUsageTimerCustomKeybinds(
 
     return keybinds;
 }
+
+// The timers for windows measured in days (Weekly Reset Timer, Spend Limit
+// Reset Timer) count days by default, and can count hours only
+export function isUsageHoursOnly(item: WidgetItem): boolean {
+    return isMetadataFlagEnabled(item, 'hours');
+}
+
+export function toggleUsageHoursOnly(item: WidgetItem): WidgetItem {
+    return toggleMetadataFlag(item, 'hours');
+}
+
+export function getDayResetTimerModifierText(item: WidgetItem): string | undefined {
+    const displayMode = getUsageDisplayMode(item);
+    const dateMode = isUsageDateMode(item);
+    const isBarMode = isUsageProgressMode(displayMode) || isUsageSliderMode(displayMode);
+    const modifiers: string[] = [];
+
+    if (displayMode === 'progress') {
+        modifiers.push('long bar');
+    } else if (displayMode === 'progress-short') {
+        modifiers.push('medium bar');
+    } else if (displayMode === 'slider') {
+        modifiers.push('short bar');
+    } else if (displayMode === 'slider-only') {
+        modifiers.push('short bar only');
+    } else if (displayMode === 'line') {
+        modifiers.push('line bar');
+    }
+
+    if (isUsageInverted(item)) {
+        modifiers.push('inverted');
+    }
+
+    if (!isBarMode) {
+        if (isUsageCompact(item)) {
+            modifiers.push('compact');
+        }
+
+        if (dateMode) {
+            modifiers.push('date');
+
+            if (isUsage12HourClock(item)) {
+                modifiers.push('12hr');
+            }
+
+            if (isUsageWeekdayEnabled(item)) {
+                modifiers.push('weekday');
+            }
+        } else if (isUsageHoursOnly(item)) {
+            modifiers.push('hours only');
+        }
+    }
+
+    const timezoneModifier = getUsageTimezoneModifier(item);
+    if (!isBarMode && dateMode && timezoneModifier) {
+        modifiers.push(timezoneModifier);
+    }
+
+    const localeModifier = getUsageLocaleModifier(item);
+    if (!isBarMode && dateMode && localeModifier) {
+        modifiers.push(localeModifier);
+    }
+
+    return makeModifierText(modifiers);
+}
+
+export function getDayResetTimerCustomKeybinds(item?: WidgetItem): CustomKeybind[] {
+    const keybinds = getUsageTimerCustomKeybinds(item, {
+        includeDate: true,
+        includeHourFormat: true,
+        includeWeekday: true,
+        includeLocale: true,
+        includeTimezone: true
+    });
+
+    const mode = item ? getUsageDisplayMode(item) : 'time';
+    const isBarMode = isUsageProgressMode(mode) || isUsageSliderMode(mode);
+    if (!item || (!isBarMode && !isUsageDateMode(item))) {
+        keybinds.push({ key: 'o', label: '(o)nly hours', action: 'toggle-hours' });
+    }
+
+    return keybinds;
+}

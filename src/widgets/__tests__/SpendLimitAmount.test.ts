@@ -71,3 +71,43 @@ describe('SpendLimitAmountWidget threshold colors', () => {
         expect(widget.getNumericValue({ usageData: { spendLimitUsedUsd: 314.12 } }, baseItem)).toBeNull();
     });
 });
+
+describe('SpendLimitAmountWidget period suffix', () => {
+    const widget = new SpendLimitAmountWidget();
+    const periodItem: WidgetItem = { ...baseItem, metadata: { showPeriod: 'true' } };
+    const withPeriod = (period: string | undefined): RenderContext => ({ usageData: { spendLimitUsedUsd: 314.12, spendLimitLimitUsd: 500, ...(period === undefined ? {} : { spendLimitPeriod: period }) } });
+
+    it('leaves the period off by default', () => {
+        expect(render(baseItem, withPeriod('monthly'))).toBe('Spend: $314.12 / $500.00');
+    });
+
+    it('appends the short period to the limit when turned on', () => {
+        expect(render(periodItem, withPeriod('monthly'))).toBe('Spend: $314.12 / $500.00/mo');
+        expect(render(periodItem, withPeriod('month'))).toBe('Spend: $314.12 / $500.00/mo');
+        expect(render(periodItem, withPeriod('weekly'))).toBe('Spend: $314.12 / $500.00/wk');
+        expect(render(periodItem, withPeriod('daily'))).toBe('Spend: $314.12 / $500.00/day');
+        expect(render(periodItem, withPeriod('Yearly'))).toBe('Spend: $314.12 / $500.00/yr');
+        expect(render({ ...periodItem, rawValue: true, numberFormat: { style: 'whole' } }, withPeriod('monthly'))).toBe('$314 / $500/mo');
+    });
+
+    it('adds no suffix for an unknown or missing period', () => {
+        expect(render(periodItem, withPeriod('fortnightly'))).toBe('Spend: $314.12 / $500.00');
+        expect(render(periodItem, withPeriod(undefined))).toBe('Spend: $314.12 / $500.00');
+    });
+
+    it('toggles the suffix in the editor and names it in the item list', () => {
+        const on = widget.handleEditorAction('toggle-period', baseItem);
+        const off = widget.handleEditorAction('toggle-period', on ?? baseItem);
+
+        expect(widget.getCustomKeybinds().map(keybind => keybind.key)).toEqual(['p']);
+        expect(on?.metadata).toEqual({ showPeriod: 'true' });
+        expect(off?.metadata).toBeUndefined();
+        expect(widget.getEditorDisplay(periodItem).modifierText).toBe('(period)');
+        expect(widget.getEditorDisplay(baseItem).modifierText).toBeUndefined();
+        expect(widget.handleEditorAction('unknown', baseItem)).toBeNull();
+    });
+
+    it('shows the suffix in the preview', () => {
+        expect(render(periodItem, { isPreview: true })).toBe('Spend: $314.12 / $500.00/mo');
+    });
+});

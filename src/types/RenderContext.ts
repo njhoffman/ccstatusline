@@ -27,6 +27,8 @@ export interface RenderUsageData {
     spendLimitUsage?: number;
     spendLimitUsedUsd?: number;
     spendLimitLimitUsd?: number;
+    spendLimitResetAt?: string;
+    spendLimitPeriod?: string;
     extraUsageEnabled?: boolean;
     extraUsageLimit?: number;
     extraUsageUsed?: number;

@@ -20,16 +20,11 @@ import {
     resolveWeeklyUsageWindow
 } from '../utils/usage';
 
-import { makeModifierText } from './shared/editor-display';
 import { isHidden } from './shared/hideable';
 import {
     LOCALE_EDITOR_ACTION,
     renderUsageLocaleEditor
 } from './shared/locale-editor';
-import {
-    isMetadataFlagEnabled,
-    toggleMetadataFlag
-} from './shared/metadata';
 import { formatRawOrLabeledValue } from './shared/raw-or-labeled';
 import {
     TIMEZONE_EDITOR_ACTION,
@@ -40,15 +35,15 @@ import {
     USAGE_TIMER_LOADING_MESSAGE,
     cycleUsageDisplayMode,
     formatUsageBar,
+    getDayResetTimerCustomKeybinds,
+    getDayResetTimerModifierText,
     getUsageDisplayMode,
     getUsageLocale,
-    getUsageLocaleModifier,
-    getUsageTimerCustomKeybinds,
     getUsageTimezone,
-    getUsageTimezoneModifier,
     isUsage12HourClock,
     isUsageCompact,
     isUsageDateMode,
+    isUsageHoursOnly,
     isUsageInverted,
     isUsageProgressMode,
     isUsageSliderMode,
@@ -56,6 +51,7 @@ import {
     toggleUsageCompact,
     toggleUsageDateMode,
     toggleUsageHourFormat,
+    toggleUsageHoursOnly,
     toggleUsageInverted,
     toggleUsageWeekday,
     usesUsageBar
@@ -93,69 +89,6 @@ function readWeeklyWindow(item: WidgetItem, context: RenderContext): WeeklyReadi
     return { barPercent: inverted ? window.remainingPercent : window.elapsedPercent, remainingMs: window.remainingMs };
 }
 
-function isWeeklyResetHoursOnly(item: WidgetItem): boolean {
-    return isMetadataFlagEnabled(item, 'hours');
-}
-
-function toggleWeeklyResetHoursOnly(item: WidgetItem): WidgetItem {
-    return toggleMetadataFlag(item, 'hours');
-}
-
-function getWeeklyResetModifierText(item: WidgetItem): string | undefined {
-    const displayMode = getUsageDisplayMode(item);
-    const dateMode = isUsageDateMode(item);
-    const isBarMode = isUsageProgressMode(displayMode) || isUsageSliderMode(displayMode);
-    const modifiers: string[] = [];
-
-    if (displayMode === 'progress') {
-        modifiers.push('long bar');
-    } else if (displayMode === 'progress-short') {
-        modifiers.push('medium bar');
-    } else if (displayMode === 'slider') {
-        modifiers.push('short bar');
-    } else if (displayMode === 'slider-only') {
-        modifiers.push('short bar only');
-    } else if (displayMode === 'line') {
-        modifiers.push('line bar');
-    }
-
-    if (isUsageInverted(item)) {
-        modifiers.push('inverted');
-    }
-
-    if (!isBarMode) {
-        if (isUsageCompact(item)) {
-            modifiers.push('compact');
-        }
-
-        if (dateMode) {
-            modifiers.push('date');
-
-            if (isUsage12HourClock(item)) {
-                modifiers.push('12hr');
-            }
-
-            if (isUsageWeekdayEnabled(item)) {
-                modifiers.push('weekday');
-            }
-        } else if (isWeeklyResetHoursOnly(item)) {
-            modifiers.push('hours only');
-        }
-    }
-
-    const timezoneModifier = getUsageTimezoneModifier(item);
-    if (!isBarMode && dateMode && timezoneModifier) {
-        modifiers.push(timezoneModifier);
-    }
-
-    const localeModifier = getUsageLocaleModifier(item);
-    if (!isBarMode && dateMode && localeModifier) {
-        modifiers.push(localeModifier);
-    }
-
-    return makeModifierText(modifiers);
-}
-
 export class WeeklyResetTimerWidget implements Widget {
     getDefaultColor(): string { return 'brightBlue'; }
     getDescription(): string { return 'Shows time remaining until weekly usage reset'; }
@@ -170,7 +103,7 @@ export class WeeklyResetTimerWidget implements Widget {
     getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
         return {
             displayText: this.getDisplayName(),
-            modifierText: getWeeklyResetModifierText(item)
+            modifierText: getDayResetTimerModifierText(item)
         };
     }
 
@@ -204,7 +137,7 @@ export class WeeklyResetTimerWidget implements Widget {
         }
 
         if (action === 'toggle-hours') {
-            return toggleWeeklyResetHoursOnly(item);
+            return toggleUsageHoursOnly(item);
         }
 
         return null;
@@ -228,7 +161,7 @@ export class WeeklyResetTimerWidget implements Widget {
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {
         const compact = isUsageCompact(item);
         const dateMode = isUsageDateMode(item);
-        const useDays = !isWeeklyResetHoursOnly(item);
+        const useDays = !isUsageHoursOnly(item);
         const format = resolveNumberFormat('percent', item, settings);
         const reading = readWeeklyWindow(item, context);
 
@@ -294,21 +227,7 @@ export class WeeklyResetTimerWidget implements Widget {
     }
 
     getCustomKeybinds(item?: WidgetItem): CustomKeybind[] {
-        const keybinds = getUsageTimerCustomKeybinds(item, {
-            includeDate: true,
-            includeHourFormat: true,
-            includeWeekday: true,
-            includeLocale: true,
-            includeTimezone: true
-        });
-
-        const mode = item ? getUsageDisplayMode(item) : 'time';
-        const isBarMode = isUsageProgressMode(mode) || isUsageSliderMode(mode);
-        if (!item || (!isBarMode && !isUsageDateMode(item))) {
-            keybinds.push({ key: 'o', label: '(o)nly hours', action: 'toggle-hours' });
-        }
-
-        return keybinds;
+        return getDayResetTimerCustomKeybinds(item);
     }
 
     renderEditor(props: WidgetEditorProps): React.ReactElement | null {

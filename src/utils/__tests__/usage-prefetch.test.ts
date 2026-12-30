@@ -917,20 +917,23 @@ describe('usage prefetch', () => {
     it('detects the spend limit widgets as usage widgets', () => {
         expect(hasUsageDependentWidgets(makeLines([{ id: '1', type: 'spend-limit-usage' }]))).toBe(true);
         expect(hasUsageDependentWidgets(makeLines([{ id: '1', type: 'spend-limit-amount' }]))).toBe(true);
+        expect(hasUsageDependentWidgets(makeLines([{ id: '1', type: 'spend-limit-reset-timer' }]))).toBe(true);
     });
 
     it('serves spend limit widgets from stdin without calling the usage API', async () => {
         mockFetchUsageData.mockResolvedValue({ sessionUsage: 99 });
 
         const usageData = await prefetchUsageDataIfNeeded(
-            makeLines([{ id: '1', type: 'spend-limit-usage' }, { id: '2', type: 'spend-limit-amount' }]),
-            { rate_limits: { spend_limit: { used_percentage: 62.8, used_usd: 314.12, limit_usd: 500 } } }
+            makeLines([{ id: '1', type: 'spend-limit-usage' }, { id: '2', type: 'spend-limit-amount' }, { id: '3', type: 'spend-limit-reset-timer' }]),
+            { rate_limits: { spend_limit: { used_percentage: 62.8, used_usd: 314.12, limit_usd: 500, resets_at: 1740787200, period: 'monthly' } } }
         );
 
         expect(usageData).toEqual({
             spendLimitUsage: 62.8,
             spendLimitUsedUsd: 314.12,
-            spendLimitLimitUsd: 500
+            spendLimitLimitUsd: 500,
+            spendLimitResetAt: '2025-03-01T00:00:00.000Z',
+            spendLimitPeriod: 'monthly'
         });
         expect(mockFetchUsageData.mock.calls.length).toBe(0);
     });
@@ -1231,7 +1234,7 @@ describe('today\'s extra usage spend', () => {
 });
 
 describe('extractUsageDataFromRateLimits', () => {
-    it('extracts spend_limit percentage and dollar amounts', () => {
+    it('extracts spend_limit percentage, dollar amounts, reset time and period', () => {
         const result = extractUsageDataFromRateLimits({
             spend_limit: {
                 used_percentage: 62.8,
@@ -1245,14 +1248,22 @@ describe('extractUsageDataFromRateLimits', () => {
         expect(result).toEqual({
             spendLimitUsage: 62.8,
             spendLimitUsedUsd: 314.12,
-            spendLimitLimitUsd: 500
+            spendLimitLimitUsd: 500,
+            spendLimitResetAt: '2025-03-01T00:00:00.000Z',
+            spendLimitPeriod: 'monthly'
         });
     });
 
     it('extracts spend_limit when the dollar fields are absent', () => {
         const result = extractUsageDataFromRateLimits({ spend_limit: { used_percentage: 0, resets_at: 1740787200 } });
 
-        expect(result).toEqual({ spendLimitUsage: 0 });
+        expect(result).toEqual({ spendLimitUsage: 0, spendLimitResetAt: '2025-03-01T00:00:00.000Z' });
+    });
+
+    it('reads a null reset time or period as absent', () => {
+        const result = extractUsageDataFromRateLimits({ spend_limit: { used_percentage: 5, resets_at: null, period: null } });
+
+        expect(result).toEqual({ spendLimitUsage: 5 });
     });
 
     it('leaves spend limit fields undefined when spend_limit is absent or null', () => {
