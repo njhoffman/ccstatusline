@@ -22,10 +22,12 @@ import type {
 import * as testProgress from '../../utils/test-progress';
 import { getWidget } from '../../utils/widgets';
 import {
+    TEST_PROGRESS_PRESET,
     TestProgressWidget,
     formatLayout,
     formatRunAge,
-    formatTestRun
+    formatTestRun,
+    getRunFailures
 } from '../TestProgress';
 import {
     DEFAULT_TEST_FIELDS,
@@ -415,5 +417,47 @@ describe('field lists', () => {
         expect(applyFieldsKey(list, 1, 'up')).toEqual({ fields: [list[1], list[0]], selected: 0 });
         expect(applyFieldsKey(list, 1, 'down')).toBeNull();
         expect(applyFieldsKey([], 0, 'add')).toEqual({ fields: [{ field: 'layout', separator: ' ' }], selected: 0 });
+    });
+});
+
+describe('Test Progress thresholds', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it.each<[string, TestRunSummary | null, number | null]>([
+        ['no run', null, null],
+        ['a passed run', finished(), 0],
+        ['a failed run', finished({ state: 'failed', passed: 4709, failed: 3, exitStatus: 1 }), 3],
+        ['a failed run with no failed test', finished({ state: 'failed', failed: 0, exitStatus: 2 }), 1],
+        ['a running run', finished({ state: 'running', done: 30, failed: 2, total: 40, endedAt: null }), 2],
+        ['a running run without counts', finished({ state: 'running', counted: false, passed: 0, failed: 0, skipped: 0 }), null],
+        ['a passed run without counts', finished({ counted: false, passed: 0, failed: 0, skipped: 0 }), 0],
+        ['a failed run without counts', finished({ state: 'failed', counted: false, passed: 0, failed: 0, skipped: 0, exitStatus: 1 }), 1],
+        ['an aborted run', finished({ state: 'aborted', failed: 2 }), null]
+    ])('counts the failures of %s', (_label, run, expected) => {
+        expect(getRunFailures(run)).toBe(expected);
+    });
+
+    it('reads the project\'s latest run', () => {
+        const readRun = vi.spyOn(testProgress, 'readLatestTestRun').mockReturnValue(finished({ state: 'failed', failed: 4 }));
+        vi.spyOn(git, 'runGit').mockReturnValue('/repo');
+        const value = new TestProgressWidget().getNumericValue({ data: { cwd: '/repo/src' } }, { id: '1', type: 'test-progress' });
+        expect(value).toBe(4);
+        expect(readRun).toHaveBeenCalledWith('/repo');
+    });
+
+    it('gives the preview sample\'s failures', () => {
+        const widget = new TestProgressWidget();
+        expect(widget.getNumericValue({ isPreview: true }, { id: '1', type: 'test-progress' })).toBe(1);
+        expect(widget.getNumericValue({ isPreview: true }, { id: '1', type: 'test-progress', metadata: { bar: 'always' } })).toBe(3);
+    });
+
+    it('offers green with no failures and red from the first', () => {
+        expect(new TestProgressWidget().getThresholdPreset({ id: '1', type: 'test-progress' })).toEqual(TEST_PROGRESS_PRESET);
+        expect(TEST_PROGRESS_PRESET).toEqual([
+            { value: 0, color: 'green' },
+            { value: 1, color: 'red' }
+        ]);
     });
 });

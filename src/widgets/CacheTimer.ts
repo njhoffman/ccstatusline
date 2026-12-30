@@ -5,6 +5,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetEditorProps,
@@ -48,6 +49,14 @@ const TOGGLE_COMPACT_ACTION = 'toggle-compact';
 
 // Display as COLD 5s before actual expiry, reported or estimated
 const SAFETY_MARGIN = 5;
+
+// Seconds left: red under a minute, yellow under two, green from there
+export const CACHE_TIMER_PRESET: ThresholdStop[] = [
+    { value: 0, color: 'red' },
+    { value: 60, color: 'yellow' },
+    { value: 120, color: 'green' }
+];
+const PREVIEW_REMAINING_SECONDS = 292;
 
 // One editable glyph per display state, so nerd-font / ASCII users can replace
 // the emoji (which ignore the widget's color) with symbols that respect it.
@@ -319,6 +328,34 @@ function withGlyph(symbol: string, text: string): string {
     return symbol.length > 0 ? `${symbol} ${text}` : text;
 }
 
+// What the widget shows outside the preview: a turn in flight (transcript
+// fallback only), seconds left with the TTL its glyph measures them against,
+// or null with no reported state and no transcript cache anchor
+type CacheReading = { kind: 'working' } | { kind: 'countdown'; remaining: number; ttlSeconds: number } | null;
+
+function readCache(item: WidgetItem, context: RenderContext): CacheReading {
+    // A turn in flight is refreshing the cache, whatever the last reported
+    // expiry says, so HOT comes from the transcript on either path
+    const transcriptPath = context.data?.transcript_path;
+    const state = transcriptPath ? getTranscriptState(transcriptPath) : null;
+    if (state?.isWorking) {
+        return { kind: 'working' };
+    }
+
+    const reportedRemaining = getReportedRemainingSeconds(context);
+    if (reportedRemaining !== null) {
+        const ttlSeconds = getReportedTtlSeconds(context) ?? getTtlSeconds(item);
+        return { kind: 'countdown', remaining: reportedRemaining, ttlSeconds };
+    }
+
+    if (!state?.lastAssistant) {
+        return null;
+    }
+
+    const ttlSeconds = getTtlSeconds(item);
+    return { kind: 'countdown', remaining: getRemainingSeconds(state.lastAssistant, ttlSeconds), ttlSeconds };
+}
+
 export class CacheTimerWidget implements Widget {
     getDefaultColor(): string { return 'brightCyan'; }
     getDescription(): string { return 'Shows time remaining on the prompt cache TTL (5m by default, 1h configurable)'; }
@@ -360,44 +397,40 @@ export class CacheTimerWidget implements Widget {
         return null;
     }
 
+    // The whole seconds the countdown shows, 0 once COLD; null while a turn
+    // is in flight (HOT) or with nothing to count down from
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        if (context.isPreview) {
+            return PREVIEW_REMAINING_SECONDS;
+        }
+        const reading = readCache(item, context);
+        return reading?.kind === 'countdown' ? Math.max(0, Math.floor(reading.remaining)) : null;
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return CACHE_TIMER_PRESET;
+    }
+
     render(item: WidgetItem, context: RenderContext, _settings: Settings): string | null {
         const hideWhenEmpty = isHidden(item, CACHE_EMPTY_HIDEABLE_STATE.key);
         const compact = isMetadataFlagEnabled(item, COMPACT_METADATA_KEY);
 
         if (context.isPreview) {
-            const sample = formatCountdown(292, compact);
+            const sample = formatCountdown(PREVIEW_REMAINING_SECONDS, compact);
             return formatRawOrLabeledValue(item, this.getLabelPrefix(), withGlyph(getSlotSymbol(item, FRESH_SLOT), sample));
         }
 
-        // A turn in flight is refreshing the cache, whatever the last reported
-        // expiry says, so HOT comes from the transcript on either path
-        const transcriptPath = context.data?.transcript_path;
-        const state = transcriptPath ? getTranscriptState(transcriptPath) : null;
-        if (state?.isWorking) {
+        const reading = readCache(item, context);
+        if (!reading) {
+            return hideWhenEmpty ? null : formatRawOrLabeledValue(item, this.getLabelPrefix(), 'n/a');
+        }
+
+        if (reading.kind === 'working') {
             return formatRawOrLabeledValue(item, this.getLabelPrefix(), withGlyph(getSlotSymbol(item, HOT_SLOT), 'HOT'));
         }
 
-        const reportedRemaining = getReportedRemainingSeconds(context);
-        if (reportedRemaining !== null) {
-            const ttlSeconds = getReportedTtlSeconds(context) ?? getTtlSeconds(item);
-            const glyph = getStateSymbol(item, reportedRemaining, ttlSeconds);
-            return formatRawOrLabeledValue(item, this.getLabelPrefix(), withGlyph(glyph, formatCountdown(reportedRemaining, compact)));
-        }
-
-        if (!state) {
-            return hideWhenEmpty ? null : formatRawOrLabeledValue(item, this.getLabelPrefix(), 'n/a');
-        }
-
-        const { lastAssistant } = state;
-        if (!lastAssistant) {
-            return hideWhenEmpty ? null : formatRawOrLabeledValue(item, this.getLabelPrefix(), 'n/a');
-        }
-
-        const ttlSeconds = getTtlSeconds(item);
-        const remaining = getRemainingSeconds(lastAssistant, ttlSeconds);
-        const glyph = getStateSymbol(item, remaining, ttlSeconds);
-
-        return formatRawOrLabeledValue(item, this.getLabelPrefix(), withGlyph(glyph, formatCountdown(remaining, compact)));
+        const glyph = getStateSymbol(item, reading.remaining, reading.ttlSeconds);
+        return formatRawOrLabeledValue(item, this.getLabelPrefix(), withGlyph(glyph, formatCountdown(reading.remaining, compact)));
     }
 
     getCustomKeybinds(): CustomKeybind[] {

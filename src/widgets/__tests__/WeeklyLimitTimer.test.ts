@@ -18,6 +18,7 @@ import type { WidgetItem } from '../../types/Widget';
 import { formatUsageDuration } from '../../utils/usage';
 import { FableWeeklyLimitTimerWidget } from '../FableWeeklyLimitTimer';
 import { WeeklyLimitTimerWidget } from '../WeeklyLimitTimer';
+import { LIMIT_TIMER_PRESET } from '../shared/limit-timer-widget';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -147,6 +148,21 @@ describe.each(TIMERS)('$name', (timer) => {
         expect(widget.getCustomKeybinds()).toEqual([{ key: 's', label: '(s)hort time', action: 'toggle-compact' }]);
         expect(widget.handleEditorAction('toggle-compact', ITEM)?.metadata?.compact).toBe('true');
         expect(widget.handleEditorAction('toggle-invert', ITEM)).toBeNull();
+    });
+
+    it('gives thresholds the minutes until the limit', () => {
+        // 1d 22hr 40m
+        expect(timer.create().getNumericValue(usage(72), ITEM)).toBe(2800);
+        expect(timer.create().getNumericValue({ isPreview: true }, ITEM)).toBeGreaterThan(0);
+    });
+
+    it('gives thresholds no number without usage data', () => {
+        expect(timer.create().getNumericValue(usage(undefined), ITEM)).toBeNull();
+        expect(timer.create().getNumericValue({}, ITEM)).toBeNull();
+    });
+
+    it('offers the limit timers\' preset', () => {
+        expect(timer.create().getThresholdPreset(ITEM)).toEqual(LIMIT_TIMER_PRESET);
     });
 });
 

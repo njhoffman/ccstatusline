@@ -53,8 +53,9 @@ set to
 the color blends from stop to stop at 256 colors and truecolor; 16 colors keep
 the steps.
 Values are in the units the widget shows: percentages as 0 to 100, dollars,
-tokens, tokens per second, minutes for timers, counts.
-Percent widgets and Cache Hit Rate offer presets.
+tokens, tokens per second, minutes for timers (seconds for Cache Timer), counts.
+Percent widgets, Cache Hit Rate, the limit timers, Cache Timer and Test Progress
+offer presets.
 A threshold color stands over a Powerline theme's, and the global foreground
 override stands over it.
 `.trim();

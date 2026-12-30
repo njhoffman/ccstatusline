@@ -275,3 +275,21 @@ describe('threshold colors in the rendered line', () => {
         expect(line).not.toContain(RED);
     });
 });
+
+describe('applyItemThreshold with a timer\'s preset', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('turns Cache Timer from yellow to red as it drops under a minute', () => {
+        const now = 1800000000000;
+        vi.spyOn(Date, 'now').mockReturnValue(now);
+        const item: WidgetItem = { id: '1', type: 'cache-timer', color: 'brightCyan', metadata: { thresholds: '0:red,60:yellow,120:green' } };
+        const at = (seconds: number): RenderContext => ({ data: { prompt_cache: { ttl: '5m', expires_at: now / 1000 + seconds } } });
+
+        // The countdown keeps a 5 s safety margin off the reported expiry
+        expect(applyItemThreshold(item, makeSettings(), at(205)).color).toBe('green');
+        expect(applyItemThreshold(item, makeSettings(), at(66)).color).toBe('yellow');
+        expect(applyItemThreshold(item, makeSettings(), at(64)).color).toBe('red');
+    });
+});

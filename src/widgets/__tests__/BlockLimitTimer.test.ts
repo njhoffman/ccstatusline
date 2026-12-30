@@ -11,6 +11,7 @@ import type { WidgetItem } from '../../types/Widget';
 // enters the usage -> config -> widget registry import cycle midway under Node.
 import { formatUsageDuration } from '../../utils/usage';
 import { BlockLimitTimerWidget } from '../BlockLimitTimer';
+import { LIMIT_TIMER_PRESET } from '../shared/limit-timer-widget';
 
 const ITEM: WidgetItem = { id: 'limit', type: 'block-limit-timer' };
 const COMPACT: WidgetItem = { ...ITEM, metadata: { compact: 'true' } };
@@ -85,5 +86,27 @@ describe('BlockLimitTimerWidget', () => {
         expect(widget.getCustomKeybinds()).toEqual([{ key: 's', label: '(s)hort time', action: 'toggle-compact' }]);
         expect(widget.handleEditorAction('toggle-compact', ITEM)?.metadata?.compact).toBe('true');
         expect(widget.handleEditorAction('toggle-invert', ITEM)).toBeNull();
+    });
+
+    it('gives thresholds the minutes shown, never under 1', () => {
+        const widget = new BlockLimitTimerWidget();
+        expect(widget.getNumericValue(limitIn(4_387_500), ITEM)).toBe(73);
+        expect(widget.getNumericValue(limitIn(30_000), ITEM)).toBe(1);
+        expect(widget.getNumericValue({ isPreview: true }, ITEM)).toBe(73);
+    });
+
+    it('gives thresholds no number while it shows nothing', () => {
+        const widget = new BlockLimitTimerWidget();
+        expect(widget.getNumericValue(limitIn(null), ITEM)).toBeNull();
+        expect(widget.getNumericValue({}, ITEM)).toBeNull();
+    });
+
+    it('offers a preset of red under 30 minutes and yellow under 60', () => {
+        expect(new BlockLimitTimerWidget().getThresholdPreset(ITEM)).toEqual(LIMIT_TIMER_PRESET);
+        expect(LIMIT_TIMER_PRESET).toEqual([
+            { value: 0, color: 'red' },
+            { value: 30, color: 'yellow' },
+            { value: 60, color: 'green' }
+        ]);
     });
 });

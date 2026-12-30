@@ -13,7 +13,10 @@ import {
 import type { RenderContext } from '../../types';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
-import { CacheTimerWidget } from '../CacheTimer';
+import {
+    CACHE_TIMER_PRESET,
+    CacheTimerWidget
+} from '../CacheTimer';
 
 const item = (extra: Partial<WidgetItem> = {}): WidgetItem => ({ id: 'cache-timer', type: 'cache-timer', ...extra });
 const hidden: Partial<WidgetItem> = { metadata: { hide: 'empty' } };
@@ -418,5 +421,51 @@ describe('CacheTimer widget', () => {
         const widget = new CacheTimerWidget();
         expect(widget.getEditorDisplay(item({ metadata: { ttlSeconds: '3600' } })).modifierText).toBe('(ttl 1h)');
         expect(widget.getEditorDisplay(item({ metadata: { ttlSeconds: '3600', hide: 'empty' } })).modifierText).toBe('(ttl 1h)');
+    });
+
+    describe('thresholds', () => {
+        it('gives the whole seconds the reported countdown shows', () => {
+            const now = 1800000000000;
+            vi.spyOn(Date, 'now').mockReturnValue(now);
+            const context: RenderContext = { data: { prompt_cache: { ttl: '5m', expires_at: now / 1000 + 100.7 } } };
+            // 100.7 s to the reported expiry, less the 5 s safety margin
+            const widget = new CacheTimerWidget();
+            expect(widget.render(item(), context, DEFAULT_SETTINGS)).toBe('Cache: 🟡 1m 35s');
+            expect(widget.getNumericValue(context, item())).toBe(95);
+        });
+
+        it('gives the transcript countdown, safety margin included', () => {
+            const now = 1800000000000;
+            vi.spyOn(Date, 'now').mockReturnValue(now);
+            const context = transcriptContext([assistant(100)]);
+            // 300s TTL - 5s margin - 100s elapsed
+            expect(new CacheTimerWidget().getNumericValue(context, item())).toBe(195);
+            expect(new CacheTimerWidget().getNumericValue(context, item({ metadata: { ttlSeconds: '3600' } }))).toBe(3495);
+        });
+
+        it('gives 0 once the cache is cold', () => {
+            expect(new CacheTimerWidget().getNumericValue({ data: { prompt_cache: { warm: false } } }, item())).toBe(0);
+            expect(new CacheTimerWidget().getNumericValue(transcriptContext([assistant(900)]), item())).toBe(0);
+        });
+
+        it('gives no number while HOT or with nothing to count down from', () => {
+            const widget = new CacheTimerWidget();
+            expect(widget.getNumericValue(transcriptContext([assistant(60), pendingUser]), item())).toBeNull();
+            expect(widget.getNumericValue(transcriptContext([]), item())).toBeNull();
+            expect(widget.getNumericValue({}, item())).toBeNull();
+        });
+
+        it('gives the preview sample', () => {
+            expect(new CacheTimerWidget().getNumericValue({ isPreview: true }, item())).toBe(292);
+        });
+
+        it('offers red under a minute and yellow under two', () => {
+            expect(new CacheTimerWidget().getThresholdPreset(item())).toEqual(CACHE_TIMER_PRESET);
+            expect(CACHE_TIMER_PRESET).toEqual([
+                { value: 0, color: 'red' },
+                { value: 60, color: 'yellow' },
+                { value: 120, color: 'green' }
+            ]);
+        });
     });
 });

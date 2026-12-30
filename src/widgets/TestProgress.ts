@@ -4,6 +4,7 @@ import type { Settings } from '../types/Settings';
 import type {
     CustomKeybind,
     HideableState,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetEditorProps,
@@ -127,6 +128,12 @@ const PREVIEW_FINISHED_RUN: TestRunSummary = {
     endedAt: 0
 };
 const PREVIEW_AGE_MS = 12 * 60 * 1000;
+
+// Failed tests: green with none, red from the first
+export const TEST_PROGRESS_PRESET: ThresholdStop[] = [
+    { value: 0, color: 'green' },
+    { value: 1, color: 'red' }
+];
 
 export function getBarMode(item: WidgetItem): BarMode {
     const value = item.metadata?.[BAR_KEY];
@@ -402,10 +409,32 @@ function makeRunFormat(item: WidgetItem, settings: Settings, context: RenderCont
 
 const PREVIEW_PASSED_RUN: TestRunSummary = { ...PREVIEW_FINISHED_RUN, state: 'passed', passed: 4715, failed: 0, exitStatus: 0 };
 
+function getPreviewRun(item: WidgetItem): TestRunSummary {
+    return getBarMode(item) === 'always' ? PREVIEW_FINISHED_RUN : PREVIEW_RUN;
+}
+
+/**
+ * The failures to color by: the failed count so far or at the end. A failed
+ * run counts at least 1, as its exit can fail with no test failing (a crash,
+ * or a runner whose output gave no counts, shown only by its exit), and a
+ * passed one without counts 0. Null with no run, an aborted one or a running
+ * one without counts.
+ */
+export function getRunFailures(run: TestRunSummary | null): number | null {
+    if (!run || run.state === 'aborted') {
+        return null;
+    }
+    if (run.state === 'running') {
+        return run.counted ? run.failed : null;
+    }
+    const failed = run.counted ? run.failed : 0;
+    return run.state === 'failed' ? Math.max(1, failed) : failed;
+}
+
 function renderPreview(item: WidgetItem, settings: Settings, context: RenderContext, runOverride?: TestRunSummary): string {
     // With the bar kept after the run, the sample is a finished run, so the
     // passed/failed share and the time since show
-    const run = runOverride ?? (getBarMode(item) === 'always' ? PREVIEW_FINISHED_RUN : PREVIEW_RUN);
+    const run = runOverride ?? getPreviewRun(item);
     const format = makeRunFormat(item, settings, context, false);
     return formatRawOrLabeledValue(item, LABEL, formatStatus(item, { mode: PREVIEW_MODE, run, now: PREVIEW_AGE_MS }, format));
 }
@@ -541,6 +570,19 @@ export class TestProgressWidget implements Widget {
 
     getHideableStates(): HideableState[] {
         return [NO_RUN_HIDEABLE_STATE, STALE_RUN_HIDEABLE_STATE];
+    }
+
+    // The failed count, the number to act on whatever fields are shown
+    getNumericValue(context: RenderContext, item: WidgetItem): number | null {
+        if (context.isPreview) {
+            return getRunFailures(getPreviewRun(item));
+        }
+        const root = getProjectRoot(context);
+        return getRunFailures(root ? readLatestTestRun(root) : null);
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return TEST_PROGRESS_PRESET;
     }
 
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {

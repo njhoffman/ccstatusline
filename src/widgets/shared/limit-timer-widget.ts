@@ -2,6 +2,7 @@ import type { RenderContext } from '../../types/RenderContext';
 import type { Settings } from '../../types/Settings';
 import type {
     CustomKeybind,
+    ThresholdStop,
     Widget,
     WidgetEditorDisplay,
     WidgetItem
@@ -17,7 +18,15 @@ import {
 } from './usage-display';
 
 // Rounded down like the reset timers, but never "0m": the limit hasn't been hit yet.
-const MIN_SHOWN_MS = 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const MIN_SHOWN_MS = MINUTE_MS;
+
+// Minutes until the limit: red under 30, yellow under 60, green from an hour
+export const LIMIT_TIMER_PRESET: ThresholdStop[] = [
+    { value: 0, color: 'red' },
+    { value: 30, color: 'yellow' },
+    { value: 60, color: 'green' }
+];
 
 // The limit timers show how long until a usage window's limit at the current
 // pace, and nothing when the pace reaches it only after the reset. They differ
@@ -46,6 +55,17 @@ export abstract class LimitTimerWidget implements Widget {
 
     handleEditorAction(action: string, item: WidgetItem): WidgetItem | null {
         return action === 'toggle-compact' ? toggleUsageCompact(item) : null;
+    }
+
+    // The minutes shown, rounded down and never under 1 like the text; null
+    // while the widget shows nothing
+    getNumericValue(context: RenderContext, _item: WidgetItem): number | null {
+        const limitInMs = context.isPreview ? this.previewLimitInMs : this.getLimitInMs(context);
+        return limitInMs === null ? null : Math.floor(Math.max(MIN_SHOWN_MS, limitInMs) / MINUTE_MS);
+    }
+
+    getThresholdPreset(_item: WidgetItem): ThresholdStop[] {
+        return LIMIT_TIMER_PRESET;
     }
 
     render(item: WidgetItem, context: RenderContext, _settings: Settings): string | null {
