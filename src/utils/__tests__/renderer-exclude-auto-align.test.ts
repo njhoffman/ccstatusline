@@ -10,6 +10,7 @@ import {
     type Settings
 } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
+import type { WidgetStyleName } from '../../types/WidgetStyle';
 import { getVisibleWidth } from '../ansi';
 import {
     calculateMaxWidthsFromPreRendered,
@@ -17,6 +18,7 @@ import {
     renderStatusLine,
     type PreRenderedWidget
 } from '../renderer';
+import { WIDGET_STYLE_DEFINITIONS } from '../widget-styles';
 
 function createSettings(overrides: Partial<Settings> = {}): Settings {
     return {
@@ -129,5 +131,37 @@ describe('renderStatusLine auto-align exemption', () => {
         );
 
         expect(renderLines([line], [])[0]).toBe(unaligned);
+    });
+});
+
+describe('auto-align under a widget style', () => {
+    // Each style sets its own padding; columns must be measured with it.
+    // Auto-align is a Powerline setting, so only Powerline styles use it.
+    const powerlineStyles = (Object.keys(WIDGET_STYLE_DEFINITIONS) as WidgetStyleName[])
+        .filter(name => WIDGET_STYLE_DEFINITIONS[name].usesPowerline);
+
+    it('covers at least one style', () => {
+        expect(powerlineStyles.length).toBeGreaterThan(0);
+    });
+
+    it.each(powerlineStyles)('lines up the columns in %s', (widgetStyle) => {
+        const settings = createSettings({
+            widgetStyle,
+            defaultPadding: '',
+            powerline: { ...DEFAULT_SETTINGS.powerline, autoAlign: true }
+        });
+        const lines = [
+            [text('abcdefgh'), text('z')],
+            [text('abcdefg'), text('z')],
+            [text('abc'), text('z')]
+        ];
+        const context: RenderContext = { isPreview: false, terminalWidth: 200 };
+        const preRendered = preRenderAllWidgets(lines, settings, context);
+        const maxWidths = calculateMaxWidthsFromPreRendered(preRendered, settings);
+        const widths = lines.map((line, lineIndex) => getVisibleWidth(
+            renderStatusLine(line, settings, { ...context, lineIndex }, preRendered[lineIndex] ?? [], maxWidths)
+        ));
+
+        expect(new Set(widths).size).toBe(1);
     });
 });

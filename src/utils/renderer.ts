@@ -1036,8 +1036,11 @@ export function preRenderAllWidgets(
 // Calculate max widths from pre-rendered widgets for alignment
 export function calculateMaxWidthsFromPreRendered(
     preRenderedLines: PreRenderedWidget[][],
-    settings: Settings
+    rawSettings: Settings
 ): number[] {
+    // Measure with the padding the line is drawn with: a widget style
+    // replaces defaultPadding (renderStatusLine applies it the same way)
+    const settings = applyWidgetStyle(rawSettings);
     const maxWidths: number[] = [];
     const defaultPadding = settings.defaultPadding ?? '';
     const { leading: sideLeadingPadding, trailing: sideTrailingPadding } = resolvePaddingSides(defaultPadding, settings.defaultPaddingSide);
