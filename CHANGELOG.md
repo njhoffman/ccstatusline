@@ -6,6 +6,28 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Changed
+
+- Git Conflicts hides `⚠0` by default, as Git Ahead/Behind hides `↑0↓0`; a widget set to the clean display still shows its ✓, and the hide list can bring zero back.
+- An unknown switch is an error: `ccstatusline` prints `unknown switch` with a pointer to `--help` and exits 2, piped or on a terminal, instead of drawing the status line or opening the editor.
+- Custom commands get `terminal_width` as the width the status line itself uses: the terminal width less its 5 reserved columns, capped by the maximum line width.
+- Git placeholders all use parentheses: `(no git)`, `(no remote)`, `(no upstream)`.
+- Extra Usage Daily Budget shows a steady allowance for the day, `(limit - used + spent today) / days left`, instead of shrinking with each dollar spent today.
+
+### Fixed
+
+- The render server draws at the width of the terminal of the session it draws for; it used to find no terminal of its own.
+- `CCSTATUSLINE_MAX_WIDTH=0` lifts a maximum line width set in the settings, as documented.
+- Git Origin, Git Upstream and Git Is Fork widgets show `(no git)` outside a repository and can be hidden there, like the other git widgets.
+- Block Timer shows `[Loading]` or the usage error when it has no data, instead of `0hr 0m`, and no longer reads as fully used to a threshold.
+- Cache Timer shows HOT while a turn is running and keeps its 5 s safety margin when Claude Code reports the cache expiry.
+- Ctrl+C in the editor asks before dropping unsaved changes; a second Ctrl+C quits without saving.
+- Export Config asks before overwriting an existing file, and its path field has cursor movement.
+- The PR/MR widgets back off failed refreshes, from 30 s up to 10 min, instead of starting a refresher every 30 s.
+- The usage widgets keep showing the last usage through a token refresh while the usage API fails.
+- A stale cache lock taken over by two sessions at once is held by only one, and a session never removes another's lock.
+- Shared cache files are replaced whole, so another session never reads one half written.
+
 ## [2.41.4] - 2026-12-29
 
 ### Changed
