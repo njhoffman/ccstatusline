@@ -6,6 +6,24 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- Spend Limit Reset Timer: the time until the spend limit resets, with the options of Weekly Reset Timer (compact, hours only, date, bars).
+- Spend Limit Amount can show the limit's period (`$500.00/mo`), off by default (`p` in the editor).
+- Cache Misses can count only the unexpected misses (less the rebuilds Claude Code expected) or list them by cause (`ttl 3 · tools 1`); `d` in the editor cycles the view, and the total stays the default.
+- Model can show the context suffix short (`Opus 4.6 1M`) or in full (`c` in the editor); it is still left out by default.
+- Threshold presets for the Block, Weekly and Weekly Fable Limit Timers (minutes left), Cache Timer (seconds left), Test Progress (failed tests) and Cache Misses: `T` in the editor fills them in.
+- Every widget has detail text in the items editor.
+
+### Changed
+
+- Cache Hit Rate's session scope uses the hit ratio Claude Code reports, which is right on resumed sessions too; `s` in the editor goes back to the transcript.
+- JJ placeholders use parentheses, like the git ones: `(no jj)`.
+
+### Removed
+
+- Git Staged, Unstaged and Untracked no longer report a numeric value; nothing used it.
+
 ## [2.42.0] - 2026-12-29
 
 ### Changed
