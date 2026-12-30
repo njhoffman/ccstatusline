@@ -12,11 +12,14 @@ type LastMissCause = NonNullable<PromptCache['last_miss_cause']>;
 export const NO_MISSES_HIDEABLE_STATE: HideableState = { key: 'zero', label: 'when there are no misses' };
 
 // The documentation's example session, for the TUI preview: 2 misses in 14
-// requests, the last 3 minutes ago because 2 tools were added
+// requests, one of them expected, the last 3 minutes ago because 2 tools
+// were added
 function getPreviewPromptCache(nowMs: number): PromptCache {
     return {
         requests: 14,
         misses: 2,
+        expected_rebuilds: 1,
+        miss_causes: { tools_changed: 1, ttl_expired_5m: 1 },
         miss_recache_tokens: 310200,
         last_miss_at: Math.floor(nowMs / 1000) - 3 * 60,
         last_miss_cause: { causes: ['tools_changed'], tools_added: 2, tools_removed: 0 },

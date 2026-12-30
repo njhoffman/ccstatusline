@@ -159,6 +159,7 @@ This fork adds the following on top of upstream, which is merged through v2.2.34
 - **Git widgets for dotbare and subprojects** - Git Root Dir shows the project's name in directories tracked by dotbare, and adds the nearest subdirectory with its own `CLAUDE.md`, `.shell (test-progress)` or `test-progress` alone, with a color each for the root, the dotbare name and the subfolder; Git Branch and Git Ahead/Behind answer for the dotbare repository there.
 - **Faster transcript reads** - Each render parses only the lines appended to the transcript since the last one.
 - **Spend limit period and reset** - Spend Limit Amount can add the limit's period (`$500.00/mo`), and Spend Limit Reset Timer counts down to the gateway spend limit's reset, with the options of Weekly Reset Timer.
+- **Unexpected cache misses and their causes** - Cache Misses can count only the misses Claude Code didn't expect, or list them by cause (`ttl 3 · tools 1`), and has a threshold preset.
 - **Threshold colors** - A numeric widget's color can follow its number, with stops such as green below 50%, yellow to 80%, red above, in hard steps or blended; percent widgets, Cache Hit Rate, the limit timers, Cache Timer and Test Progress come with presets (`T` in the line editor).
 - **Test Progress field lists** - Pick the fields shown with no run going and while one runs, each with its own separator: `right · ✓4712 · 12m ago`, then `[█████░░░░░] 2358/4716 ✗1`.
 - **Tab between line and colors** - Tab moves between Configure Line and Configure Colors for the same line and widget.

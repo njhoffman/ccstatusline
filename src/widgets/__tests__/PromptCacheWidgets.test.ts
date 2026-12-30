@@ -11,6 +11,7 @@ import type { RenderContext } from '../../types';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { StatusJSON } from '../../types/StatusJSON';
 import type { WidgetItem } from '../../types/Widget';
+import { resolveThresholdColor } from '../../utils/threshold-colors';
 import { getWidget } from '../../utils/widgets';
 import { CacheIfColdWidget } from '../CacheIfCold';
 import { CacheMissTokensWidget } from '../CacheMissTokens';
@@ -213,5 +214,106 @@ describe('Prompt cache widgets threshold colors', () => {
         expect(widget.getNumericValue(PREVIEW, item('cache-if-cold'))).toBe(45000);
         expect(widget.getNumericValue(NO_CACHE, item('cache-if-cold'))).toBeNull();
         expect(widget.getThresholdPreset(item('cache-if-cold'))).toEqual([]);
+    });
+});
+
+describe('Cache Misses display modes', () => {
+    const widget = new CacheMissesWidget();
+    const UNEXPECTED = { missDisplay: 'unexpected' };
+    const CAUSES = { missDisplay: 'causes' };
+    const renderMode = (metadata: Record<string, string> | undefined, context: RenderContext): string | null => widget.render(item('cache-misses', metadata ? { metadata } : {}), context, DEFAULT_SETTINGS);
+    const MANY_CAUSES: PromptCache = {
+        requests: 40,
+        misses: 9,
+        expected_rebuilds: 2,
+        miss_causes: { tools_changed: 1, ttl_expired_5m: 2, ttl_expired_1h: 1, system_prompt_changed: 3, likely_server_side: 1, model_switched: 1 }
+    };
+
+    it('cycles total, unexpected and causes, storing nothing for the default', () => {
+        const base = item('cache-misses');
+        const unexpected = widget.handleEditorAction('cycle-miss-display', base);
+        const causes = widget.handleEditorAction('cycle-miss-display', unexpected ?? base);
+        const total = widget.handleEditorAction('cycle-miss-display', causes ?? base);
+
+        expect(unexpected?.metadata).toEqual(UNEXPECTED);
+        expect(causes?.metadata).toEqual(CAUSES);
+        expect(total?.metadata).toBeUndefined();
+        expect(widget.handleEditorAction('unknown', base)).toBeNull();
+        expect(widget.getCustomKeybinds().map(keybind => keybind.action)).toEqual(['cycle-miss-display']);
+    });
+
+    it('names the mode in the item list, nothing for the total', () => {
+        expect(widget.getEditorDisplay(item('cache-misses')).modifierText).toBeUndefined();
+        expect(widget.getEditorDisplay(item('cache-misses', { metadata: UNEXPECTED })).modifierText).toBe('(unexpected)');
+        expect(widget.getEditorDisplay(item('cache-misses', { metadata: CAUSES })).modifierText).toBe('(causes)');
+        expect(widget.getEditorDisplay(item('cache-misses', { metadata: { missDisplay: 'bogus' } })).modifierText).toBeUndefined();
+    });
+
+    it('counts the misses Claude Code did not expect, never below zero', () => {
+        expect(renderMode(UNEXPECTED, withCache(DOCS_EXAMPLE))).toBe('Misses: 1/14');
+        expect(renderMode(UNEXPECTED, withCache({ misses: 1, expected_rebuilds: 3 }))).toBe('Misses: 0');
+    });
+
+    it('shows the total in unexpected mode without expected rebuilds', () => {
+        expect(renderMode(UNEXPECTED, withCache({ ...DOCS_EXAMPLE, expected_rebuilds: null }))).toBe('Misses: 2/14');
+    });
+
+    it('hides on zero by the figure the mode shows', () => {
+        const allExpected = withCache({ requests: 10, misses: 2, expected_rebuilds: 2 });
+
+        expect(renderMode({ missDisplay: 'unexpected', hide: 'zero' }, allExpected)).toBeNull();
+        expect(renderMode({ hide: 'zero' }, allExpected)).toBe('Misses: 2/10');
+    });
+
+    it('lists the misses by cause, most first, then by name', () => {
+        expect(renderMode(CAUSES, withCache(DOCS_EXAMPLE))).toBe('Misses: tools 2');
+        expect(renderMode(CAUSES, withCache(MANY_CAUSES))).toBe('Misses: system 3 · ttl 3 · model switched 1 · server 1 · tools 1');
+        expect(widget.render(item('cache-misses', { metadata: CAUSES, rawValue: true }), withCache(MANY_CAUSES), DEFAULT_SETTINGS))
+            .toBe('system 3 · ttl 3 · model switched 1 · server 1 · tools 1');
+    });
+
+    it('shows the total in causes mode without causes', () => {
+        expect(renderMode(CAUSES, withCache({ ...DOCS_EXAMPLE, miss_causes: null }))).toBe('Misses: 2/14');
+        expect(renderMode(CAUSES, withCache({ ...DOCS_EXAMPLE, miss_causes: {} }))).toBe('Misses: 2/14');
+        expect(renderMode(CAUSES, withCache({ ...DOCS_EXAMPLE, miss_causes: { tools_changed: 0 } }))).toBe('Misses: 2/14');
+        expect(renderMode(CAUSES, withCache(NO_MISSES))).toBe('Misses: 0/6');
+    });
+
+    it('renders nothing without miss data in any mode', () => {
+        expect(renderMode(UNEXPECTED, NO_CACHE)).toBeNull();
+        expect(renderMode(CAUSES, NO_CACHE)).toBeNull();
+    });
+
+    it('previews each mode', () => {
+        expect(renderMode(undefined, PREVIEW)).toBe('Misses: 2/14');
+        expect(renderMode(UNEXPECTED, PREVIEW)).toBe('Misses: 1/14');
+        expect(renderMode(CAUSES, PREVIEW)).toBe('Misses: tools 1 · ttl 1');
+    });
+});
+
+describe('Cache Misses threshold colors', () => {
+    const widget = new CacheMissesWidget();
+
+    it('reports the number the mode shows, the total for causes', () => {
+        expect(widget.getNumericValue(withCache(DOCS_EXAMPLE), item('cache-misses'))).toBe(2);
+        expect(widget.getNumericValue(withCache(DOCS_EXAMPLE), item('cache-misses', { metadata: { missDisplay: 'unexpected' } }))).toBe(1);
+        expect(widget.getNumericValue(withCache(DOCS_EXAMPLE), item('cache-misses', { metadata: { missDisplay: 'causes' } }))).toBe(2);
+        expect(widget.getNumericValue(withCache({ misses: 4 }), item('cache-misses', { metadata: { missDisplay: 'unexpected' } }))).toBe(4);
+        expect(widget.getNumericValue(PREVIEW, item('cache-misses'))).toBe(2);
+    });
+
+    it('reports nothing without miss data', () => {
+        expect(widget.getNumericValue(NO_CACHE, item('cache-misses'))).toBeNull();
+        expect(widget.getNumericValue(withCache({ requests: 3 }), item('cache-misses'))).toBeNull();
+    });
+
+    it('offers green to 3 misses, yellow from 4 and red from 7', () => {
+        const stops = widget.getThresholdPreset(item('cache-misses'));
+
+        expect(resolveThresholdColor(stops, 0, false)).toBe('green');
+        expect(resolveThresholdColor(stops, 3, false)).toBe('green');
+        expect(resolveThresholdColor(stops, 4, false)).toBe('yellow');
+        expect(resolveThresholdColor(stops, 6, false)).toBe('yellow');
+        expect(resolveThresholdColor(stops, 7, false)).toBe('red');
     });
 });
