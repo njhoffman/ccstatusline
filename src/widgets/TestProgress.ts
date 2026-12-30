@@ -251,12 +251,15 @@ export function resolveLayout(context: RenderContext, env: NodeJS.ProcessEnv = p
     return { mode: resolvePaneMode(pane.pane, env, tmux), layoutNote: null };
 }
 
-/** The layout a run started here would open: short (right) or long (pane right); compact bottom both ways. */
+/** The layout a run started here would open: short (right) or long (pane right); compact bottom and notifyd both ways. */
 export function formatLayout(mode: TestProgressMode, style: Exclude<LayoutStyle, 'off'>): string {
     // The default pane is the right one
     const name = mode === 'default' ? 'right' : mode;
     if (name.startsWith('compact-')) {
         return name.replace('-', ' ');
+    }
+    if (name === 'notify') {
+        return 'notifyd'; // No pane: notifyd shows the run
     }
     return style === 'long' ? `pane ${name}` : name;
 }

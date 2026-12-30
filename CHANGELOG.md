@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.45.2] - 2026-12-30
+
+### Changed
+
+- The Test Progress widget names the `notify` layout `notifyd`, not `pane notify`: that layout has no pane.
+
 ## [2.45.1] - 2026-12-30
 
 ### Changed

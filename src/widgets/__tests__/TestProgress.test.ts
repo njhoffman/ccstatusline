@@ -153,6 +153,7 @@ describe('formatLayout', () => {
         ['compact-bottom', 'compact bottom', 'compact bottom'],
         ['compact-top', 'compact top', 'compact top'],
         ['verbose', 'verbose', 'pane verbose'],
+        ['notify', 'notifyd', 'notifyd'],
         ['off', 'off', 'pane off']
     ])('names %s', (mode, short, long) => {
         expect(formatLayout(mode, 'short')).toBe(short);
