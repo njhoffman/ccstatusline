@@ -120,6 +120,8 @@ interface SessionWidgetOutputs {
 export interface WidgetOutputs {
     /** The widget's last output while its interval runs, else null: render it. */
     reuse(item: WidgetItem, renderedFor: WidgetItem, terminalWidth: number | null | undefined): string | null;
+    /** The widget's last output for these settings and width, however old, else null. */
+    last(item: WidgetItem, renderedFor: WidgetItem, terminalWidth: number | null | undefined): string | null;
     remember(item: WidgetItem, renderedFor: WidgetItem, terminalWidth: number | null | undefined, content: string): void;
     /** Writes what changed; widgets no longer in the settings are dropped. */
     save(): void;
@@ -142,6 +144,9 @@ export interface WidgetOutputsOptions {
     // The session's transcript, whose size and mtime say whether it has moved on
     transcriptPath?: string | null;
     cacheDir?: string;
+    // Widgets whose last output is kept even without a refresh interval, for
+    // last(): the render server's slow widgets, shown when time is short
+    keepLast?: (item: WidgetItem) => boolean;
 }
 
 // Changes whenever the session does: each message appends to the transcript
@@ -159,10 +164,11 @@ function transcriptActivity(transcriptPath: string | null | undefined): string |
 
 /**
  * The session's widget outputs, when any widget renders less often than every
- * draw; null otherwise (and without a session), so every widget renders.
+ * draw or keepLast keeps one; null otherwise (and without a session), so every
+ * widget renders.
  */
-export function loadWidgetOutputs({ sessionId, settings, now, transcriptPath, cacheDir }: WidgetOutputsOptions): WidgetOutputs | null {
-    if (!sessionId || getDrawIntervalSeconds(settings) === null) {
+export function loadWidgetOutputs({ sessionId, settings, now, transcriptPath, cacheDir, keepLast }: WidgetOutputsOptions): WidgetOutputs | null {
+    if (!sessionId || (getDrawIntervalSeconds(settings) === null && !(keepLast && settings.lines.flat().some(keepLast)))) {
         return null;
     }
     const dir = cacheDir ?? getWidgetOutputCacheDir();
@@ -189,11 +195,22 @@ export function loadWidgetOutputs({ sessionId, settings, now, transcriptPath, ca
             const age = now - cached.renderedAt;
             return age >= 0 && age < interval - DUE_SLACK_MS ? cached.content : null;
         },
+        last(item, renderedFor, terminalWidth) {
+            const cached = widgets[item.id];
+            return cached?.key === outputKey(renderedFor, terminalWidth) ? cached.content : null;
+        },
         remember(item, renderedFor, terminalWidth, content) {
+            const key = outputKey(renderedFor, terminalWidth);
             if (intervalMs(item) === 0) {
+                // Kept for last() only: written when the output changes, not on every draw
+                const cached = widgets[item.id];
+                if (keepLast?.(item) && (cached?.key !== key || cached.content !== content)) {
+                    widgets[item.id] = { key, content, renderedAt: now, activity };
+                    changed = true;
+                }
                 return;
             }
-            widgets[item.id] = { key: outputKey(renderedFor, terminalWidth), content, renderedAt: now, activity };
+            widgets[item.id] = { key, content, renderedAt: now, activity };
             changed = true;
         },
         save() {

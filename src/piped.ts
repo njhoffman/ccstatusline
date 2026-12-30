@@ -23,6 +23,10 @@ import { getTranscriptAnalysis } from './utils/jsonl';
 import { advanceGlobalPowerlineThemeIndex } from './utils/powerline-theme-index';
 import { markPhase } from './utils/profile';
 import {
+    getRenderDeadline,
+    isSlowWidget
+} from './utils/render-budget';
+import {
     buildConfigWarningBadge,
     calculateMaxWidthsFromPreRendered,
     countPowerlineStartCapSlots,
@@ -191,7 +195,14 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
         gitCacheTtlSeconds: settings.gitCacheTtlSeconds,
         customCommandCacheTtlSeconds: settings.customCommandCacheTtlSeconds,
         gitReviewNeedsChecks: lines.some(line => line.some(item => item.type === 'git-ci-status')),
-        widgetOutputs: loadWidgetOutputs({ sessionId: data.session_id, settings, now: Date.now(), transcriptPath: data.transcript_path }) ?? undefined
+        widgetOutputs: loadWidgetOutputs({
+            sessionId: data.session_id,
+            settings,
+            now: Date.now(),
+            transcriptPath: data.transcript_path,
+            // A served render keeps its slow widgets' last outputs, to show when its client can't wait
+            keepLast: getRenderDeadline() === null ? undefined : item => isSlowWidget(item.type)
+        }) ?? undefined
     };
 
     markPhase('context');

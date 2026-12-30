@@ -2,10 +2,17 @@ import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { performance } from 'node:perf_hooks';
 
 import type { PipedResult } from '../piped';
 
 import { initConfigPath } from './config';
+import {
+    enableWidgetTimes,
+    getWidgetTimeStats,
+    runDeferredRefreshes,
+    setRenderDeadline
+} from './render-budget';
 import { resetRunState } from './run-state';
 import { setTerminalProbeStartPid } from './terminal';
 
@@ -31,11 +38,28 @@ import { setTerminalProbeStartPid } from './terminal';
 // server, started with no terminal, has none above it. A request without it
 // (an older client) is drawn without, and an older server leaves the variable
 // in the render's environment, where nothing reads it.
+//
+// It adds CCSTATUSLINE_CLIENT_DEADLINE=<epoch milliseconds> the same way: when
+// it stops waiting and draws on its own. The server takes it out too, skips a
+// request whose deadline has passed by the time its turn comes (answering
+// "fail\n" to a client still there), and gives a render that is short of time
+// its slow widgets' last outputs (render-budget.ts). Without it a request has
+// no deadline; an older server leaves it in the environment, unread.
+//
+// A connection whose first field is the status protocol line asks for the
+// server's statistics instead (ccstatusline --serve-status): the answer is
+// "ok\n" and a JSON ServerStatus, at once, without waiting for the queue.
 
 export const SERVE_FLAG = '--serve';
 export const SOCKET_ENV = 'CCSTATUSLINE_SOCKET';
 export const PROTOCOL = 'ccstatusline-render 1';
 export const CLIENT_PID_ENV = 'CCSTATUSLINE_CLIENT_PID';
+export const CLIENT_DEADLINE_ENV = 'CCSTATUSLINE_CLIENT_DEADLINE';
+export const STATUS_PROTOCOL = 'ccstatusline-status 1';
+// Recent renders the mean and p95 are taken over
+const RENDER_SAMPLES = 200;
+// Widget types the status lists
+const SLOWEST_WIDGETS = 5;
 const IDLE_MS = 10 * 60 * 1000;
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 // A client that connects and never finishes its request
@@ -104,6 +128,8 @@ export interface RenderRequest {
     input: string;
     // The client's process, which a render looks for its terminal from
     clientPid: number | null;
+    // When the client stops waiting, in epoch milliseconds
+    deadline: number | null;
 }
 
 function parsePid(value: string | undefined): number | null {
@@ -112,6 +138,13 @@ function parsePid(value: string | undefined): number | null {
     }
     const pid = Number(value);
     return Number.isSafeInteger(pid) ? pid : null;
+}
+
+function parseDeadline(value: string | undefined): number | null {
+    if (value === undefined || !/^[1-9]\d{0,15}$/.test(value)) {
+        return null;
+    }
+    return Number(value);
 }
 
 /** The request, or null when it isn't one or isn't all there yet. */
@@ -137,8 +170,44 @@ export function parseRequest(buffer: Buffer): RenderRequest | null {
         }
     }
     const clientPid = parsePid(env[CLIENT_PID_ENV]);
+    const deadline = parseDeadline(env[CLIENT_DEADLINE_ENV]);
     Reflect.deleteProperty(env, CLIENT_PID_ENV);
-    return { cwd, configPath: configPath === '' ? null : configPath, env, input: fields[envEnd + 1] ?? '', clientPid };
+    Reflect.deleteProperty(env, CLIENT_DEADLINE_ENV);
+    return { cwd, configPath: configPath === '' ? null : configPath, env, input: fields[envEnd + 1] ?? '', clientPid, deadline };
+}
+
+/** Whether the buffer is a whole status request. */
+export function isStatusRequest(buffer: Buffer): boolean {
+    return buffer.toString('utf8') === `${STATUS_PROTOCOL}\0`;
+}
+
+/** What --serve-status shows: the server's statistics since it started. */
+export interface ServerStatus {
+    pid: number;
+    startedAt: number;
+    uptimeMs: number;
+    renders: number;
+    // Over the last RENDER_SAMPLES renders
+    renderMeanMs: number | null;
+    renderP95Ms: number | null;
+    renderSamples: number;
+    // Requests skipped: the client had gone or its deadline had passed
+    abandoned: number;
+    // Answers written after the client's deadline
+    clientTimeouts: number;
+    // Slow widgets shown from their last output because time was short
+    staleWidgets: number;
+    // Requests waiting behind the one being rendered
+    queueDepth: number;
+    slowestWidgets: { type: string; meanMs: number; samples: number }[];
+}
+
+function percentile(values: number[], fraction: number): number | null {
+    if (values.length === 0) {
+        return null;
+    }
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted[Math.min(sorted.length - 1, Math.ceil(fraction * sorted.length) - 1)] ?? null;
 }
 
 export type Render = (input: string) => Promise<PipedResult>;
@@ -180,6 +249,7 @@ export async function answerRequest(request: RenderRequest | null, render: Rende
         initConfigPath(request.configPath ?? undefined);
         resetRunState();
         setTerminalProbeStartPid(request.clientPid);
+        setRenderDeadline(request.deadline);
         const result = await render(request.input);
         return result.code === 0 ? `ok\n${result.stdout}` : 'fail\n';
     } catch {
@@ -242,6 +312,90 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS, a
     let socketInode: number | null = null;
 
     return new Promise((resolve) => {
+        // Statistics for --serve-status, for this server's life
+        const startedAt = Date.now();
+        const renderTimes: number[] = [];
+        let renders = 0;
+        let abandoned = 0;
+        let clientTimeouts = 0;
+        let staleWidgets = 0;
+        // Requests queued and not yet answered, the one rendering included
+        let pending = 0;
+        let rendering = false;
+        enableWidgetTimes();
+
+        const status = (): ServerStatus => {
+            const now = Date.now();
+            return {
+                pid: process.pid,
+                startedAt,
+                uptimeMs: now - startedAt,
+                renders,
+                renderMeanMs: renderTimes.length > 0 ? renderTimes.reduce((sum, ms) => sum + ms, 0) / renderTimes.length : null,
+                renderP95Ms: percentile(renderTimes, 0.95),
+                renderSamples: renderTimes.length,
+                abandoned,
+                clientTimeouts,
+                staleWidgets,
+                queueDepth: Math.max(0, pending - (rendering ? 1 : 0)),
+                slowestWidgets: getWidgetTimeStats().slice(0, SLOWEST_WIDGETS)
+            };
+        };
+
+        // Renders the request, unless its client has gone or stopped waiting
+        const serveRequest = async (connection: net.Socket, request: RenderRequest | null): Promise<void> => {
+            // A client that gave up waiting (behind a slow draw) drew on its
+            // own. Under Bun its socket is destroyed by then; under Node,
+            // with half-open allowed, its close only ends the readable side.
+            // The clients never close their side while they wait, so an
+            // ended side means the client has gone. Destroy ours too: a
+            // half-open connection left behind (as a probe for a running
+            // server leaves) holds close() until it times out.
+            if (connection.destroyed || connection.readableEnded) {
+                abandoned++;
+                connection.destroy();
+                return;
+            }
+            // A client past its deadline draws on its own, or is about to
+            if (request && request.deadline !== null && Date.now() >= request.deadline) {
+                abandoned++;
+                connection.end('fail\n');
+                return;
+            }
+            const started = performance.now();
+            rendering = true;
+            let answer: string;
+            try {
+                answer = await answerRequest(request, render);
+            } finally {
+                rendering = false;
+            }
+            if (request) {
+                renders++;
+                renderTimes.push(performance.now() - started);
+                if (renderTimes.length > RENDER_SAMPLES) {
+                    renderTimes.shift();
+                }
+                if (request.deadline !== null && Date.now() > request.deadline) {
+                    clientTimeouts++;
+                }
+            }
+            connection.end(answer);
+            if (request) {
+                // Slow widgets shown from their last output render now, for the next draw
+                staleWidgets += runDeferredRefreshes();
+                try {
+                    afterAnswer?.();
+                } catch {
+                    // Housekeeping never stops the server
+                }
+            }
+            restartIdleTimer();
+            if (entryFile && modifiedAt(entryFile) !== entryModifiedAt) {
+                close();
+            }
+        };
+
         // Half-open allowed, so the server decides when a connection ends. A
         // client must keep its side open until the answer: one that closes it
         // is taken as gone, and its queued request is skipped (see answer)
@@ -254,31 +408,8 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS, a
                     return;
                 }
                 answered = true;
-                queue = queue.then(async () => {
-                    // A client that gave up waiting (behind a slow draw) drew on its
-                    // own. Under Bun its socket is destroyed by then; under Node,
-                    // with half-open allowed, its close only ends the readable side.
-                    // The clients never close their side while they wait, so an
-                    // ended side means the client has gone. Destroy ours too: a
-                    // half-open connection left behind (as a probe for a running
-                    // server leaves) holds close() until it times out.
-                    if (connection.destroyed || connection.readableEnded) {
-                        connection.destroy();
-                        return;
-                    }
-                    connection.end(await answerRequest(request, render));
-                    if (request) {
-                        try {
-                            afterAnswer?.();
-                        } catch {
-                            // Housekeeping never stops the server
-                        }
-                    }
-                    restartIdleTimer();
-                    if (entryFile && modifiedAt(entryFile) !== entryModifiedAt) {
-                        close();
-                    }
-                });
+                pending++;
+                queue = queue.then(() => serveRequest(connection, request)).catch(() => undefined).finally(() => { pending--; });
             };
             connection.setTimeout(REQUEST_TIMEOUT_MS, () => connection.destroy());
             connection.on('error', () => connection.destroy());
@@ -289,8 +420,18 @@ export async function serve({ socketPath, render, entryFile, idleMs = IDLE_MS, a
                     return;
                 }
                 chunks.push(chunk);
+                if (chunk.at(-1) !== 0) {
+                    return;
+                }
+                const buffer = Buffer.concat(chunks);
+                // Statistics: answered at once, ahead of the queue
+                if (!answered && isStatusRequest(buffer)) {
+                    answered = true;
+                    connection.end(`ok\n${JSON.stringify(status())}`);
+                    return;
+                }
                 // The status JSON's closing NUL: the request is complete
-                const request = chunk.at(-1) === 0 ? parseRequest(Buffer.concat(chunks)) : null;
+                const request = parseRequest(buffer);
                 if (request) {
                     answer(request);
                 }

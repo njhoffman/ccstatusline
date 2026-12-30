@@ -40,6 +40,11 @@ import {
 } from './gradient';
 import { timeWidget } from './profile';
 import {
+    deferWidgetRefresh,
+    isBudgetShortFor,
+    measureWidget
+} from './render-budget';
+import {
     getTerminalWidth,
     parsePositiveInteger
 } from './terminal';
@@ -1014,13 +1019,26 @@ export function preRenderAllWidgets(
             }
 
             const effectiveWidget = context.minimalist ? { ...widget, rawValue: true } : widget;
-            // A widget whose refresh interval hasn't passed shows its last output
-            const reused = context.widgetOutputs?.reuse(widget, effectiveWidget, context.terminalWidth) ?? null;
+            const outputs = context.widgetOutputs;
             // Widget text can come from the repository, the session or imported
             // settings: only colors and safe links may reach the terminal
-            const widgetText = reused ?? sanitizeTerminalText(timeWidget(widget, () => widgetImpl.render(effectiveWidget, context, settings)) ?? '');
+            const renderFresh = () => sanitizeTerminalText(timeWidget(widget, () => measureWidget(widget.type, () => widgetImpl.render(effectiveWidget, context, settings))) ?? '');
+            // A widget whose refresh interval hasn't passed shows its last output
+            let reused = outputs?.reuse(widget, effectiveWidget, context.terminalWidth) ?? null;
+            // So does a slow one when the render server's client can't wait
+            // for it; it renders again once the answer is written (render-budget.ts)
+            if (reused === null && outputs && isBudgetShortFor(widget.type)) {
+                reused = outputs.last(widget, effectiveWidget, context.terminalWidth);
+                if (reused !== null) {
+                    deferWidgetRefresh(() => {
+                        outputs.remember(widget, effectiveWidget, context.terminalWidth, renderFresh());
+                        outputs.save();
+                    });
+                }
+            }
+            const widgetText = reused ?? renderFresh();
             if (reused === null) {
-                context.widgetOutputs?.remember(widget, effectiveWidget, context.terminalWidth, widgetText);
+                outputs?.remember(widget, effectiveWidget, context.terminalWidth, widgetText);
             }
 
             // Store the rendered content without padding (padding is applied later)

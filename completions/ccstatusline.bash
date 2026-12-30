@@ -5,7 +5,7 @@
 _ccstatusline() {
   local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
   local commands='completion help manpage'
-  local options='--config --hook --serve --test-view --version -h --help'
+  local options='--config --hook --serve --serve-status --json --test-view --version -h --help'
   local views='off right bottom left top compact-bottom compact-top verbose notify default next toggle'
 
   case ${COMP_WORDS[1]-} in

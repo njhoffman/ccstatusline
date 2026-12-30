@@ -240,6 +240,14 @@ export const GLOBAL_SWITCHES: Switch[] = [
         alone: true
     },
     {
+        long: 'serve-status',
+        description: 'Print the running render server\'s statistics: renders, render times, abandoned requests, client timeouts, the queue and the slowest widgets; exits 1 when no server runs'
+    },
+    {
+        long: 'json',
+        description: 'With --serve-status: print the statistics as JSON'
+    },
+    {
         long: 'test-view',
         value: 'VIEW',
         optionalValue: true,
@@ -333,6 +341,7 @@ export const MAIN: Command = {
         `${PROGRAM} [--config=FILE] < STATUS_JSON`,
         `${PROGRAM} [--config=FILE] --hook < HOOK_JSON`,
         `${PROGRAM} --serve`,
+        `${PROGRAM} --serve-status [--json]`,
         `${PROGRAM} --test-view[=VIEW] [--global] [-t PANE]`,
         `${PROGRAM} COMMAND [ARGUMENTS]`
     ],

@@ -84,6 +84,8 @@ _ccstatusline() {
     '--config=[Read and save the settings in FILE instead of ~/.config/ccstatusline/settings.json]:file:_files -g '\''*.json(-.)'\'''
     '--hook[Handle the Claude Code hook event on stdin; the hooks the editor installs for some widgets run this]'
     '(- *)--serve[Run the render server ccstatusline-client draws through; the client starts it, and it exits after ten idle minutes]'
+    '--serve-status[Print the running render server'\''s statistics: renders, render times, abandoned requests, client timeouts, the queue and the slowest widgets; exits 1 when no server runs]'
+    '--json[With --serve-status: print the statistics as JSON]'
     '(- *)--test-view=[Set the test-progress view of this tmux pane to VIEW, or print the view and where it is set; ccstatusline help VIEW describes each]::view:_ccstatusline_test_view'
     '(- *)--version[Print the version and exit]'
     '(- *)-h[Print this help and exit]'

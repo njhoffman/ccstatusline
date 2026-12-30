@@ -11,6 +11,7 @@ import {
 import * as styledBar from '../../widgets/shared/styled-bar';
 import * as executablePath from '../executable-path';
 import * as git from '../git';
+import * as renderBudget from '../render-budget';
 import { resetRunState } from '../run-state';
 import * as terminal from '../terminal';
 import * as usageFetch from '../usage-fetch';
@@ -31,6 +32,8 @@ const RESET_EACH_RENDER: Record<string, string> = {
     'utils/executable-path.ts resolvedExecutables': 'depends on PATH',
     'utils/git.ts filterOverrideCache': 'no expiry; a filter driver added since must not run',
     'utils/git.ts refsFingerprintCache': 'refs changed since the last render must show',
+    'utils/render-budget.ts renderDeadline': 'the client a request came from (set after the reset)',
+    'utils/render-budget.ts deferredRefreshes': 'this render\'s widgets, run after its answer',
     'utils/terminal.ts hasProbed': 'the probed terminal is the session\'s',
     'utils/terminal.ts cachedWidth': 'the probed terminal is the session\'s',
     'utils/terminal.ts probeStartPid': 'the client a request came from (set after the reset)',
@@ -64,6 +67,8 @@ const SAFE_TO_SHARE: Record<string, string> = {
     'utils/powerline.ts fontsInstalledThisSession': 'TUI only',
     'utils/profile.ts profile': 'only started by a process\'s own render',
     'utils/profile.ts phaseStart': 'only started by a process\'s own render',
+    'utils/render-budget.ts collectWidgetTimes': 'turned on once by the render server for its life',
+    'utils/render-budget.ts widgetTimes': 'the render server\'s statistics: render times by widget type, nothing of a session\'s',
     'utils/render-server.ts currentEnvironment': 'what the last request put in process.env, the same in every render',
     'utils/session-usage-history.ts lastResponseCache': 'keyed by file, checked for changes to it',
     'utils/test-progress.ts runEventsCache': 'keyed by file, checked for changes to it',
@@ -329,6 +334,7 @@ describe('module state and the render server', () => {
             vi.spyOn(styledBar, 'resetBarTicksThisRun'),
             vi.spyOn(executablePath, 'resetResolvedExecutables'),
             vi.spyOn(git, 'resetGitRunState'),
+            vi.spyOn(renderBudget, 'resetRenderBudget'),
             vi.spyOn(terminal, 'resetTerminalWidthCache'),
             vi.spyOn(usageFetch, 'resetUsageMemoryCache')
         ];

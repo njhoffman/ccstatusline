@@ -178,6 +178,7 @@ Usage:
   ccstatusline [--config=FILE] < STATUS_JSON
   ccstatusline [--config=FILE] --hook < HOOK_JSON
   ccstatusline --serve
+  ccstatusline --serve-status [--json]
   ccstatusline --test-view[=VIEW] [--global] [-t PANE]
   ccstatusline COMMAND [ARGUMENTS]
 
@@ -193,6 +194,10 @@ Switches:
                       editor installs for some widgets run this
   --serve             Run the render server ccstatusline-client draws through;
                       the client starts it, and it exits after ten idle minutes
+  --serve-status      Print the running render server's statistics: renders,
+                      render times, abandoned requests, client timeouts, the
+                      queue and the slowest widgets; exits 1 when no server runs
+  --json              With --serve-status: print the statistics as JSON
   --test-view[=VIEW]  Set the test-progress view of this tmux pane to VIEW, or
                       print the view and where it is set; ccstatusline help VIEW
                       describes each (off, right, bottom, left, top,

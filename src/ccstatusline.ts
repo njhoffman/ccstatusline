@@ -117,6 +117,12 @@ async function main() {
         process.exit(0);
     }
 
+    // The running render server's statistics (see utils/render-server-status.ts)
+    if (process.argv.includes('--serve-status')) {
+        const { runServeStatus } = await import('./utils/render-server-status');
+        process.exit(await runServeStatus(getSocketPath(), process.argv.includes('--json')));
+    }
+
     // The render server ccstatusline-client talks to (see utils/render-server.ts)
     if (process.argv.includes(SERVE_FLAG)) {
         try {

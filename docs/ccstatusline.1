@@ -11,6 +11,8 @@ ccstatusline [\-\-config=FILE] \-\-hook < HOOK_JSON
 .br
 ccstatusline \-\-serve
 .br
+ccstatusline \-\-serve\-status [\-\-json]
+.br
 ccstatusline \-\-test\-view[=VIEW] [\-\-global] [\-t PANE]
 .br
 ccstatusline COMMAND [ARGUMENTS]
@@ -86,6 +88,12 @@ Handle the Claude Code hook event on stdin; the hooks the editor installs for so
 .TP
 \fB\-\-serve\fR
 Run the render server ccstatusline\-client draws through; the client starts it, and it exits after ten idle minutes
+.TP
+\fB\-\-serve\-status\fR
+Print the running render server's statistics: renders, render times, abandoned requests, client timeouts, the queue and the slowest widgets; exits 1 when no server runs
+.TP
+\fB\-\-json\fR
+With \-\-serve\-status: print the statistics as JSON
 .TP
 \fB\-\-test\-view\fR[=\fIVIEW\fR]
 Set the test\-progress view of this tmux pane to VIEW, or print the view and where it is set; ccstatusline help VIEW describes each (off, right, bottom, left, top, compact\-bottom, compact\-top, verbose, notify, default, next, toggle)

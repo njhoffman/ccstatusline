@@ -12,6 +12,8 @@ const SWITCHES: Record<string, { value: boolean }> = {
     '--config': { value: true },
     '--hook': { value: false },
     '--serve': { value: false },
+    '--serve-status': { value: false },
+    '--json': { value: false },
     '--test-view': { value: false },
     '--global': { value: false },
     '-t': { value: true },

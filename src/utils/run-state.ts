@@ -2,6 +2,7 @@ import { resetBarTicksThisRun } from '../widgets/shared/styled-bar';
 
 import { resetResolvedExecutables } from './executable-path';
 import { resetGitRunState } from './git';
+import { resetRenderBudget } from './render-budget';
 import { resetTerminalWidthCache } from './terminal';
 import { resetUsageMemoryCache } from './usage-fetch';
 
@@ -14,6 +15,7 @@ import { resetUsageMemoryCache } from './usage-fetch';
 export function resetRunState(): void {
     resetBarTicksThisRun();
     resetGitRunState();
+    resetRenderBudget();
     resetResolvedExecutables();
     resetTerminalWidthCache();
     resetUsageMemoryCache();

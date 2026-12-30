@@ -12,15 +12,19 @@ import {
 } from 'vitest';
 
 import type { PipedResult } from '../../piped';
+import * as renderBudget from '../render-budget';
 import {
+    CLIENT_DEADLINE_ENV,
     CLIENT_PID_ENV,
     PROTOCOL,
+    STATUS_PROTOCOL,
     answerRequest,
     getSocketPath,
     parseRequest,
     preparePrivateSocketDirectory,
     replaceEnvironment,
-    serve
+    serve,
+    type ServerStatus
 } from '../render-server';
 import * as terminal from '../terminal';
 
@@ -55,12 +59,12 @@ const ok = (stdout: string): PipedResult => ({ stdout, stderr: '', code: 0 });
 describe('parseRequest', () => {
     it('reads the directory, config, environment and status JSON', () => {
         const parsed = parseRequest(request({ cwd: '/repo', config: '/c.json', env: { A: '1', B: 'x=y' }, input: '{"a":1}\n' }));
-        expect(parsed).toEqual({ cwd: '/repo', configPath: '/c.json', env: { A: '1', B: 'x=y' }, input: '{"a":1}\n', clientPid: null });
+        expect(parsed).toEqual({ cwd: '/repo', configPath: '/c.json', env: { A: '1', B: 'x=y' }, input: '{"a":1}\n', clientPid: null, deadline: null });
     });
 
     it('reads an empty status JSON, and one with text of any kind', () => {
         expect(parseRequest(request({ cwd: '/repo', env: { A: '1' }, input: '' }))?.input).toBe('');
-        expect(parseRequest(request({ cwd: '/répo', env: { A: 'ü' }, input: '{"a":"日本"}' }))).toEqual({ cwd: '/répo', configPath: null, env: { A: 'ü' }, input: '{"a":"日本"}', clientPid: null });
+        expect(parseRequest(request({ cwd: '/répo', env: { A: 'ü' }, input: '{"a":"日本"}' }))).toEqual({ cwd: '/répo', configPath: null, env: { A: 'ü' }, input: '{"a":"日本"}', clientPid: null, deadline: null });
     });
 
     it('takes the client\'s pid out of the environment it sends', () => {
@@ -71,6 +75,18 @@ describe('parseRequest', () => {
         for (const value of ['', '0', '-5', '12x', '99999999999999999999']) {
             const odd = parseRequest(request({ cwd: '/repo', env: { [CLIENT_PID_ENV]: value }, input: '{}' }));
             expect(odd?.clientPid).toBeNull();
+            expect(odd?.env).toEqual({});
+        }
+    });
+
+    it('takes the client\'s deadline out of the environment it sends', () => {
+        const parsed = parseRequest(request({ cwd: '/repo', env: { A: '1', [CLIENT_DEADLINE_ENV]: '1767225600123', [CLIENT_PID_ENV]: '7' }, input: '{}' }));
+        expect(parsed?.deadline).toBe(1767225600123);
+        expect(parsed?.env).toEqual({ A: '1' });
+
+        for (const value of ['', '0', '-5', '12.5', '1e12', '99999999999999999999']) {
+            const odd = parseRequest(request({ cwd: '/repo', env: { [CLIENT_DEADLINE_ENV]: value }, input: '{}' }));
+            expect(odd?.deadline).toBeNull();
             expect(odd?.env).toEqual({});
         }
     });
@@ -130,6 +146,17 @@ describe('answerRequest', () => {
         await answerRequest(parsed({ cwd: os.tmpdir(), env: {}, input: '{}' }), draw);
         expect(startPids).toEqual([4321, null]);
         vi.restoreAllMocks();
+    });
+
+    it('gives the render the client\'s deadline, and a render without one none', async () => {
+        const deadlines: (number | null)[] = [];
+        const draw = () => {
+            deadlines.push(renderBudget.getRenderDeadline());
+            return Promise.resolve(ok(''));
+        };
+        await answerRequest(parsed({ cwd: os.tmpdir(), env: { [CLIENT_DEADLINE_ENV]: '1767225600123' }, input: '{}' }), draw);
+        await answerRequest(parsed({ cwd: os.tmpdir(), env: {}, input: '{}' }), draw);
+        expect(deadlines).toEqual([1767225600123, null]);
     });
 
     it('replaces the last request\'s environment whole', async () => {
@@ -263,6 +290,131 @@ describe('serve', () => {
         expect(await send(socketPath, request({ cwd: dir, env: { ...env, HOUSEKEEPING_PROBE: 'one' }, input: '' }))).toBe('ok\nline\n');
         expect(await send(socketPath, request({ cwd: dir, env: { ...env, HOUSEKEEPING_PROBE: 'two' }, input: '' }))).toBe('ok\nline\n');
         expect(seen).toEqual(['one', 'two']);
+        await served;
+    });
+
+    // Asks for the statistics the way --serve-status does
+    async function askStatus(): Promise<ServerStatus> {
+        const answer = await new Promise<string>((resolve, reject) => {
+            const chunks: Buffer[] = [];
+            const client = net.connect(socketPath, () => { client.write(`${STATUS_PROTOCOL}\0`); });
+            client.on('data', (chunk: Buffer) => chunks.push(chunk));
+            client.on('end', () => { resolve(Buffer.concat(chunks).toString('utf8')); });
+            client.on('error', reject);
+        });
+        expect(answer.startsWith('ok\n')).toBe(true);
+        return JSON.parse(answer.slice(3)) as ServerStatus;
+    }
+
+    it('skips a request whose deadline passed while it waited, answering fail, and counts it', async () => {
+        const drawn: string[] = [];
+        const served = serve({
+            socketPath,
+            entryFile: null,
+            idleMs: 400,
+            render: async (input) => {
+                drawn.push(input);
+                await new Promise(resolve => setTimeout(resolve, 150));
+                return ok(`drew ${input}\n`);
+            }
+        });
+        await waitFor(() => fs.existsSync(socketPath));
+
+        const slow = send(socketPath, request({ cwd: dir, env, input: 'slow' }));
+        await new Promise(resolve => setTimeout(resolve, 20));
+        // Gives up 50 ms from now, while the slow one still draws
+        const late = send(socketPath, request({ cwd: dir, env: { ...env, [CLIENT_DEADLINE_ENV]: String(Date.now() + 50) }, input: 'late' }));
+        // Plenty of time
+        const patient = send(socketPath, request({ cwd: dir, env: { ...env, [CLIENT_DEADLINE_ENV]: String(Date.now() + 60_000) }, input: 'patient' }));
+
+        expect(await Promise.all([slow, late, patient])).toEqual(['ok\ndrew slow\n', 'fail\n', 'ok\ndrew patient\n']);
+        expect(drawn).toEqual(['slow', 'patient']);
+        const status = await askStatus();
+        expect(status.renders).toBe(2);
+        expect(status.abandoned).toBe(1);
+        expect(status.clientTimeouts).toBe(0);
+        await served;
+    });
+
+    it('counts an answer written after the client\'s deadline as a client timeout', async () => {
+        const served = serve({
+            socketPath,
+            entryFile: null,
+            idleMs: 300,
+            render: async () => {
+                await new Promise(resolve => setTimeout(resolve, 120));
+                return ok('line\n');
+            }
+        });
+        await waitFor(() => fs.existsSync(socketPath));
+        expect(await send(socketPath, request({ cwd: dir, env: { ...env, [CLIENT_DEADLINE_ENV]: String(Date.now() + 40) }, input: '' }))).toBe('ok\nline\n');
+        const status = await askStatus();
+        expect(status.clientTimeouts).toBe(1);
+        expect(status.abandoned).toBe(0);
+        await served;
+    });
+
+    it('answers a status request at once, with the queue behind the draw in progress', async () => {
+        renderBudget.clearWidgetTimes();
+        let release: () => void = () => undefined;
+        const served = serve({
+            socketPath,
+            entryFile: null,
+            idleMs: 300,
+            render: async (input) => {
+                renderBudget.recordWidgetTime('custom-command', 40);
+                renderBudget.recordWidgetTime('git-branch', 4);
+                if (input === 'held') {
+                    await new Promise<void>((resolve) => { release = resolve; });
+                }
+                return ok(`drew ${input}\n`);
+            }
+        });
+        await waitFor(() => fs.existsSync(socketPath));
+        const first = await askStatus();
+        expect(first).toMatchObject({ pid: process.pid, renders: 0, renderMeanMs: null, renderP95Ms: null, abandoned: 0, clientTimeouts: 0, staleWidgets: 0, queueDepth: 0 });
+        expect(first.uptimeMs).toBeGreaterThanOrEqual(0);
+
+        const held = send(socketPath, request({ cwd: dir, env, input: 'held' }));
+        const queued = send(socketPath, request({ cwd: dir, env, input: 'queued' }));
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect((await askStatus()).queueDepth).toBe(1);
+        release();
+        expect(await Promise.all([held, queued])).toEqual(['ok\ndrew held\n', 'ok\ndrew queued\n']);
+
+        const last = await askStatus();
+        expect(last.renders).toBe(2);
+        expect(last.renderSamples).toBe(2);
+        expect(last.renderMeanMs).toBeGreaterThan(0);
+        expect(last.renderP95Ms).toBeGreaterThanOrEqual(last.renderMeanMs ?? 0);
+        expect(last.queueDepth).toBe(0);
+        expect(last.slowestWidgets.map(widget => widget.type)).toEqual(['custom-command', 'git-branch']);
+        renderBudget.clearWidgetTimes();
+        await served;
+    });
+
+    it('renders the widgets a short render left stale after writing its answer', async () => {
+        const events: string[] = [];
+        const served = serve({
+            socketPath,
+            entryFile: null,
+            idleMs: 300,
+            render: () => {
+                renderBudget.deferWidgetRefresh(() => { events.push(`refresh in ${process.env.REFRESH_PROBE ?? ''}`); });
+                events.push('render');
+                return Promise.resolve(ok('line\n'));
+            },
+            afterAnswer: () => { events.push('housekeeping'); }
+        });
+        await waitFor(() => fs.existsSync(socketPath));
+        const answered = send(socketPath, request({ cwd: dir, env: { ...env, REFRESH_PROBE: 'session' }, input: '' })).then((answer) => {
+            events.push('answered');
+            return answer;
+        });
+        expect(await answered).toBe('ok\nline\n');
+        await waitFor(() => events.includes('housekeeping'));
+        expect(events.filter(event => event !== 'answered')).toEqual(['render', 'refresh in session', 'housekeeping']);
+        expect((await askStatus()).staleWidgets).toBe(1);
         await served;
     });
 
