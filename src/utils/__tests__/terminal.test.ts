@@ -11,7 +11,8 @@ import {
 import {
     canDetectTerminalWidth,
     getTerminalWidth,
-    resetTerminalWidthCache
+    resetTerminalWidthCache,
+    setTerminalProbeStartPid
 } from '../terminal';
 import * as terminalWidthCache from '../terminal-width-cache';
 
@@ -397,6 +398,40 @@ describe('terminal utils', () => {
 
         resetTerminalWidthCache();
         expect(getTerminalWidth()).toBe(175);
+    });
+
+    it('looks for the terminal above the process it is given, until the next reset', () => {
+        pinPosixPlatform();
+        mockExecFileSync.mockImplementation((file: string, args: string[]) => {
+            const command = `${file} ${args.join(' ')}`;
+            if (command === 'ps -o ppid= -p 4321') {
+                return '1234\n';
+            }
+            if (command === 'ps -o tty= -p 1234') {
+                return 'ttys002\n';
+            }
+            if (command === 'stty -F /dev/ttys002 size') {
+                return '24 132\n';
+            }
+            if (command === `ps -o ppid= -p ${process.pid}`) {
+                return '1\n';
+            }
+            throw new Error(`Unexpected command: ${command}`);
+        });
+
+        process.env.CCSTATUSLINE_WIDTH = '90';
+        expect(getTerminalWidth()).toBe(90);
+        delete process.env.CCSTATUSLINE_WIDTH;
+        // Setting the process drops the width found for the last one
+        setTerminalProbeStartPid(4321);
+        expect(getTerminalWidth()).toBe(132);
+
+        resetTerminalWidthCache();
+        expect(getTerminalWidth()).toBeNull();
+
+        setTerminalProbeStartPid(4321);
+        setTerminalProbeStartPid(null);
+        expect(getTerminalWidth()).toBeNull();
     });
 
     // Wiring coverage for the sessionId/ttlSeconds L2-cache integration: unlike

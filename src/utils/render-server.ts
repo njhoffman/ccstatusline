@@ -7,6 +7,7 @@ import type { PipedResult } from '../piped';
 
 import { initConfigPath } from './config';
 import { resetRunState } from './run-state';
+import { setTerminalProbeStartPid } from './terminal';
 
 // The render server: one long-lived process per user that renders status
 // lines for ccstatusline-client, so a draw costs a small client instead
@@ -23,10 +24,18 @@ import { resetRunState } from './run-state';
 // its side. The answer is "ok\n" and the status line, or "fail\n" when the
 // client should render on its own (it then shows any error itself); the
 // server closes the connection after it.
+//
+// The client adds CCSTATUSLINE_CLIENT_PID=<its pid> to the environment it
+// sends. The server takes it out again and looks for the client's terminal
+// from that process, where a process of its own would look from itself: the
+// server, started with no terminal, has none above it. A request without it
+// (an older client) is drawn without, and an older server leaves the variable
+// in the render's environment, where nothing reads it.
 
 export const SERVE_FLAG = '--serve';
 export const SOCKET_ENV = 'CCSTATUSLINE_SOCKET';
 export const PROTOCOL = 'ccstatusline-render 1';
+export const CLIENT_PID_ENV = 'CCSTATUSLINE_CLIENT_PID';
 const IDLE_MS = 10 * 60 * 1000;
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 // A client that connects and never finishes its request
@@ -93,6 +102,16 @@ export interface RenderRequest {
     configPath: string | null;
     env: Record<string, string>;
     input: string;
+    // The client's process, which a render looks for its terminal from
+    clientPid: number | null;
+}
+
+function parsePid(value: string | undefined): number | null {
+    if (value === undefined || !/^[1-9]\d*$/.test(value)) {
+        return null;
+    }
+    const pid = Number(value);
+    return Number.isSafeInteger(pid) ? pid : null;
 }
 
 /** The request, or null when it isn't one or isn't all there yet. */
@@ -117,7 +136,9 @@ export function parseRequest(buffer: Buffer): RenderRequest | null {
             env[entry.slice(0, equals)] = entry.slice(equals + 1);
         }
     }
-    return { cwd, configPath: configPath === '' ? null : configPath, env, input: fields[envEnd + 1] ?? '' };
+    const clientPid = parsePid(env[CLIENT_PID_ENV]);
+    Reflect.deleteProperty(env, CLIENT_PID_ENV);
+    return { cwd, configPath: configPath === '' ? null : configPath, env, input: fields[envEnd + 1] ?? '', clientPid };
 }
 
 export type Render = (input: string) => Promise<PipedResult>;
@@ -158,6 +179,7 @@ export async function answerRequest(request: RenderRequest | null, render: Rende
         process.chdir(request.cwd);
         initConfigPath(request.configPath ?? undefined);
         resetRunState();
+        setTerminalProbeStartPid(request.clientPid);
         const result = await render(request.input);
         return result.code === 0 ? `ok\n${result.stdout}` : 'fail\n';
     } catch {

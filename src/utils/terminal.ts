@@ -47,7 +47,7 @@ function probeTerminalWidth(): number | null {
 
     // Zero-subprocess path (Linux): /proc ancestry + TIOCGWINSZ. Returns null on
     // other platforms and falls through to the portable ps/stty walk below.
-    const nativeWidth = probeWidthNative();
+    const nativeWidth = probeWidthNative(undefined, probeStartPid);
     if (nativeWidth !== null) {
         return nativeWidth;
     }
@@ -55,7 +55,7 @@ function probeTerminalWidth(): number | null {
     // Claude Code can spawn ccstatusline with piped stdio, leaving the immediate
     // parent process without a controlling TTY. Walk up a few ancestors until we
     // find the shell process that owns the real PTY.
-    let pid = process.pid;
+    let pid = probeStartPid;
     for (let depth = 0; depth < 8; depth += 1) {
         const parentPid = getParentProcessId(pid);
         if (parentPid === null) {
@@ -165,9 +165,23 @@ function getWidthForTTY(tty: string): number | null {
 // full ancestor walk on every line of every render.
 let hasProbed = false;
 let cachedWidth: number | null = null;
+// The process whose ancestors are searched for a terminal: this one, or for the
+// render server the client it draws for
+let probeStartPid = process.pid;
 
-/** Clear the memoized width. For tests, and for the TUI to re-probe after a resize. */
+/**
+ * Clear the memoized width, and look for the terminal from this process again.
+ * For tests, the TUI to re-probe after a resize, and each of the render server's renders.
+ */
 export function resetTerminalWidthCache(): void {
+    hasProbed = false;
+    cachedWidth = null;
+    probeStartPid = process.pid;
+}
+
+/** Look for the terminal above this process (null: above this one) until the next reset. */
+export function setTerminalProbeStartPid(pid: number | null): void {
+    probeStartPid = pid ?? process.pid;
     hasProbed = false;
     cachedWidth = null;
 }

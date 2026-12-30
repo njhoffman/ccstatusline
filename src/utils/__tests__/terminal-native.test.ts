@@ -69,6 +69,29 @@ describe('probeWidthNative', () => {
         expect(probeWidthNative(deps)).toBe(209);
     });
 
+    it('walks from the process it is given instead of this one', () => {
+        const read: string[] = [];
+        const deps = makeDeps({
+            readFileSync: (p: string) => {
+                read.push(p);
+                if (p === '/proc/4321/stat') {
+                    return '4321 (sh) S 1234 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0';
+                }
+                throw new Error(`no such stat: ${p}`);
+            },
+            readlinkSync: (p: string) => {
+                if (p === '/proc/1234/fd/0') {
+                    return '/dev/pts/3';
+                }
+                throw new Error(`not a tty fd: ${p}`);
+            },
+            getColumns: () => 151
+        });
+
+        expect(probeWidthNative(deps, 4321)).toBe(151);
+        expect(read).toEqual(['/proc/4321/stat']);
+    });
+
     it('returns null when no ancestor owns a tty', () => {
         const deps = makeDeps({
             readFileSync: () => '1 (node) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0',

@@ -29,6 +29,7 @@ const RESET_EACH_RENDER: Record<string, string> = {
     'utils/git.ts refsFingerprintCache': 'refs changed since the last render must show',
     'utils/terminal.ts hasProbed': 'the probed terminal is the session\'s',
     'utils/terminal.ts cachedWidth': 'the probed terminal is the session\'s',
+    'utils/terminal.ts probeStartPid': 'the client a request came from (set after the reset)',
     'utils/usage-fetch.ts cachedUsageData': 'not keyed by login',
     'utils/usage-fetch.ts usageCacheTime': 'with cachedUsageData',
     'utils/usage-fetch.ts usageErrorCacheMaxAge': 'with cachedUsageData',

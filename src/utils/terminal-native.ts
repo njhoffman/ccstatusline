@@ -95,14 +95,14 @@ function widthOfDevice(device: string, deps: NativeProbeDeps): number | null {
 /**
  * Probe terminal width with zero subprocesses, using /proc and TIOCGWINSZ.
  * Linux only; returns null anywhere else so the caller falls back to the
- * portable ps/stty path.
+ * portable ps/stty path. The search starts at startPid's parent.
  */
-export function probeWidthNative(deps: NativeProbeDeps = defaultDeps): number | null {
+export function probeWidthNative(deps: NativeProbeDeps = defaultDeps, startPid: number = process.pid): number | null {
     if (deps.platform !== 'linux') {
         return null;
     }
 
-    let pid = process.pid;
+    let pid = startPid;
     for (let depth = 0; depth < MAX_ANCESTOR_DEPTH; depth += 1) {
         let stat: string;
         try {

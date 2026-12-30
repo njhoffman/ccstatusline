@@ -45,7 +45,8 @@ if [ -z "$direct" ] && command -v socat >/dev/null 2>&1; then
         answer=$(
             {
                 printf 'ccstatusline-render 1\0%s\0%s\0' "$(pwd -P)" "$config"
-                env -0
+                # This script's pid: the server looks for the terminal above it
+                env -0 "CCSTATUSLINE_CLIENT_PID=$$"
                 printf '\0%s\0' "$input"
             } | socat -T "$wait" - "UNIX-CONNECT:$sock,shut-none" 2>/dev/null
             printf 'x%s' "$?"

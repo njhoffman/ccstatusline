@@ -7,11 +7,13 @@ import {
     beforeEach,
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import type { PipedResult } from '../../piped';
 import {
+    CLIENT_PID_ENV,
     PROTOCOL,
     answerRequest,
     getSocketPath,
@@ -20,6 +22,7 @@ import {
     replaceEnvironment,
     serve
 } from '../render-server';
+import * as terminal from '../terminal';
 
 function request(fields: { cwd: string; config?: string; env: Record<string, string>; input: string }): Buffer {
     const env = Object.entries(fields.env).map(([key, value]) => `${key}=${value}\0`).join('');
@@ -52,12 +55,24 @@ const ok = (stdout: string): PipedResult => ({ stdout, stderr: '', code: 0 });
 describe('parseRequest', () => {
     it('reads the directory, config, environment and status JSON', () => {
         const parsed = parseRequest(request({ cwd: '/repo', config: '/c.json', env: { A: '1', B: 'x=y' }, input: '{"a":1}\n' }));
-        expect(parsed).toEqual({ cwd: '/repo', configPath: '/c.json', env: { A: '1', B: 'x=y' }, input: '{"a":1}\n' });
+        expect(parsed).toEqual({ cwd: '/repo', configPath: '/c.json', env: { A: '1', B: 'x=y' }, input: '{"a":1}\n', clientPid: null });
     });
 
     it('reads an empty status JSON, and one with text of any kind', () => {
         expect(parseRequest(request({ cwd: '/repo', env: { A: '1' }, input: '' }))?.input).toBe('');
-        expect(parseRequest(request({ cwd: '/répo', env: { A: 'ü' }, input: '{"a":"日本"}' }))).toEqual({ cwd: '/répo', configPath: null, env: { A: 'ü' }, input: '{"a":"日本"}' });
+        expect(parseRequest(request({ cwd: '/répo', env: { A: 'ü' }, input: '{"a":"日本"}' }))).toEqual({ cwd: '/répo', configPath: null, env: { A: 'ü' }, input: '{"a":"日本"}', clientPid: null });
+    });
+
+    it('takes the client\'s pid out of the environment it sends', () => {
+        const parsed = parseRequest(request({ cwd: '/repo', env: { A: '1', [CLIENT_PID_ENV]: '4321' }, input: '{}' }));
+        expect(parsed?.clientPid).toBe(4321);
+        expect(parsed?.env).toEqual({ A: '1' });
+
+        for (const value of ['', '0', '-5', '12x', '99999999999999999999']) {
+            const odd = parseRequest(request({ cwd: '/repo', env: { [CLIENT_PID_ENV]: value }, input: '{}' }));
+            expect(odd?.clientPid).toBeNull();
+            expect(odd?.env).toEqual({});
+        }
     });
 
     it('takes every cut of a request as not all there yet', () => {
@@ -98,6 +113,23 @@ describe('answerRequest', () => {
             input => Promise.resolve(ok(`${input} ${process.cwd()} ${process.env.ONLY_THIS ?? ''} ${process.env.PATH ?? 'no PATH'}\n`))
         );
         expect(answer).toBe(`ok\n{} ${dir} yes no PATH\n`);
+    });
+
+    it('looks for the terminal above the client, or above itself for a client that sends no pid', async () => {
+        const startPids: (number | null)[] = [];
+        const setStart = vi.spyOn(terminal, 'setTerminalProbeStartPid');
+        const reset = vi.spyOn(terminal, 'resetTerminalWidthCache');
+        const draw = () => {
+            startPids.push(setStart.mock.calls.at(-1)?.[0] ?? null);
+            // Set after the reset, which would undo it
+            expect(reset.mock.invocationCallOrder.at(-1) ?? 0).toBeLessThan(setStart.mock.invocationCallOrder.at(-1) ?? 0);
+            return Promise.resolve(ok(''));
+        };
+
+        await answerRequest(parsed({ cwd: os.tmpdir(), env: { [CLIENT_PID_ENV]: '4321' }, input: '{}' }), draw);
+        await answerRequest(parsed({ cwd: os.tmpdir(), env: {}, input: '{}' }), draw);
+        expect(startPids).toEqual([4321, null]);
+        vi.restoreAllMocks();
     });
 
     it('replaces the last request\'s environment whole', async () => {

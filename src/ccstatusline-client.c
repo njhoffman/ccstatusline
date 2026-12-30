@@ -25,6 +25,7 @@ extern char **environ;
 
 #define PROTOCOL "ccstatusline-render 1"
 #define SCRIPT_NAME "ccstatusline-client.sh"
+#define CLIENT_PID_ENV "CCSTATUSLINE_CLIENT_PID"
 
 typedef struct {
     char *data;
@@ -190,8 +191,12 @@ int main(int argc, char **argv) {
     append_field(&request, cwd);
     append_field(&request, config);
     for (char **entry = environ; *entry; entry++)
-        if (**entry)
+        if (**entry && strncmp(*entry, CLIENT_PID_ENV "=", sizeof CLIENT_PID_ENV) != 0)
             append_field(&request, *entry);
+    /* This process: the server looks for the terminal above it */
+    char client_pid[sizeof CLIENT_PID_ENV + 24];
+    snprintf(client_pid, sizeof client_pid, "%s=%ld", CLIENT_PID_ENV, (long)getpid());
+    append_field(&request, client_pid);
     append(&request, "", 1);
     append(&request, input.data ? input.data : "", input.length);
     append(&request, "", 1);

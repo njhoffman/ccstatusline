@@ -57,6 +57,8 @@ interface Run {
     code: number | null;
 }
 
+const withoutPid = ({ stdout, code }: Run): Run => ({ stdout, code });
+
 describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
     let dir: string;
     let socketPath: string;
@@ -103,7 +105,7 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
         await new Promise<void>((resolve) => { listening.listen(socketPath, resolve); });
     }
 
-    function runClient(args: string[], input: string, env: Record<string, string> = {}): Promise<Run> {
+    function runClient(args: string[], input: string, env: Record<string, string> = {}): Promise<Run & { pid: number | undefined }> {
         return new Promise((resolve) => {
             const [program = '', ...programArgs] = command;
             const child = spawn(program, [...programArgs, ...args], {
@@ -120,21 +122,23 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
             });
             let stdout = '';
             child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8'); });
-            child.on('close', (code) => { resolve({ stdout, code }); });
+            child.on('close', (code) => { resolve({ stdout, code, pid: child.pid }); });
             child.stdin.end(input);
         });
     }
 
     it('prints what the server drew, sending the directory, environment and status JSON as they are', async () => {
         await startServer('ok\nline one\nline two\n');
-        const run = await runClient([], '{"a":1}\n\n', { FROM_SESSION: 'yes' });
+        const run = await runClient([], '{"a":1}\n\n', { FROM_SESSION: 'yes', CCSTATUSLINE_CLIENT_PID: '1' });
 
-        expect(run).toEqual({ stdout: 'line one\nline two\n', code: 0 });
+        expect(withoutPid(run)).toEqual({ stdout: 'line one\nline two\n', code: 0 });
         expect(received).toHaveLength(1);
         expect(received[0]?.cwd).toBe(dir);
         expect(received[0]?.configPath).toBeNull();
         expect(received[0]?.env.FROM_SESSION).toBe('yes');
         expect(received[0]?.input).toBe('{"a":1}\n\n');
+        // Its own pid, for the server to find its terminal from, in place of any it was given
+        expect(received[0]?.clientPid).toBe(run.pid);
         expect(fs.existsSync(path.join(dir, 'started'))).toBe(false);
     });
 
@@ -150,14 +154,14 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
         await startServer('fail\n');
         const run = await runClient([], '{}');
 
-        expect(run).toEqual({ stdout: 'ccstatusline :{}', code: 0 });
+        expect(withoutPid(run)).toEqual({ stdout: 'ccstatusline :{}', code: 0 });
         expect(fs.existsSync(path.join(dir, 'started'))).toBe(false);
     });
 
     it('draws itself and starts a server when none answers', async () => {
         const run = await runClient([], '{}');
 
-        expect(run).toEqual({ stdout: 'ccstatusline :{}', code: 0 });
+        expect(withoutPid(run)).toEqual({ stdout: 'ccstatusline :{}', code: 0 });
         const deadline = Date.now() + 3000;
         while (!fs.existsSync(path.join(dir, 'started')) && Date.now() < deadline) {
             await new Promise(resolve => setTimeout(resolve, 20));
@@ -174,7 +178,7 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
         const started = Date.now();
         const run = await runClient([], '{}', { CCSTATUSLINE_CLIENT_TIMEOUT: '0.3' });
 
-        expect(run).toEqual({ stdout: 'ccstatusline :{}', code: 0 });
+        expect(withoutPid(run)).toEqual({ stdout: 'ccstatusline :{}', code: 0 });
         expect(Date.now() - started).toBeLessThan(5000);
         await new Promise(resolve => setTimeout(resolve, 200));
         expect(fs.existsSync(path.join(dir, 'started'))).toBe(false);
@@ -187,7 +191,7 @@ describeWithSocat.each(CLIENTS)('ccstatusline-client (%s)', (kind, command) => {
 
         const run = await runClient([], '{}');
 
-        expect(run).toEqual({ stdout: 'ccstatusline :{}', code: 0 });
+        expect(withoutPid(run)).toEqual({ stdout: 'ccstatusline :{}', code: 0 });
         const deadline = Date.now() + 3000;
         while (!fs.existsSync(path.join(dir, 'started')) && Date.now() < deadline) {
             await new Promise(resolve => setTimeout(resolve, 20));
