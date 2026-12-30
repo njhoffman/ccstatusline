@@ -1237,6 +1237,13 @@ describe('today\'s extra usage spend', () => {
 });
 
 describe('extractUsageDataFromRateLimits', () => {
+    it('drops a reset time no date can hold, keeping the rest', () => {
+        const result = extractUsageDataFromRateLimits({ five_hour: { used_percentage: 40, resets_at: 1e13 } });
+
+        expect(result?.sessionUsage).toBe(40);
+        expect(result?.sessionResetAt).toBeUndefined();
+    });
+
     it('extracts spend_limit percentage, dollar amounts, reset time and period', () => {
         const result = extractUsageDataFromRateLimits({
             spend_limit: {

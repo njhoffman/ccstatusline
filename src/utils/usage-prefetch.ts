@@ -351,7 +351,10 @@ function epochSecondsToIsoString(epochSeconds: number | null | undefined): strin
     if (epochSeconds === null || epochSeconds === undefined || !Number.isFinite(epochSeconds)) {
         return undefined;
     }
-    return new Date(epochSeconds * 1000).toISOString();
+    // Outside what a Date holds (as a value in microseconds would be): dropped
+    // like any other malformed field, so the rest of the line still renders
+    const date = new Date(epochSeconds * 1000);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 // A null legacy per-model bucket is ambiguous: migrated accounts can report it
