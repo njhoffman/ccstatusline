@@ -6,6 +6,25 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+### Added
+
+- `ccstatusline --serve-status [--json]` prints the render server's statistics: renders, mean and p95 render time, abandoned draws, client timeouts, queue depth and the slowest widgets.
+- When a served draw is short of time, custom command and git widgets show their last output and refresh right after the answer, so one slow widget no longer pushes every session into drawing on its own.
+- `ccstatusline doctor` checks the install links and build, the render-server client, socat and socket, Claude Code's statusLine and refreshInterval, and settings.json (every invalid value with its path), lists the cache folders with their sizes, and `--prune` clears stale cache files; it exits 1 when a check fails.
+- `ccstatusline help widgets` lists every widget type by category, and `ccstatusline help widget TYPE` describes one (category, hide states, metadata keys); the shells complete widget types after `help widget`.
+- The TUI shows your unsaved changes: the quit prompt lists them, Ctrl+S says what it saved (e.g. "Saved: 2 widgets changed on line 1, 1 line added"), and Ctrl+Z in the line editor undoes the last change.
+
+### Changed
+
+- ccstatusline-client tells the render server when it stops waiting, and the server skips a draw whose client has already given up instead of rendering it for nobody.
+- The compiled ccstatusline-client no longer needs socat: the TUI offers it and the bench measures it without socat, and with no server running it has one started.
+
+### Fixed
+
+- The PR and CI widgets' background refresh asks git for origin and the branch once instead of up to three times each, and asks neither gh nor glab when origin is a path on this machine: about 40% fewer git processes with several sessions open.
+- `ccstatusline --help | head -1` and other CLI output piped into a reader that closes early stop quietly instead of crashing with EPIPE.
+- An idle render server could take the request timeout to exit after a client gave up or another server checked whether it was answering (seen under Bun 1.4).
+
 ## [2.44.0] - 2026-12-30
 
 ### Added
