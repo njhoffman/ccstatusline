@@ -50,6 +50,7 @@ import {
     saveInstallationMetadata,
     saveSettings,
     validateImportFile,
+    wasConfigRepaired,
     type ImportValidationResult
 } from '../utils/config';
 import {
@@ -524,12 +525,14 @@ export function clearInstallMenuSelection(menuSelections: Record<string, number>
     return next;
 }
 
-export function buildConfigLoadWarning(configLoadError: string | null): string | null {
+export function buildConfigLoadWarning(configLoadError: string | null, repaired = false): string | null {
     if (!configLoadError) {
         return null;
     }
 
-    return `⚠ ${configLoadError} — showing defaults; saving here overwrites the file.`;
+    return repaired
+        ? `⚠ ${configLoadError} — showing your settings with it left at its default; saving here overwrites the file.`
+        : `⚠ ${configLoadError} — showing defaults; saving here overwrites the file.`;
 }
 
 export function buildConfigLoadNotice(configLoadNotice: string | null): string | null {
@@ -1376,7 +1379,7 @@ export const App: React.FC = () => {
         setScreen('items');
     };
 
-    const configWarning = buildConfigLoadWarning(configLoadError);
+    const configWarning = buildConfigLoadWarning(configLoadError, wasConfigRepaired());
     const configNotice = buildConfigLoadNotice(configLoadNotice);
     // Label drafts and the picker's highlighted widget affect only the preview until Enter accepts them.
     const previewLines = screen === 'items' && previewWidgets

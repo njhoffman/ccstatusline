@@ -32,4 +32,10 @@ describe('buildConfigWarningBadge', () => {
         expect(result).toContain('invalid config');
         expect(result).toContain('\x1b');
     });
+
+    it('names the first invalid value when the rest of the file was kept', () => {
+        chalk.level = 0;
+        updateColorMap();
+        expect(buildConfigWarningBadge(0, 'lines[0][1].metadata.refreshSeconds')).toBe('⚠ config: lines[0][1].metadata.refreshSeconds');
+    });
 });

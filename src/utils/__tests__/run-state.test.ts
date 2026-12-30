@@ -43,6 +43,8 @@ const SAFE_TO_SHARE: Record<string, string> = {
     'utils/colors.ts COLOR_MAP': 'rebuilt by every render (updateColorMap)',
     'utils/config.ts settingsPath': 'set for every request (initConfigPath)',
     'utils/config.ts lastLoadError': 'reset by every load',
+    'utils/config.ts lastLoadIssuePath': 'reset by every load',
+    'utils/config.ts lastLoadRepaired': 'reset by every load',
     'utils/config.ts unsavedMigration': 'reset by every load',
     'utils/custom-command.ts customCommandCache': 'keyed by command and directory, checked for age',
     'utils/dev-reload.ts reloadRequested': 'TUI only',

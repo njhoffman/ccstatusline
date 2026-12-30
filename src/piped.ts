@@ -14,6 +14,7 @@ import { updateColorMap } from './utils/colors';
 import { ZERO_COMPACTION_STATS } from './utils/compaction';
 import {
     getConfigLoadError,
+    getConfigLoadIssuePath,
     loadSettings,
     saveSettings
 } from './utils/config';
@@ -77,6 +78,7 @@ function isDispatchableHookPayload(data: unknown): boolean {
 async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unknown>, out: (line: string) => void) {
     const settings = await loadSettings();
     const configError = getConfigLoadError();
+    const configIssuePath = getConfigLoadIssuePath();
     markPhase('settings');
 
     // Set global chalk level based on settings
@@ -225,8 +227,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
             const strippedLine = getVisibleText(line).trim();
             if (strippedLine.length > 0) {
                 if (configError && !configBadgePrepended) {
-                    // On the error path settings are always inMemoryDefaults(), whose separators render as ' | '.
-                    line = `${buildConfigWarningBadge(settings.colorLevel)} | ${line}`;
+                    line = `${buildConfigWarningBadge(settings.colorLevel, configIssuePath)} | ${line}`;
                     configBadgePrepended = true;
                 }
 
@@ -254,7 +255,7 @@ async function renderMultipleLines(data: StatusJSON, rawData: Record<string, unk
 
     // Defensive fallback: if no content line was emitted, ensure the warning is not lost
     if (configError && !configBadgePrepended) {
-        out('\x1b[0m' + replaceSpacesForOutput(buildConfigWarningBadge(settings.colorLevel)));
+        out('\x1b[0m' + replaceSpacesForOutput(buildConfigWarningBadge(settings.colorLevel, configIssuePath)));
     }
 
     // Check if there's an update message to display

@@ -419,6 +419,12 @@ describe('Invalid-config TUI guards', () => {
         expect(warning).toContain('overwrites the file');
     });
 
+    it('says the rest of the settings are shown when only invalid values were left out', () => {
+        const warning = buildConfigLoadWarning('settings.json has an invalid value at gitCacheTtlSeconds', true);
+        expect(warning).toContain('showing your settings with it left at its default');
+        expect(warning).not.toContain('showing defaults');
+    });
+
     it('builds a save-guard confirm dialog that returns to main on cancel', () => {
         const guard = buildInvalidConfigSaveConfirm('settings.json could not be read', vi.fn());
         expect(guard).not.toBeNull();

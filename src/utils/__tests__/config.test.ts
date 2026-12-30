@@ -40,6 +40,10 @@ let applyImport: (
 let initConfigPath: (filePath?: string) => void;
 let getConfigLoadError: () => string | null;
 let getConfigLoadNotice: () => string | null;
+let getConfigLoadIssuePath: () => string | null;
+let wasConfigRepaired: () => boolean;
+let repairSettings: (rawData: unknown) => { data: Settings; repaired: string[] } | null;
+let formatSettingsPath: (issuePath: readonly PropertyKey[]) => string;
 let saveInstallationMetadata: (metadata: InstallationMetadata | undefined) => Promise<void>;
 let consoleErrorSpy: MockInstance<typeof console.error>;
 
@@ -83,6 +87,10 @@ describe('config utilities', () => {
         initConfigPath = configModule.initConfigPath;
         getConfigLoadError = configModule.getConfigLoadError;
         getConfigLoadNotice = configModule.getConfigLoadNotice;
+        getConfigLoadIssuePath = configModule.getConfigLoadIssuePath;
+        wasConfigRepaired = configModule.wasConfigRepaired;
+        repairSettings = configModule.repairSettings;
+        formatSettingsPath = configModule.formatSettingsPath;
         saveInstallationMetadata = configModule.saveInstallationMetadata;
     });
 
@@ -434,23 +442,70 @@ describe('config utilities', () => {
         );
     });
 
-    it('uses defaults in memory when schema validation fails', async () => {
+    it('keeps the rest of the settings in memory when one value fails validation', async () => {
         const { settingsPath, backupPath, configDir } = getSettingsPaths();
         fs.mkdirSync(configDir, { recursive: true });
         // Has a version (skips v1 branch), version === CURRENT_VERSION (no migration),
-        // but `lines: 42` is not an array, so SettingsSchema validation fails.
-        const original = JSON.stringify({ version: CURRENT_VERSION, lines: 42 });
+        // but `lines: 42` is not an array, so SettingsSchema validation fails there.
+        const original = JSON.stringify({ version: CURRENT_VERSION, lines: 42, gitCacheTtlSeconds: 30 });
         fs.writeFileSync(settingsPath, original, 'utf-8');
 
         const settings = await loadSettings();
 
         expect(settings.version).toBe(CURRENT_VERSION);
+        expect(settings.lines).toEqual(DEFAULT_SETTINGS.lines);
+        expect(settings.gitCacheTtlSeconds).toBe(30);
         expect(fs.readFileSync(settingsPath, 'utf-8')).toBe(original);
         expect(fs.existsSync(backupPath)).toBe(false);
-        expect(consoleErrorSpy).toHaveBeenCalledWith(
-            expect.stringContaining('Failed to parse settings, using defaults'),
-            expect.anything()
-        );
+        expect(getConfigLoadError()).toBe('settings.json has an invalid value at lines');
+        expect(getConfigLoadIssuePath()).toBe('lines');
+        expect(wasConfigRepaired()).toBe(true);
+    });
+
+    it('leaves out each invalid value, with a placeholder for a broken widget', async () => {
+        const { settingsPath, configDir } = getSettingsPaths();
+        fs.mkdirSync(configDir, { recursive: true });
+        const original = JSON.stringify({
+            version: CURRENT_VERSION,
+            gitCacheTtlSeconds: 120,
+            powerline: { enabled: true },
+            lines: [[
+                { id: 'a', type: 'custom-text', customText: 'kept', metadata: { refreshSeconds: 10, other: 'x' } },
+                { id: 'b', customText: 'no type' },
+                'junk',
+                { id: 'c', type: 'model' }
+            ]]
+        });
+        fs.writeFileSync(settingsPath, original, 'utf-8');
+
+        const settings = await loadSettings();
+
+        expect(settings.gitCacheTtlSeconds).toBe(DEFAULT_SETTINGS.gitCacheTtlSeconds);
+        expect(settings.powerline.enabled).toBe(true);
+        expect(settings.lines).toEqual([[
+            { id: 'a', type: 'custom-text', customText: 'kept', metadata: { other: 'x' } },
+            { id: 'b', type: 'custom-text', customText: '⚠ widget', color: 'yellow' },
+            { id: 'invalid-0-2', type: 'custom-text', customText: '⚠ widget', color: 'yellow' },
+            { id: 'c', type: 'model' }
+        ]]);
+        expect(getConfigLoadError()).toMatch(/^settings\.json has an invalid value at \S+ and 3 more$/);
+        expect(fs.readFileSync(settingsPath, 'utf-8')).toBe(original);
+        expect(fs.readdirSync(configDir)).toEqual(['settings.json']);
+    });
+
+    it('names a broken widget by its type', () => {
+        const repair = repairSettings({ version: CURRENT_VERSION, lines: [[{ id: 'a', type: 'model', merge: 'sideways' }, { id: 'b', type: 42 }]] });
+
+        expect(repair?.data.lines).toEqual([[
+            { id: 'a', type: 'model' },
+            { id: 'b', type: 'custom-text', customText: '⚠ widget', color: 'yellow' }
+        ]]);
+        expect(repair?.repaired).toEqual(['lines[0][0].merge', 'lines[0][1].type']);
+    });
+
+    it('formats an issue path as JavaScript', () => {
+        expect(formatSettingsPath(['lines', 0, 1, 'metadata', 'width'])).toBe('lines[0][1].metadata.width');
+        expect(formatSettingsPath(['powerline', 'theme'])).toBe('powerline.theme');
     });
 
     it.each([
@@ -503,7 +558,7 @@ describe('config utilities', () => {
         expect(fs.readdirSync(configDir)).toEqual(['settings.json']);
     });
 
-    it('uses defaults in memory and preserves a file without a version whose later settings are invalid', async () => {
+    it('keeps the rest of a file without a version whose later settings are invalid, and preserves it', async () => {
         const { settingsPath, configDir } = getSettingsPaths();
         fs.mkdirSync(configDir, { recursive: true });
         const original = JSON.stringify({
@@ -516,10 +571,11 @@ describe('config utilities', () => {
         const settings = await loadSettings();
 
         expect(settings.version).toBe(CURRENT_VERSION);
-        expect(settings.powerline.enabled).toBe(false);
+        expect(settings.powerline.enabled).toBe(true);
+        expect(settings.gitCacheTtlSeconds).toBe(DEFAULT_SETTINGS.gitCacheTtlSeconds);
         expect(fs.readFileSync(settingsPath, 'utf-8')).toBe(original);
         expect(fs.readdirSync(configDir)).toEqual(['settings.json']);
-        expect(getConfigLoadError()).toBe('settings.json is not in a valid format');
+        expect(getConfigLoadError()).toBe('settings.json has an invalid value at gitCacheTtlSeconds');
     });
 
     it('migrates a v1 file and keeps the original beside it', async () => {

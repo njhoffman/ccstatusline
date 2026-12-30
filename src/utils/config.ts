@@ -42,12 +42,27 @@ function getDefaultSettingsPath(): string {
 
 let settingsPath = getDefaultSettingsPath();
 let lastLoadError: string | null = null;
+// Where the last load found its first invalid value, and whether it kept the rest of
+// the file's settings with the invalid values left out (see repairSettings)
+let lastLoadIssuePath: string | null = null;
+let lastLoadRepaired = false;
 // Whether the last load couldn't back up a migration: its settings are in use, but the
 // file keeps the original until a backup of it can be written (see saveSettings)
 let unsavedMigration = false;
 
 export function getConfigLoadError(): string | null {
     return lastLoadError;
+}
+
+// The first invalid value's path in settings.json, such as lines[0][1].metadata.width
+export function getConfigLoadIssuePath(): string | null {
+    return lastLoadIssuePath;
+}
+
+// Whether the settings in use are the file's own with its invalid values left out,
+// rather than the defaults
+export function wasConfigRepaired(): boolean {
+    return lastLoadRepaired;
 }
 
 // The settings file that `--config <filePath>` loads, or the default one without it
@@ -226,6 +241,93 @@ async function readUnmigratedSettings(paths: SettingsPaths): Promise<{ original:
         : null;
 }
 
+// A path as written in JavaScript: lines[0][1].metadata.width
+export function formatSettingsPath(issuePath: readonly PropertyKey[]): string {
+    return issuePath.reduce<string>((text, key) => {
+        if (typeof key === 'number') {
+            return `${text}[${key}]`;
+        }
+        const name = String(key);
+        return text === '' ? name : `${text}.${name}`;
+    }, '');
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// What a widget item too broken to keep renders as: its type, flagged
+function invalidWidgetPlaceholder(item: unknown, lineIndex: number, itemIndex: number): Record<string, unknown> {
+    const record = isRecord(item) ? item : {};
+    const id = typeof record.id === 'string' ? record.id : `invalid-${lineIndex}-${itemIndex}`;
+    const type = typeof record.type === 'string' && record.type !== '' ? record.type : 'widget';
+    return { id, type: 'custom-text', customText: `⚠ ${type}`, color: 'yellow' };
+}
+
+// Leaves out the value at an invalid path, so its default applies: deletes the key, or
+// the array entry. A widget item whose own shape is wrong (not an object, or a
+// required field missing) is replaced with a placeholder instead. False when there
+// is nothing to leave out.
+function dropInvalidValue(root: Record<string, unknown>, issuePath: readonly PropertyKey[]): boolean {
+    const [first, lineIndex, itemIndex] = issuePath;
+    const inWidgetItem = first === 'lines' && typeof lineIndex === 'number' && typeof itemIndex === 'number';
+
+    let parent: unknown = root;
+    for (const key of issuePath.slice(0, -1)) {
+        parent = (parent as Record<PropertyKey, unknown> | undefined)?.[key as string];
+    }
+    const last = issuePath[issuePath.length - 1];
+    const keyPresent = (Array.isArray(parent) && typeof last === 'number' && last < parent.length)
+        || (isRecord(parent) && typeof last === 'string' && last in parent);
+
+    if (inWidgetItem && (issuePath.length === 3 || !keyPresent || last === 'id' || last === 'type')) {
+        const line = (root.lines as unknown[])[lineIndex] as unknown[];
+        line[itemIndex] = invalidWidgetPlaceholder(line[itemIndex], lineIndex, itemIndex);
+        return true;
+    }
+    if (!keyPresent) {
+        return false;
+    }
+    if (Array.isArray(parent)) {
+        parent.splice(last as number, 1);
+    } else {
+        Reflect.deleteProperty(parent as Record<string, unknown>, last);
+    }
+    return true;
+}
+
+// Enough for every value a hand-edited file could get wrong; past it, the file is
+// taken as broken as a whole
+const MAX_SETTINGS_REPAIRS = 100;
+
+/**
+ * The file's settings with each invalid value left out, one at a time, so one bad
+ * value costs only itself (its default applies, or a placeholder for a broken widget)
+ * rather than the whole configuration. Null when that can't make it valid. The paths
+ * left out are returned in the order found.
+ */
+export function repairSettings(rawData: unknown): { data: Settings; repaired: string[] } | null {
+    if (!isRecord(rawData)) {
+        return null;
+    }
+
+    const current = structuredClone(rawData);
+    const repaired: string[] = [];
+    for (let attempt = 0; attempt <= MAX_SETTINGS_REPAIRS; attempt++) {
+        const result = SettingsSchema.safeParse(current);
+        if (result.success) {
+            return { data: result.data, repaired };
+        }
+        // The version decides how the rest is read, so a bad one is never guessed past
+        const issuePath = result.error.issues[0]?.path ?? [];
+        if (issuePath.length === 0 || issuePath[0] === 'version' || !dropInvalidValue(current, issuePath)) {
+            return null;
+        }
+        repaired.push(formatSettingsPath(issuePath));
+    }
+    return null;
+}
+
 function inMemoryDefaults(): Settings {
     // Defaults held in memory only (version included via the schema default).
     // Returned on recovery without writing, so a malformed file is preserved.
@@ -259,6 +361,8 @@ async function writeDefaultSettings(paths: SettingsPaths): Promise<Settings> {
  */
 export async function loadSettings(): Promise<Settings> {
     lastLoadError = null;
+    lastLoadIssuePath = null;
+    lastLoadRepaired = false;
     unsavedMigration = false;
     const paths = getSettingsPaths();
 
@@ -305,9 +409,28 @@ export async function loadSettings(): Promise<Settings> {
         // Parse with main schema which will apply all defaults (a missing version included)
         const result = SettingsSchema.safeParse(rawData);
         if (!result.success) {
-            console.error('Failed to parse settings, using defaults (file left unchanged):', result.error);
-            lastLoadError = 'settings.json is not in a valid format';
-            return inMemoryDefaults();
+            const repair = repairSettings(rawData);
+            if (!repair) {
+                console.error('Failed to parse settings, using defaults (file left unchanged):', result.error);
+                lastLoadError = 'settings.json is not in a valid format';
+                return inMemoryDefaults();
+            }
+
+            // Keep the rest of the user's settings, in memory only: the file is left
+            // as it is for the user to fix, and a migration waits with it, so a save
+            // from the TUI backs the original up first (see saveSettings)
+            console.error('Invalid values in settings, left out (file left unchanged):', result.error);
+            const [first = '', ...rest] = repair.repaired;
+            lastLoadIssuePath = first;
+            lastLoadRepaired = true;
+            lastLoadError = rest.length > 0
+                ? `settings.json has an invalid value at ${first} and ${rest.length} more`
+                : `settings.json has an invalid value at ${first}`;
+            unsavedMigration = migratedFrom !== null;
+            return {
+                ...repair.data,
+                lines: upgradeLegacyWidgetTypes(repair.data.lines)
+            };
         }
 
         // Persist a migration only after the migrated result validates and the original
