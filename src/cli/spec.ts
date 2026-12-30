@@ -51,6 +51,18 @@ export interface Command {
     files?: Row[];
     examples: Row[];
     seeAlso?: string[];
+    /** What completes the operand after a first operand of after: help widget TYPE. */
+    follower?: Follower;
+}
+
+/**
+ * The operand after a given first operand: the widget types after help
+ * widget, which only the completions load (widget-pages.ts).
+ */
+export interface Follower {
+    after: string;
+    tag: string;
+    label: string;
 }
 
 export const PROGRAM = 'ccstatusline';
@@ -66,6 +78,11 @@ export interface Topic {
     summary: string;
     usage: string[];
     description: string;
+    /** More of the Description: paragraphs, and tables under a line of their own. */
+    notes?: TopicNote[];
+    args?: Row[];
+    /** Arguments in groups, each under its title: help widgets lists the widget types by category. */
+    argGroups?: { title: string; rows: Row[] }[];
     environment?: Row[];
     files?: Row[];
     examples: Row[];
@@ -163,6 +180,39 @@ const SHELL_TOPICS: Topic[] = [
     }
 ];
 
+/** A paragraph, or a table under a line of its own, in a topic's Description. */
+export type TopicNote = string | { title: string; rows: Row[] };
+
+/**
+ * help widgets: the list of widget types is added when the page is printed
+ * (widget-pages.ts), since it loads every widget.
+ */
+export const WIDGETS_TOPIC: Topic = {
+    name: 'widgets',
+    summary: 'Every widget type, by category, with what it shows',
+    usage: [`${PROGRAM} help widgets`, `${PROGRAM} help widget TYPE`],
+    description: 'A status line is made of widgets, each an item of a line in settings.json with its type. The editor adds them from its widget picker, which groups them by the same categories. Each type has a page of its own, with what it shows, its category and the metadata keys of its item.',
+    examples: [
+        [`${PROGRAM} help widgets`, 'Every widget type, by category'],
+        [`${PROGRAM} help widget git-branch`, 'The page of the Git Branch widget']
+    ],
+    seeAlso: [`${PROGRAM} help widget`]
+};
+
+/** help widget, without a type: how to ask for a widget's page. */
+export const WIDGET_TOPIC: Topic = {
+    name: 'widget',
+    summary: 'The page of a widget type: ccstatusline help widget TYPE',
+    usage: [`${PROGRAM} help widget TYPE`],
+    description: 'Prints the page of a widget type: what it shows, its category in the editor\'s widget picker, when it can hide and the metadata keys its item takes in settings.json. An unknown type is an error.',
+    args: [['TYPE', `A widget type, as in settings.json (${PROGRAM} help widgets lists them)`]],
+    examples: [
+        [`${PROGRAM} help widget context-percentage`, 'What the Context % widget shows, and its settings'],
+        [`${PROGRAM} help widgets`, 'Every widget type, by category']
+    ],
+    seeAlso: [`${PROGRAM} help widgets`]
+};
+
 /** The variables and files ccstatusline reads: help environment, and the man page's ENVIRONMENT and FILES. */
 export const ENVIRONMENT_TOPIC: Topic = {
     name: 'environment',
@@ -194,13 +244,15 @@ export const ENVIRONMENT_TOPIC: Topic = {
     ]
 };
 
-/** The topics ccstatusline help TOPIC prints, in the order help lists them: the views, the shells, then the environment. */
+/** The topics ccstatusline help TOPIC prints, in the order help lists them: the views, the shells, the environment, then the widget pages. */
 export const TOPICS: Topic[] = [
     ...TEST_PROGRESS_MODES.map(mode => VIEW_TOPICS[mode]),
     VIEW_TOPICS.next,
     VIEW_TOPICS.toggle,
     ...SHELL_TOPICS,
-    ENVIRONMENT_TOPIC
+    ENVIRONMENT_TOPIC,
+    WIDGETS_TOPIC,
+    WIDGET_TOPIC
 ];
 
 const row = (topic: Topic): Row => [topic.name, topic.summary];
@@ -291,6 +343,25 @@ const COMPLETION: Command = {
     seeAlso: [`${PROGRAM} manpage`, `${PROGRAM} help zsh`, `${PROGRAM} help bash`]
 };
 
+const DOCTOR: Command = {
+    name: 'doctor',
+    summary: 'Check the install, the render server and the settings for problems',
+    usage: [`${PROGRAM} doctor [--prune]`],
+    description: `Checks, a line each, that ~/.local/bin links to this checkout's build and the build is current (as just install-check does), the render server's client, socat and socket, Claude Code's statusLine command and refreshInterval, and the settings file the status line reads, naming every invalid value by its path. Each line starts with ok, info, warn or fail, and the exit status is 1 when any fails. Then it lists the caches in ~/.cache/ccstatusline, each folder with its files and size. It changes nothing but, with --prune, the caches.`,
+    switches: [
+        {
+            long: 'prune',
+            description: 'First delete what the daily cache prune would: files unused for two weeks, temp files left by interrupted writes and files no release reads'
+        }
+    ],
+    examples: [
+        [`${PROGRAM} doctor`, 'Check the install and the settings, and list the caches'],
+        [`${PROGRAM} doctor --prune`, 'The same, after pruning the caches'],
+        [`${PROGRAM} doctor | grep -v '^ok'`, 'Only the lines that need a look']
+    ],
+    seeAlso: [`${PROGRAM} help environment`]
+};
+
 const MANPAGE: Command = {
     name: 'manpage',
     summary: 'Print the man page, ccstatusline(1), in roff',
@@ -307,23 +378,26 @@ const MANPAGE: Command = {
 const HELP: Command = {
     name: 'help',
     summary: 'Print the help of ccstatusline, of a command or of a topic',
-    usage: [`${PROGRAM} help [COMMAND | TOPIC]`],
-    description: `${PROGRAM} help COMMAND, ${PROGRAM} COMMAND --help and ${PROGRAM} COMMAND -h print the same. A topic is a value the completions offer, a view for --test-view or a shell for completion, or environment, the variables and files ccstatusline reads; each has a page of its own.`,
+    usage: [`${PROGRAM} help [COMMAND | TOPIC]`, `${PROGRAM} help widget TYPE`],
+    description: `${PROGRAM} help COMMAND, ${PROGRAM} COMMAND --help and ${PROGRAM} COMMAND -h print the same. A topic is a value the completions offer, a view for --test-view or a shell for completion, environment, the variables and files ccstatusline reads, or widgets, the list of widget types; each has a page of its own, and so does each widget type.`,
     args: [
-        ['COMMAND', 'completion, help or manpage (default: the help of ccstatusline)'],
-        ['TOPIC', `A view, a shell or environment: ${TOPICS.map(topic => topic.name).join(', ')}`]
+        ['COMMAND', 'completion, doctor, help or manpage (default: the help of ccstatusline)'],
+        ['TOPIC', `A view, a shell, environment or widgets: ${TOPICS.map(topic => topic.name).join(', ')}`],
+        ['widget TYPE', `The page of a widget type (${PROGRAM} help widgets lists them)`]
     ],
     operand: { kind: 'words', words: [] },
     switches: [],
     examples: [
         [`${PROGRAM} help completion`, 'The help of the completion command'],
         [`${PROGRAM} help compact-bottom`, 'What the compact-bottom test view shows, and how to set it'],
+        [`${PROGRAM} help widget git-branch`, 'What the Git Branch widget shows, and its settings'],
         [`${PROGRAM} help`, 'The same as ccstatusline --help']
-    ]
+    ],
+    follower: { after: 'widget', tag: 'widgets', label: 'widget type' }
 };
 
 /** The commands, in the order help lists them. */
-export const COMMANDS: Command[] = [COMPLETION, HELP, MANPAGE];
+export const COMMANDS: Command[] = [COMPLETION, DOCTOR, HELP, MANPAGE];
 
 HELP.operand = {
     kind: 'groups',

@@ -1,9 +1,9 @@
-import { renderCompletion } from './completion';
 import {
     helpColor,
     helpWidth,
     renderHelp,
-    renderTopic
+    renderTopic,
+    type HelpOptions
 } from './help';
 import {
     COMMANDS,
@@ -14,7 +14,7 @@ import {
 } from './spec';
 import { findUnknownSwitch } from './wants';
 
-// The commands (help, completion, manpage), --help and help TOPIC. src/bin.ts and
+// The commands (completion, doctor, help, manpage), --help and help TOPIC. src/bin.ts and
 // src/ccstatusline.ts send the arguments here when wantsCli (cli/wants.ts)
 // says so, before anything of the status line loads.
 
@@ -41,6 +41,26 @@ function unknownSwitch(name: string, io: CliIo): number {
     return 2;
 }
 
+function unknownWidget(name: string, io: CliIo): number {
+    io.err(`${PROGRAM}: unknown widget type '${name}' (${PROGRAM} help widgets lists them)`);
+    return 1;
+}
+
+/** help widgets and help widget TYPE, which load every widget, so only when asked for. */
+async function printWidgetPage(type: string | undefined, io: CliIo, options: HelpOptions): Promise<number> {
+    const { widgetTopic, widgetsTopic } = await import('./widget-pages');
+    if (type === undefined) {
+        io.out(renderTopic(widgetsTopic(), options));
+        return 0;
+    }
+    const topic = widgetTopic(type);
+    if (!topic) {
+        return unknownWidget(type, io);
+    }
+    io.out(renderTopic(topic, options));
+    return 0;
+}
+
 function unknownTopic(name: string, io: CliIo): number {
     io.err(`${PROGRAM}: unknown command or topic '${name}' (${PROGRAM} help --help lists them)`);
     return 1;
@@ -49,8 +69,16 @@ function unknownTopic(name: string, io: CliIo): number {
 /** Runs the command args ask for and returns its exit status. */
 export async function runCli(args: string[], io: CliIo): Promise<number> {
     const options = { width: helpWidth(io.env, io.columns), color: helpColor(io.env, io.isTTY) };
-    const [first, second] = args;
+    const [first, second, third] = args;
     const isWord = (arg: string | undefined) => arg !== undefined && !arg.startsWith('-');
+
+    // help widgets, help widget TYPE
+    if (first === 'help' && second === 'widgets') {
+        return printWidgetPage(undefined, io, options);
+    }
+    if (first === 'help' && second === 'widget' && isWord(third)) {
+        return printWidgetPage(third, io, options);
+    }
 
     if (first === 'help' || args.some(arg => HELP_FLAGS.includes(arg))) {
         // help [COMMAND], COMMAND --help, --help
@@ -77,7 +105,13 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
         return unknownSwitch(badSwitch, io);
     }
 
+    if (first === 'doctor') {
+        return doctorCommand(args.slice(1), io);
+    }
+
     if (first === 'completion') {
+        // Loaded here: the completions carry every widget type
+        const { renderCompletion } = await import('./completion');
         const script = args.length === 2 && second !== undefined ? renderCompletion(second) : null;
         if (script === null) {
             io.err(`Usage: ${PROGRAM} completion zsh | bash`);
@@ -103,11 +137,47 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
     return 0;
 }
 
+async function doctorCommand(args: string[], io: CliIo): Promise<number> {
+    const badSwitch = args.find(arg => arg.startsWith('-') && arg !== '--prune');
+    if (badSwitch !== undefined) {
+        io.err(`${PROGRAM}: unknown switch: ${badSwitch}`);
+        io.err(`Run ${PROGRAM} doctor --help for usage.`);
+        return 2;
+    }
+    if (args.some(arg => !arg.startsWith('-'))) {
+        io.err(`Usage: ${PROGRAM} doctor [--prune]`);
+        return 1;
+    }
+    const { runDoctor } = await import('./doctor');
+    return runDoctor({ prune: args.includes('--prune') }, io);
+}
+
+/**
+ * A writer to a stream that goes quiet once its reader has gone (EPIPE, as
+ * in ccstatusline --help | head -1): the command finishes without a stack
+ * trace, and nothing more is written.
+ */
+export function quietOnClosedPipe(stream: NodeJS.WritableStream): (text: string) => void {
+    let closed = false;
+    stream.on('error', (error: NodeJS.ErrnoException) => {
+        if (error.code === 'EPIPE' || error.code === 'ERR_STREAM_DESTROYED') {
+            closed = true;
+            return;
+        }
+        throw error;
+    });
+    return (text) => {
+        if (!closed) {
+            stream.write(`${text}\n`);
+        }
+    };
+}
+
 /** runCli on this process: its arguments, stdout and stderr. */
 export async function runCliProcess(args: string[]): Promise<number> {
     return runCli(args, {
-        out: text => process.stdout.write(`${text}\n`),
-        err: text => process.stderr.write(`${text}\n`),
+        out: quietOnClosedPipe(process.stdout),
+        err: quietOnClosedPipe(process.stderr),
         env: process.env,
         isTTY: process.stdout.isTTY,
         columns: process.stdout.columns,

@@ -1,4 +1,5 @@
 import type * as childProcess from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as os from 'node:os';
@@ -27,6 +28,7 @@ import {
     renderTopic
 } from '../help';
 import {
+    quietOnClosedPipe,
     runCli,
     type CliIo
 } from '../main';
@@ -52,6 +54,10 @@ import {
     splitValueSwitches,
     wantsCli
 } from '../wants';
+import {
+    widgetRows,
+    widgetsTopic
+} from '../widget-pages';
 
 // Other suites mock child_process globally under Bun: the real one, as git-conflicts.test.ts takes it
 const require = createRequire(import.meta.url);
@@ -352,13 +358,14 @@ describe('completion data', () => {
         expect(rest.map(block => block.split('\n')[0])).toEqual([
             'Usage:',
             'Description:',
+            ...(topic.args ?? topic.argGroups ? ['Arguments:'] : []),
             ...(topic.environment ? ['Environment:'] : []),
             ...(topic.files ? ['Files:'] : []),
             'Examples:',
             ...(topic.seeAlso ? ['See also:'] : [])
         ]);
         for (const block of rest) {
-            const table = ['Environment:', 'Files:'].includes(block.split('\n')[0] ?? '');
+            const table = ['Arguments:', 'Environment:', 'Files:'].includes(block.split('\n')[0] ?? '');
             for (const line of block.split('\n').slice(1)) {
                 expect(line).toMatch(table ? /^ {2}\S|^ {3,}\S/ : /^( {2}| {6})\S/);
             }
@@ -412,6 +419,8 @@ describe('completion data', () => {
         ['ccstatusline -', { options: mainSwitches }],
         ['ccstatusline help ', { commands: COMMANDS.map(c => c.name).sort(), topics: TOPICS.map(t => t.name).sort() }],
         ['ccstatusline completion ', { shells: ['bash', 'zsh'] }],
+        ['ccstatusline help widget ', { widgets: widgetRows().map(([type]) => type).sort() }],
+        ['ccstatusline doctor -', { options: ['--help', '--prune', '-h'] }],
         ['ccstatusline --test-view ', { views: TOPICS.filter(t => t.usage[0]?.includes('--test-view')).map(t => t.name).sort() }],
         ['ccstatusline --test-view right -', { options: ['--global', '-t'] }]
     ] as const)('zsh completes "%s" in groups of their own', (line, want) => {
@@ -452,7 +461,8 @@ describe('runCli', () => {
         const io = fakeIo();
         expect(await runCli(['help', name], io)).toBe(0);
         expect(io.stderr).toEqual([]);
-        expect(io.stdout.join('\n')).toBe(renderTopic(topicNamed(name), plain));
+        // help widgets lists the widget types too, which only it loads
+        expect(io.stdout.join('\n')).toBe(renderTopic(name === 'widgets' ? widgetsTopic() : topicNamed(name), plain));
     });
 
     it('refuses an unknown switch on stderr with status 2', async () => {
@@ -601,13 +611,60 @@ describe('an unknown switch from the entry', () => {
     });
 });
 
+describe('a reader that goes before the output', () => {
+    const entry = path.join(ROOT, 'src/bin.ts');
+
+    // The reader exits before the command writes, so every write meets a
+    // closed pipe, as the rest of ccstatusline --help | head -1 does once
+    // head has its line
+    it.each([
+        ['--help'],
+        ['help', 'widgets'],
+        ['help', 'widget', 'git-branch'],
+        ['completion', 'zsh'],
+        ['manpage'],
+        ['doctor']
+    ].map(args => [args.join(' '), args] as const))('ccstatusline %s stops quietly', (_name, args) => {
+        const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ccstatusline-epipe-'));
+        try {
+            const result = spawnSync('bash', ['-c', '(sleep 0.5; exec "$@") | true; exit "${PIPESTATUS[0]}"', 'bash', process.execPath, entry, ...args], {
+                encoding: 'utf-8',
+                timeout: 20000,
+                env: { ...process.env, HOME: home, NO_COLOR: '1', CLAUDE_CONFIG_DIR: path.join(home, '.claude') }
+            });
+            expect(result.stderr).toBe('');
+            // doctor's own status: the scratch home has no install
+            expect(result.status).toBe(args[0] === 'doctor' ? 1 : 0);
+        } finally {
+            fs.rmSync(home, { recursive: true, force: true });
+        }
+    }, 30000);
+
+    it('writes nothing more once the pipe has closed, and lets other errors through', () => {
+        const stream = new EventEmitter() as EventEmitter & { written: string[]; write: (text: string) => boolean };
+        stream.written = [];
+        stream.write = (text: string) => {
+            stream.written.push(text);
+            return true;
+        };
+        const out = quietOnClosedPipe(stream as unknown as NodeJS.WritableStream);
+        out('one');
+        stream.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+        out('two');
+        expect(stream.written).toEqual(['one\n']);
+        expect(() => stream.emit('error', Object.assign(new Error('write EIO'), { code: 'EIO' }))).toThrow('write EIO');
+    });
+});
+
 describe('help speed', () => {
     const entry = path.join(ROOT, 'src/bin.ts');
 
     const cases: [string, string[]][] = [
         [`${PROGRAM} --help`, ['--help']],
         ...COMMANDS.map((command): [string, string[]] => [`${PROGRAM} ${command.name} --help`, [command.name, '--help']]),
-        ...['right', 'zsh'].map((topic): [string, string[]] => [`${PROGRAM} help ${topic}`, ['help', topic]])
+        ...['right', 'zsh'].map((topic): [string, string[]] => [`${PROGRAM} help ${topic}`, ['help', topic]]),
+        [`${PROGRAM} help widgets`, ['help', 'widgets']],
+        [`${PROGRAM} help widget git-branch`, ['help', 'widget', 'git-branch']]
     ];
 
     it.each(cases)('%s takes under 2 s (a warning over 300 ms)', (name, args) => {

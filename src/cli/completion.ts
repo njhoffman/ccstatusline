@@ -4,9 +4,11 @@ import {
     PROGRAM,
     type Command,
     type Completer,
+    type Follower,
     type Row,
     type Switch
 } from './spec';
+import { widgetRows } from './widget-pages';
 
 // The zsh and bash completions, from the spec: ccstatusline completion
 // zsh|bash prints them, and completions/ keeps the same text.
@@ -76,6 +78,11 @@ function zshAction(completer: Completer, name: string, helpers: Map<string, stri
     }
 }
 
+/** The words a follower offers: the widget types, the only follower there is. */
+function followerWords(_follower: Follower): Row[] {
+    return widgetRows();
+}
+
 /** _arguments specs of a switch: its forms as exclusive alternatives, a value after = or as the next word. */
 function zshSwitch(option: Switch, helpers: Map<string, string[]>): string[] {
     const forms = [option.short ? `-${option.short}` : null, option.long ? `--${option.long}` : null].filter((form): form is string => form !== null);
@@ -97,6 +104,19 @@ function zshCommand(command: Command, helpers: Map<string, string[]>): string[] 
     if (command.operand) {
         const tag = command.name === 'help' ? 'command' : 'argument';
         specs.push(quote(`1:${tag}:${zshAction(command.operand, `${command.name}_args`, helpers, tag)}`));
+    }
+    if (command.follower) {
+        const { after, tag, label } = command.follower;
+        const fn = zshFunctionName(`${command.name}_${after}`);
+        helpers.set(fn, [
+            `# after ${command.name} ${after}: ${label}s`,
+            `${fn}() {`,
+            `  [[ \${words[2]} == ${after} ]] || return 1`,
+            `  local -a ${tag}=(${followerWords(command.follower).map(described).join(' ')})`,
+            `  _describe -t ${tag} ${quote(label)} ${tag} "$@"`,
+            '}'
+        ]);
+        specs.push(quote(`2:${label}:${fn}`));
     }
     return [`${zshFunctionName(`cmd_${command.name}`)}() {`, ...zshArguments(specs), '}'];
 }
@@ -180,9 +200,22 @@ export function renderBash(): string {
     const testView = MAIN.switches.filter(option => option.after === 'test-view').map(forms).join(' ');
     const viewSwitch = MAIN.switches.find(option => option.long === 'test-view');
     const views = completerWords(viewSwitch?.complete);
-    const commandCases = COMMANDS.map((command) => {
+    const commandCases = COMMANDS.flatMap((command) => {
         const operand = completerWords(command.operand);
-        return `    ${command.name}) (( COMP_CWORD == 2 )) && mapfile -t COMPREPLY < <(compgen -W ${quote(`${operand} -h --help`.trim())} -- "$cur"); return ;;`;
+        const switches = [...command.switches.map(forms), '-h --help'].join(' ');
+        const first = `(( COMP_CWORD == 2 )) && mapfile -t COMPREPLY < <(compgen -W ${quote(`${operand} ${switches}`.trim())} -- "$cur")`;
+        if (!command.follower) {
+            return [`    ${command.name}) ${first}; return ;;`];
+        }
+        const { after } = command.follower;
+        const followers = words(followerWords(command.follower));
+        return [
+            `    ${command.name})`,
+            `      ${first}`,
+            `      (( COMP_CWORD == 3 )) && [[ \${COMP_WORDS[2]} == ${after} ]] && mapfile -t COMPREPLY < <(compgen -W ${quote(followers)} -- "$cur")`,
+            '      return',
+            '      ;;'
+        ];
     });
 
     return [

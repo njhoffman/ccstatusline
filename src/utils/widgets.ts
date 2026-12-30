@@ -119,6 +119,26 @@ export function getWidgetCatalog(settings: Settings): WidgetCatalogEntry[] {
     });
 }
 
+/** Every widget type, the layout ones included whatever the settings, in the manifest's order. */
+export function getFullWidgetCatalog(): WidgetCatalogEntry[] {
+    return [
+        ...WIDGET_MANIFEST.map((entry) => {
+            const widget = widgetRegistry.get(entry.type);
+            const displayName = widget?.getDisplayName() ?? entry.type;
+            const description = widget?.getDescription() ?? '';
+            return {
+                type: entry.type,
+                displayName,
+                description,
+                details: widget?.getDetails?.(),
+                category: widget?.getCategory() ?? 'Other',
+                searchText: `${displayName} ${description} ${entry.type}`.toLowerCase()
+            };
+        }),
+        ...layoutCatalogEntries.values()
+    ];
+}
+
 export function getWidgetCatalogCategories(catalog: WidgetCatalogEntry[]): string[] {
     const categories = new Set<string>();
 

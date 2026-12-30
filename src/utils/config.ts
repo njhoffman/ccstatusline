@@ -361,6 +361,53 @@ export function repairSettings(rawData: unknown): { data: Settings; repaired: st
     return null;
 }
 
+export interface SettingsDiagnosis {
+    // The version a load would migrate the file from, or null
+    migratedFrom: string | null;
+    // The version label of a file a newer ccstatusline wrote, or null
+    newerVersion: string | null;
+    // Every value the schema refuses, with its path, after any migration
+    issues: { path: string; message: string }[];
+    // The settings, when the file is valid
+    settings: Settings | null;
+}
+
+/**
+ * What loadSettings would make of a parsed settings file, without writing
+ * anything: the migration it would run and every invalid value, each with
+ * its path (ccstatusline doctor lists them).
+ */
+export function diagnoseSettings(rawData: unknown): SettingsDiagnosis {
+    const newerVersion = describeNewerVersion(rawData);
+    let data: unknown = structuredClone(rawData);
+    let migratedFrom: string | null = null;
+    if (needsMigration(data, CURRENT_VERSION)) {
+        const hasVersion = isRecord(data) && 'version' in data;
+        if (!hasVersion) {
+            const v1Result = SettingsSchema_v1.safeParse(data);
+            if (!v1Result.success) {
+                return {
+                    migratedFrom: null,
+                    newerVersion,
+                    issues: v1Result.error.issues.map(issue => ({ path: formatSettingsPath(issue.path), message: issue.message })),
+                    settings: null
+                };
+            }
+        }
+        migratedFrom = describeMigrationOrigin(data);
+        data = migrateConfig(data, CURRENT_VERSION);
+    } else {
+        data = normalizeVersionlessConfig(data);
+    }
+    const result = SettingsSchema.safeParse(withoutRemovedSettings(data));
+    return {
+        migratedFrom,
+        newerVersion,
+        issues: result.success ? [] : result.error.issues.map(issue => ({ path: formatSettingsPath(issue.path), message: issue.message })),
+        settings: result.success ? result.data : null
+    };
+}
+
 function inMemoryDefaults(): Settings {
     // Defaults held in memory only (version included via the schema default).
     // Returned on recovery without writing, so a malformed file is preserved.

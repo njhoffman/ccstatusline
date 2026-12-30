@@ -5,7 +5,8 @@ import {
     switchText,
     type Command,
     type Row,
-    type Topic
+    type Topic,
+    type TopicNote
 } from './spec';
 
 // --help in help-format v1: line 1 NAME [SUB] - summary, then Usage,
@@ -104,9 +105,10 @@ export function wrapText(text: string, width: number): string[] {
     return [...lines, line];
 }
 
-function table(rows: Row[], width: number, paint: Paint): string[] {
-    const fitting = rows.filter(([label]) => label.length <= MAX_LABEL);
-    const labelWidth = Math.max(0, ...(fitting.length ? fitting : rows).map(([label]) => label.length));
+// The label column fits the labels of columnRows: rows, unless the table is one of a group
+function table(rows: Row[], width: number, paint: Paint, columnRows: Row[] = rows): string[] {
+    const fitting = columnRows.filter(([label]) => label.length <= MAX_LABEL);
+    const labelWidth = Math.max(0, ...(fitting.length ? fitting : columnRows).map(([label]) => label.length));
     const column = Math.min(labelWidth, MAX_LABEL) + 4;
     const textWidth = Math.max(width - column, 20);
     const pad = ' '.repeat(column);
@@ -126,6 +128,25 @@ function paragraph(text: string, width: number): string[] {
 
 function examples(rows: Row[], width: number, paint: Paint): string[] {
     return rows.flatMap(([line, text]) => [`  ${paint.accent(line)}`, ...wrapText(text, width - 6).map(part => `      ${part}`)]);
+}
+
+// A table one level in: its lines indented 2 more
+function indentedTable(rows: Row[], width: number, paint: Paint): string[] {
+    return table(rows, width - 2, paint).map(line => `  ${line}`);
+}
+
+/** A paragraph, or a table under a line of its own, inside a Description. */
+function noteLines(note: TopicNote, width: number, paint: Paint): string[] {
+    if (typeof note === 'string') {
+        return paragraph(note, width);
+    }
+    return [...paragraph(note.title, width), ...indentedTable(note.rows, width, paint)];
+}
+
+/** Groups of rows, each under its title, the descriptions of every group in one column. */
+function groupedTable(groups: { title: string; rows: Row[] }[], width: number, paint: Paint): string[] {
+    const all = groups.flatMap(group => group.rows);
+    return groups.flatMap(group => [`  ${paint.heading(group.title)}`, ...table(group.rows, width - 2, paint, all).map(line => `  ${line}`)]);
 }
 
 /** The help of the program (MAIN) or one of its commands. */
@@ -173,8 +194,14 @@ export function renderTopic(topic: Topic, { width, color }: HelpOptions): string
     const sections: string[][] = [
         [`${paint.heading(`${PROGRAM} ${topic.name}`)} - ${topic.summary}`],
         [paint.heading('Usage:'), ...topic.usage.map(line => `  ${paint.usage(line)}`)],
-        [paint.heading('Description:'), ...paragraph(topic.description, width)]
+        [paint.heading('Description:'), ...paragraph(topic.description, width), ...(topic.notes ?? []).flatMap(note => ['', ...noteLines(note, width, paint)])]
     ];
+    if (topic.args?.length) {
+        sections.push([paint.heading('Arguments:'), ...table(topic.args, width, paint)]);
+    }
+    if (topic.argGroups?.length) {
+        sections.push([paint.heading('Arguments:'), ...groupedTable(topic.argGroups, width, paint)]);
+    }
     if (topic.environment?.length) {
         sections.push([paint.heading('Environment:'), ...table(topic.environment, width, paint)]);
     }

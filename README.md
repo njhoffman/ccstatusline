@@ -184,6 +184,7 @@ Usage:
 
 Commands:
   completion  Print the zsh or bash completion script
+  doctor      Check the install, the render server and the settings for problems
   help        Print the help of ccstatusline, of a command or of a topic
   manpage     Print the man page, ccstatusline(1), in roff
 
