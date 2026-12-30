@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.42.0] - 2026-12-29
+
 ### Changed
 
 - Git Conflicts hides `⚠0` by default, as Git Ahead/Behind hides `↑0↓0`; a widget set to the clean display still shows its ✓, and the hide list can bring zero back.
