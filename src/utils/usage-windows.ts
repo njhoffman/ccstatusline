@@ -120,7 +120,9 @@ function hasPassed(resetAt: string | undefined, nowMs: number): boolean {
  * timers can say it has reset. Claude Code's rate_limits and a cached usage
  * reading both outlive a reset (the next draw, or the next API answer, brings
  * the new window). A per-model weekly window without its own reset time
- * follows the weekly one, as the window resolvers above do.
+ * follows the weekly one, as the window resolvers above do. The spend limit
+ * rolls over the same way: its spent share and dollars read 0, and the limit
+ * itself stays, as it is the cap and not usage.
  */
 export function rollOverResetWindows(data: UsageData | null, nowMs = Date.now()): UsageData | null {
     if (!data) {
@@ -143,6 +145,14 @@ export function rollOverResetWindows(data: UsageData | null, nowMs = Date.now())
         const resetAt = data[bucket.resetField] as string | undefined;
         if (hasPassed(resetAt ?? data.weeklyResetAt, nowMs) && result[bucket.usageField] !== undefined) {
             (result as Record<string, unknown>)[bucket.usageField] = 0;
+        }
+    }
+    if (hasPassed(data.spendLimitResetAt, nowMs)) {
+        if (result.spendLimitUsage !== undefined) {
+            result.spendLimitUsage = 0;
+        }
+        if (result.spendLimitUsedUsd !== undefined) {
+            result.spendLimitUsedUsd = 0;
         }
     }
     return result;

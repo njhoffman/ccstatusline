@@ -41,6 +41,19 @@ describe('rollOverResetWindows', () => {
         expect(rollOverResetWindows({ weeklyResetAt: future, fableUsage: 10, fableResetAt: past }, now)?.fableUsage).toBe(0);
     });
 
+    it('rolls the spend limit over with its reset: nothing spent, the limit kept', () => {
+        const spend = { spendLimitUsage: 63, spendLimitUsedUsd: 314.12, spendLimitLimitUsd: 500, spendLimitPeriod: 'monthly' };
+        expect(rollOverResetWindows({ ...spend, spendLimitResetAt: past }, now)).toEqual({
+            spendLimitUsage: 0,
+            spendLimitUsedUsd: 0,
+            spendLimitLimitUsd: 500,
+            spendLimitPeriod: 'monthly',
+            spendLimitResetAt: past
+        });
+        expect(rollOverResetWindows({ ...spend, spendLimitResetAt: future }, now)).toEqual({ ...spend, spendLimitResetAt: future });
+        expect(rollOverResetWindows({ spendLimitLimitUsd: 500, spendLimitResetAt: past }, now)).toEqual({ spendLimitLimitUsd: 500, spendLimitResetAt: past });
+    });
+
     it('adds no usage a window did not have, and leaves no data, errors and bad times alone', () => {
         expect(rollOverResetWindows({ sessionResetAt: past }, now)).toEqual({ sessionResetAt: past });
         expect(rollOverResetWindows({ error: 'timeout' }, now)).toEqual({ error: 'timeout' });
