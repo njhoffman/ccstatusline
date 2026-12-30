@@ -6,6 +6,8 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.45.1] - 2026-12-30
+
 ### Changed
 
 - Bars are full, and percentages read 100%, only at 100%: a 10-cell bar at 95% leaves its last cell empty (smooth bars show seven eighths), and 99.97% reads 99.9% rather than 100%. Likewise a percentage above zero never reads 0. A finished test run with failures draws its bar short of full.
