@@ -44,6 +44,13 @@ bun run lint      # Runs TypeScript type checking and ESLint without modifying f
 
 # Apply ESLint auto-fixes intentionally
 bun run lint:fix
+
+# Build and link into ~/.local/bin, with the man page and completions (Justfile)
+just install
+just install-docs    # the man page and completions alone, from the existing build
+
+# Release version: package.json, both plugin manifests and CHANGELOG.md's [Unreleased]
+just bump patch      # or minor, major, X.Y.Z; never edit the versions by hand
 ```
 
 ## Architecture
@@ -99,7 +106,7 @@ All widgets must implement:
 - `render()`: Core rendering logic that produces the widget output
 - `supportsRawValue()`: Whether widget supports raw value mode
 - `supportsColors()`: Whether widget supports color customization
-- Optional: `getDetails()`, `renderEditor()`, `getCustomKeybinds()`, `getHideableStates()`, `supportsNumberFormat()`, `getLabelPrefix()`, `handleEditorAction()`, `getNumericValue()`, `preservesRenderedColors()`, `colorsOnlyItsRuns()`, `handlesMaxWidth()`, `hasProgressBar()`
+- Optional: `getDetails()`, `renderEditor()`, `getCustomKeybinds()`, `getHideableStates()`, `supportsNumberFormat()`, `getLabelPrefix()`, `handleEditorAction()`, `getNumericValue()`, `getThresholdPreset()` (opts into threshold colors; needs `getNumericValue()` too), `preservesRenderedColors()`, `colorsOnlyItsRuns()`, `handlesMaxWidth()`, `hasProgressBar()`
 
 **Widget Registry Pattern:**
 - Located in src/utils/widgets.ts
@@ -107,6 +114,12 @@ All widgets must implement:
 - `getWidget(type)`: Retrieves widget instance by type
 - `getAllWidgetTypes()`: Returns all available widget types
 - `isKnownWidgetType()`: Validates if a type is registered
+
+**Adding a widget:**
+1. Write the class in `src/widgets/`, reusing a base class or helper from `src/widgets/shared/` where one fits (see "Widget Implementation" in docs/DEVELOPMENT.md)
+2. Export it from `src/widgets/index.ts` and add its type to `WIDGET_MANIFEST` in `src/utils/widget-manifest.ts`
+3. Give `getCustomKeybinds()` keys the line editor doesn't take first (`a i d y c r m x` and space) or reserve for shared editors (hide, label, width, refresh, threshold); `src/utils/__tests__/widgets.test.ts` checks this for every widget
+4. Add tests in `src/widgets/__tests__/` and describe the widget in docs/USAGE.md
 
 **Available Widgets** (highlights — the full, current list lives in `src/utils/widget-manifest.ts`):
 - Model, Version, OutputStyle, VoiceStatus, ClaudeStatus - Claude Code metadata and service-health display
@@ -118,11 +131,14 @@ All widgets must implement:
 - CustomText, CustomCommand - User-defined widgets
 - TranscriptPath - Transcript file path display
 
+### Claude Code plugin (plugin/)
+The `/ccstatusline` setup wizard (`plugin/skills/ccstatusline/SKILL.md`) and `/ccstatusline:tests` (`plugin/commands/tests.md`), listed in `.claude-plugin/marketplace.json`. Update them when the settings or `--test-view` modes they describe change.
+
 ## Key Implementation Details
 
 - **Cross-platform stdin reading**: Detects Bun vs Node.js environment and uses appropriate stdin API
 - **Token metrics**: Parses Claude Code transcript files (JSONL format) to calculate token usage. Piped renders resume the scan from the state the last render saved (`src/utils/transcript-scan-cache.ts`, in `~/.cache/ccstatusline/transcript-scans/`) and parse only the lines appended since; a replaced, shortened or rewritten file, another release or runtime, or a scan for other widgets starts over. A collector added to `scanTranscript` must keep its state in `ScanState`, and `src/utils/__tests__/transcript-scan-cache.test.ts` checks incremental against full scans
-- **Git integration**: Uses child_process.execSync to get current branch and changes
+- **Git integration**: `src/utils/git.ts` runs git through `execFileSync` with an argument array and hardening options (no fsmonitor, no repository-defined filters). Use its helpers, never a shell string; see "Git Commands and Terminal Output" in docs/DEVELOPMENT.md
 - **Terminal width management**: Lines use the full width minus 5 columns, taken from `CCSTATUSLINE_WIDTH`, then the `COLUMNS` Claude Code sets, then a terminal probe, and no more than `maxLineWidth` (`CCSTATUSLINE_MAX_WIDTH`); `resolveEffectiveTerminalWidth` in src/utils/renderer.ts is the one place both renderers get it
 - **Flex separators**: Special separator type that expands to fill available space
 - **Powerline mode**: Optional Powerline-style rendering with arrow separators

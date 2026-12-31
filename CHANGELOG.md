@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.47.1] - 2026-12-31
+
+### Changed
+
+- AGENTS.md (CLAUDE.md links to it) covers adding a widget, `just install` and `just bump`, the plugin directory and threshold presets, and says how git is really run.
+
 ## [2.47.0] - 2026-12-31
 
 ### Added
