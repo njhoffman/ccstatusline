@@ -6,6 +6,12 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.47.2] - 2026-12-31
+
+### Fixed
+
+- The plugin's README no longer lists the `notify` test view, removed in 2.46.0, and names `header`, `footer`, `off`, `default`, `toggle` and `--global`.
+
 ## [2.47.1] - 2026-12-31
 
 ### Changed

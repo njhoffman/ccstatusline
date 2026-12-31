@@ -120,7 +120,7 @@ Sections 9 to 13 come from a full review on 2026-12-29. Upstream links and npm o
 
 - [x] **AGENTS.md and BENCHMARKS.md still describe the sh client.** (p3) [docs] (added 2026-12-29) (done 2026-12-30 00:39) AGENTS.md:59 says the client is "a sh script, copied to dist/", but since fc1a0a4 scripts/build.ts:45-63 compiles src/ccstatusline-client.c to dist/ccstatusline-client and ships the script as dist/ccstatusline-client.sh; the C source and CCSTATUSLINE_PORTABLE aren't mentioned. docs/BENCHMARKS.md:25, 106 and 208 still cost the client as sh plus socat. Fix the text and rerun `bun run bench`.
 - [x] **Remove the remotion video tooling and other dead config.** (p3) [chore] (added 2026-12-29) (done 2026-12-30 00:39) remotion/ (last touched 2026-05-12, a hand-drawn TUI mock), the `video:*` scripts (package.json:30-33) and remotion, @remotion/cli, react-dom and @types/react-dom (react-dom is imported nowhere in src/) are about 114 MB of node_modules. configTemplates/*.json is referenced nowhere, and vitest.config.ts is never read (bun test uses bunfig.toml).
-- [ ] **plugin/README.md still lists the removed `notify` test view.** (p3) [docs] (added 2026-12-31) 2.46.0 dropped it, but the "Test Progress Pane" section still describes `notify` as a mode and as a step of `next`.
+- [x] **plugin/README.md still lists the removed `notify` test view.** (p3) [docs] (added 2026-12-31) (done 2026-12-31 12:01) 2.46.0 dropped it, but the "Test Progress Pane" section still describes `notify` as a mode and as a step of `next`.
   It also leaves out `header` and `footer` (2.47.0). Fix: match plugin/commands/tests.md, which is current.
 
 ## Completed
