@@ -27,11 +27,14 @@ export function isTestProgressMode(value: string): value is TestProgressMode {
 
 // What test-progress called its layouts before 1.23.0, and its notifications before 1.34.0
 const OLD_MODE_NAMES: Record<string, TestProgressMode> = { side: 'right', compact: 'compact-bottom', notify: 'off', notifyd: 'off' };
+// What the status line calls the two 4-row layouts
+const SHORT_MODE_NAMES: Record<string, TestProgressMode> = { header: 'compact-top', footer: 'compact-bottom' };
+const OTHER_MODE_NAMES = { ...OLD_MODE_NAMES, ...SHORT_MODE_NAMES };
 
-/** The mode a word names, test-progress's old names included, or null. */
+/** The mode a word names, header, footer and test-progress's old names included, or null. */
 export function parseTestProgressMode(word: string): TestProgressMode | null {
-    if (Object.hasOwn(OLD_MODE_NAMES, word)) {
-        return OLD_MODE_NAMES[word] ?? null;
+    if (Object.hasOwn(OTHER_MODE_NAMES, word)) {
+        return OTHER_MODE_NAMES[word] ?? null;
     }
     return isTestProgressMode(word) ? word : null;
 }

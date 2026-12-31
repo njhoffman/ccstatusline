@@ -89,7 +89,7 @@ export class ModelWidget implements Widget {
     }
 
     getCustomKeybinds(): CustomKeybind[] {
-        return [{ key: 'c', label: '(c)ontext suffix: strip/short/full', action: CYCLE_CONTEXT_SUFFIX_ACTION }];
+        return [{ key: 's', label: 'context (s)uffix: strip/short/full', action: CYCLE_CONTEXT_SUFFIX_ACTION }];
     }
 
     render(item: WidgetItem, context: RenderContext, settings: Settings): string | null {

@@ -46,6 +46,7 @@ export { LastTurnCostWidget } from './LastTurnCost';
 export { ToolUsageSummaryWidget } from './ToolUsageSummary';
 export { ActiveSubagentsWidget } from './ActiveSubagents';
 export { TerminalWidthWidget } from './TerminalWidth';
+export { TestNotifyWidget } from './TestNotify';
 export { TestProgressWidget } from './TestProgress';
 export { VersionWidget } from './Version';
 export { CustomTextWidget } from './CustomText';

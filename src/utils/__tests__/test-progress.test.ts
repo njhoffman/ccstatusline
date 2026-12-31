@@ -65,6 +65,8 @@ describe('resolveTestProgressMode', () => {
         ['off', 'off'],
         ['compact', 'compact-bottom'],
         ['compact-top', 'compact-top'],
+        ['header', 'compact-top'],
+        ['footer', 'compact-bottom'],
         ['left', 'left'],
         ['top', 'top'],
         ['verbose', 'verbose'],
@@ -130,6 +132,8 @@ describe('runTestViewCommand', () => {
 
         expect(runTestViewCommand(['--global', 'compact-bottom'], TMUX_ENV, tmux, noLayout).ok).toBe(true);
         expect(state.global).toBe('compact-bottom');
+        expect(runTestViewCommand(['--global', 'header'], TMUX_ENV, tmux, noLayout).ok).toBe(true);
+        expect(state.global).toBe('compact-top');
         expect(runTestViewCommand(['off', '--global'], TMUX_ENV, tmux, noLayout).ok).toBe(true);
         expect(state.global).toBe('off');
     });

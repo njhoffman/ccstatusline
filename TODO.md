@@ -238,6 +238,15 @@ Sections 9 to 13 come from a full review on 2026-12-29. Upstream links and npm o
 
 ## Completed
 
+### 15. Test Notify and editor keys (completed 2026-12-31)
+
+- [x] **Split the notification status into its own widget, Test Notify.** (p2) [feature] (added 2026-12-31) (done 2026-12-31 03:22) From
+  Test Progress's `notify` field, with a format, an icon and a color for each status, a plain word and hide states.
+  Test Progress's layouts read `right left top bottom header footer`; ctrl-shift-t opens the task view in every terminal.
+- [x] **Widget keys the line editor took for itself.** (p1) [bug] (added 2026-12-31) (done 2026-12-31 03:22) Test Progress `i`, Model `c`
+  (cleared the line), Last Turn Cost `a` and Cache Misses `d` (deleted the widget). Rebound, and a test in
+  `src/utils/__tests__/widgets.test.ts` checks every widget.
+
 ### 14. Notifications and tasks (completed 2026-12-30)
 
 - [x] **Test Progress: notification status and task count.** (p1) [feature] (added 2026-12-30) (done 2026-12-30 13:36) `pane off · ✓1016 · 11m` becomes

@@ -41,11 +41,11 @@ describe('LastTurnCostWidget', () => {
         expect(render({ ...item, numberFormat: { style: 'whole' } }, { turnCost: { turnCost: 2.4, averageCost: 1.1 } })).toBe('Turn: $2 (avg $1)');
     });
 
-    it('toggles the average with (a)', () => {
+    it('toggles the average with (v)', () => {
         const hidden = widget.handleEditorAction('toggle-average', item);
         expect(hidden?.metadata).toEqual({ hideAverage: 'true' });
         expect(widget.getEditorDisplay(hidden ?? item).modifierText).toBe('(no average)');
-        expect(widget.getCustomKeybinds(hidden ?? item)[0]?.label).toBe('(a)verage: show');
+        expect(widget.getCustomKeybinds(hidden ?? item)[0]?.label).toBe('a(v)erage: show');
         expect(widget.handleEditorAction('other', item)).toBeNull();
     });
 

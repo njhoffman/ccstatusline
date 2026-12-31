@@ -78,6 +78,7 @@ export const WIDGET_MANIFEST: WidgetManifestEntry[] = [
     { type: 'active-subagents', create: () => new widgets.ActiveSubagentsWidget() },
     { type: 'block-timer', create: () => new widgets.BlockTimerWidget() },
     { type: 'terminal-width', create: () => new widgets.TerminalWidthWidget() },
+    { type: 'test-notify', create: () => new widgets.TestNotifyWidget() },
     { type: 'test-progress', create: () => new widgets.TestProgressWidget() },
     { type: 'version', create: () => new widgets.VersionWidget() },
     { type: 'custom-text', create: () => new widgets.CustomTextWidget() },

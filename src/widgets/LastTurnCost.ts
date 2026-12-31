@@ -44,8 +44,8 @@ export class LastTurnCostWidget implements Widget {
     }
 
     getCustomKeybinds(item?: WidgetItem): CustomKeybind[] {
-        const label = item && !showsAverage(item) ? '(a)verage: show' : '(a)verage: hide';
-        return [{ key: 'a', label, action: TOGGLE_AVERAGE_ACTION }];
+        const label = item && !showsAverage(item) ? 'a(v)erage: show' : 'a(v)erage: hide';
+        return [{ key: 'v', label, action: TOGGLE_AVERAGE_ACTION }];
     }
 
     handleEditorAction(action: string, item: WidgetItem): WidgetItem | null {

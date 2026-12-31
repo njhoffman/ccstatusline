@@ -6,6 +6,26 @@ Versions up to 2.2.32 are upstream releases: see the "Recent Updates" section of
 
 ## [Unreleased]
 
+## [2.47.0] - 2026-12-31
+
+### Added
+
+- Test Notify, a widget of its own for the notification status that was Test Progress's `notify` field: as an icon and a word, either one (`f`), the word with or without parentheses (`s`), an icon (`g`) and a color (`p`) for each status, and a hide state for each (`h`).
+- `ccstatusline --test-view` takes `header` and `footer` for `compact-top` and `compact-bottom`.
+
+### Changed
+
+- Test Progress names the layout `right`, `left`, `top`, `bottom`, `header` or `footer`, without `pane`. `l` turns it on or off, as it has one form now.
+- Model's context suffix is on `s`, Last Turn Cost's average on `v` and Cache Misses' format on `f`.
+
+### Removed
+
+- Test Progress's `notify` field and its `i` key. A field list that still names it shows the other fields; add Test Notify beside it instead.
+
+### Fixed
+
+- Keys of four widgets that the line editor took for itself: Test Progress's `i` inserted a widget, Model's `c` cleared the line, Last Turn Cost's `a` added a widget and Cache Misses' `d` deleted it.
+
 ## [2.46.0] - 2026-12-30
 
 ### Added

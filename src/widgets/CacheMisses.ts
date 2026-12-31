@@ -144,7 +144,7 @@ export class CacheMissesWidget implements Widget {
     }
 
     getCustomKeybinds(): CustomKeybind[] {
-        return [{ key: 'd', label: '(d)isplay: total/unexpected/causes', action: CYCLE_DISPLAY_ACTION }];
+        return [{ key: 'f', label: '(f)ormat: total/unexpected/causes', action: CYCLE_DISPLAY_ACTION }];
     }
 
     // The number the mode's main figure shows (the total for causes); null

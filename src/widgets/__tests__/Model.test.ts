@@ -106,7 +106,7 @@ describe('ModelWidget context suffix', () => {
         expect(full?.metadata).toEqual({ contextSuffix: 'full' });
         expect(strip?.metadata).toBeUndefined();
         expect(widget.handleEditorAction('unknown', ITEM)).toBeNull();
-        expect(widget.getCustomKeybinds().map(keybind => keybind.key)).toEqual(['c']);
+        expect(widget.getCustomKeybinds().map(keybind => keybind.key)).toEqual(['s']);
     });
 
     it('names the mode in the item list and the preview', () => {

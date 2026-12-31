@@ -163,6 +163,7 @@ This fork adds the following on top of upstream, which is merged through v2.2.34
 - **Reported cache hit ratio** - Cache Hit Rate's session figure uses the hit ratio Claude Code reports when it sends one, with a toggle to keep the transcript totals.
 - **Model context suffix** - The Model widget can show its context suffix short (`Opus 4.6 1M`) or keep the full name.
 - **Threshold colors** - A numeric widget's color can follow its number, with stops such as green below 50%, yellow to 80%, red above, in hard steps or blended; percent widgets, Cache Hit Rate, the limit timers, Cache Timer and Test Progress come with presets (`T` in the line editor).
+- **Test Notify** - Whether this session's tasks and test runs go to the claude-tasks notification, as an icon, a word or both, with an icon and a color for each status.
 - **Test Progress field lists** - Pick the fields shown with no run going and while one runs, each with its own separator: `right · ✓4712 · 12m ago`, then `[█████░░░░░] 2358/4716 ✗1`.
 - **Tab between line and colors** - Tab moves between Configure Line and Configure Colors for the same line and widget.
 - **`--help`, a man page and completions** - `ccstatusline --help`, `ccstatusline manpage` and `ccstatusline completion zsh|bash` come from one spec in the code; `just install` installs the man page and both completions. `ccstatusline help TOPIC` explains each value the completions offer, such as a view for `--test-view` (`ccstatusline help compact-bottom`).

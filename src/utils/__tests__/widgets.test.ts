@@ -237,6 +237,23 @@ describe('shared keybind reservation', () => {
         }
     });
 
+    it('no widget binds a key the items editor takes first, in any mode', () => {
+        // handleNormalInputMode acts on these before it looks at the widget's keys
+        const editorKeys = ['a', 'i', 'd', 'y', 'c', 'r', 'm', 'x', ' '];
+        const taken: string[] = [];
+        for (const type of getAllWidgetTypes(DEFAULT_SETTINGS)) {
+            for (const metadata of KEYBIND_MODE_PROBES) {
+                const item = metadata === undefined ? undefined : { id: '1', type, metadata };
+                for (const { key } of getWidget(type)?.getCustomKeybinds?.(item) ?? []) {
+                    if (editorKeys.includes(key)) {
+                        taken.push(`${type}: ${key}`);
+                    }
+                }
+            }
+        }
+        expect(taken).toEqual([]);
+    });
+
     it('widgets declaring a label prefix leave the shared label key free in every mode', () => {
         const reservedKey = getLabelKeybind().key;
         const settings: Settings = {

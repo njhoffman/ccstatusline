@@ -17,10 +17,7 @@ import type { RenderContext } from '../../types/RenderContext';
 import { DEFAULT_SETTINGS } from '../../types/Settings';
 import type { WidgetItem } from '../../types/Widget';
 import { stripSgrCodes } from '../../utils/ansi';
-import {
-    readTaskCounts,
-    resolveNotifyStatus
-} from '../../utils/claude-tasks';
+import { readTaskCounts } from '../../utils/claude-tasks';
 import { getColorAnsiCode } from '../../utils/colors';
 import * as git from '../../utils/git';
 import type {
@@ -33,7 +30,6 @@ import {
     TEST_PROGRESS_PRESET,
     TestProgressWidget,
     formatLayout,
-    formatNotify,
     formatRunAge,
     formatTestRun,
     getRunFailures
@@ -102,7 +98,7 @@ function render(options: {
     return output === null || options.keepColors ? output : stripSgrCodes(output);
 }
 
-const LAYOUT = { metadata: { layout: 'short' } };
+const LAYOUT = { metadata: { layout: 'true' } };
 
 describe('formatTestRun', () => {
     it.each<[string, Partial<TestRunSummary>, string]>([
@@ -155,26 +151,27 @@ describe('formatTestRun', () => {
 });
 
 describe('formatLayout', () => {
-    it.each<[TestProgressMode, string, string]>([
-        ['default', 'right', 'pane right'],
-        ['left', 'left', 'pane left'],
-        ['bottom', 'bottom', 'pane bottom'],
-        ['compact-bottom', 'compact bottom', 'compact bottom'],
-        ['compact-top', 'compact top', 'compact top'],
-        ['verbose', 'verbose', 'pane verbose'],
-        ['off', 'off', 'pane off']
-    ])('names %s', (mode, short, long) => {
-        expect(formatLayout(mode, 'short')).toBe(short);
-        expect(formatLayout(mode, 'long')).toBe(long);
+    it.each<[TestProgressMode, string]>([
+        ['default', 'right'],
+        ['right', 'right'],
+        ['left', 'left'],
+        ['top', 'top'],
+        ['bottom', 'bottom'],
+        ['compact-top', 'header'],
+        ['compact-bottom', 'footer'],
+        ['verbose', 'verbose'],
+        ['off', 'off']
+    ])('names %s', (mode, name) => {
+        expect(formatLayout(mode)).toBe(name);
     });
 });
 
-describe('notifications and tasks', () => {
+describe('tasks', () => {
     const widget = new TestProgressWidget();
     const item: WidgetItem = {
         id: 't',
         type: 'test-progress',
-        metadata: { layout: 'long', idleFields: JSON.stringify([['notify', ' · '], ['layout', ' · '], ['tasks', ' · '], ['result', '']]) }
+        metadata: { layout: 'true', idleFields: JSON.stringify([['notify', ' · '], ['layout', ' · '], ['tasks', ' · '], ['result', '']]) }
     };
     const environment = process.env;
     let runtime: string;
@@ -182,8 +179,8 @@ describe('notifications and tasks', () => {
     const write = (tasks: object) => {
         fs.writeFileSync(path.join(runtime, 'claude', 'tasks-s-1.json'), JSON.stringify(tasks));
     };
-    const render = (metadata: Record<string, string> = {}) => widget.render(
-        { ...item, metadata: { ...item.metadata, ...metadata } },
+    const render = () => widget.render(
+        item,
         { data: { session_id: 's-1' } },
         DEFAULT_SETTINGS
     );
@@ -196,7 +193,6 @@ describe('notifications and tasks', () => {
         process.env.TMUX = '/tmp/none,1,0';
         process.env.TMUX_PANE = '%1';
         process.env.TEST_PROGRESS_PANE = '0';
-        process.env.CLAUDE_NOTIFY = 'all';
         vi.spyOn(git, 'runGit').mockReturnValue('/tmp/proj');
         vi.spyOn(testProgress, 'readLatestTestRun').mockReturnValue(finished({ passed: 1016 }));
     });
@@ -206,10 +202,9 @@ describe('notifications and tasks', () => {
         fs.rmSync(runtime, { recursive: true, force: true });
     });
 
-    it('shows the bell, the layout and the running tasks', () => {
+    it('shows the layout and the running tasks, passing over the notify field it had before Test Notify', () => {
         write({ running: 4, ended: 9, pid: process.pid });
-        expect(stripSgrCodes(render() ?? '')).toBe('Tests: \u{F0D59} (all) · pane off · 4 · ✓1016');
-        expect(render()).toContain(`${code('cyan')}\u{F0D59}${END} ${code('brightBlack')}(all)${END}`);
+        expect(stripSgrCodes(render() ?? '')).toBe('Tests: off · 4 · ✓1016');
         expect(render()).toContain(`${code('white')}4${END}`);
     });
 
@@ -219,35 +214,9 @@ describe('notifications and tasks', () => {
         write({ running: 2, ended: 9, pid: 2 ** 30 });
         expect(stripSgrCodes(render() ?? '')).toContain(' · 9 · ');
         write({ running: 0, ended: 0, pid: process.pid });
-        expect(stripSgrCodes(render() ?? '')).toContain('pane off · ✓1016');
+        expect(stripSgrCodes(render() ?? '')).toBe('Tests: off · ✓1016');
         fs.rmSync(path.join(runtime, 'claude', 'tasks-s-1.json'));
-        expect(stripSgrCodes(render() ?? '')).toContain('pane off · ✓1016');
-    });
-
-    it('colors each status and the word by their parts', () => {
-        process.env.CLAUDE_NOTIFY = 'off';
-        expect(render()).toContain(`${code('brightBlack')}\u{F0E81}${END}`);
-        expect(render({ 'color.notifyOff': 'red', 'color.notifyWord': 'blue' })).toContain(`${code('red')}\u{F0E81}${END} ${code('blue')}(off)${END}`);
-    });
-
-    it('shows the icon, the word or both', () => {
-        expect(formatNotify('tests', 'both')).toBe('\u{F0E81} (tests)');
-        expect(formatNotify('tests', 'icon')).toBe('\u{F0E81}');
-        expect(formatNotify('tests', 'word')).toBe('(tests)');
-        let next = widget.handleEditorAction('cycle-notify', item);
-        expect(next?.metadata?.notify).toBe('icon');
-        next = next && widget.handleEditorAction('cycle-notify', next);
-        expect(next?.metadata?.notify).toBe('word');
-        next = next && widget.handleEditorAction('cycle-notify', next);
-        expect(next?.metadata?.notify).toBeUndefined();
-    });
-
-    it('reads the status from tmux, all when unset', () => {
-        const env = {};
-        expect(resolveNotifyStatus('%1', env, () => 'tests')).toBe('tests');
-        expect(resolveNotifyStatus('%1', env, () => '')).toBe('all');
-        expect(resolveNotifyStatus('%1', env, () => null)).toBeNull();
-        expect(resolveNotifyStatus('%1', { CLAUDE_NOTIFY: 'off' }, () => 'all')).toBe('off');
+        expect(stripSgrCodes(render() ?? '')).toBe('Tests: off · ✓1016');
     });
 
     it('takes no path from a session id', () => {
@@ -282,19 +251,20 @@ describe('TestProgressWidget', () => {
 
     it('shows the latest run, and the layout only when l turns it on', () => {
         expect(render({ mode: 'compact-bottom', run: finished() })).toBe('Tests: ✓4712');
-        expect(render({ mode: 'compact-bottom', run: finished(), item: LAYOUT })).toBe('Tests: compact bottom · ✓4712');
-        expect(render({ mode: 'compact-bottom', run: finished(), item: { metadata: { layout: 'long' } } })).toBe('Tests: compact bottom · ✓4712');
+        expect(render({ mode: 'compact-bottom', run: finished(), item: LAYOUT })).toBe('Tests: footer · ✓4712');
+        expect(render({ mode: 'compact-bottom', run: finished(), item: { metadata: { layout: 'long' } } })).toBe('Tests: footer · ✓4712');
     });
 
     it('names the default pane on the right once the layout is on', () => {
         expect(render({ mode: 'default', run: finished(), item: LAYOUT })).toBe('Tests: right · ✓4712');
-        expect(render({ mode: 'default', item: { metadata: { layout: 'long' } } })).toBe('Tests: pane right');
+        // Settings from when the layout had a short and a long form
+        expect(render({ mode: 'default', item: { metadata: { layout: 'long' } } })).toBe('Tests: right');
     });
 
     it('says how long ago a finished run ended', () => {
         vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
 
-        expect(render({ mode: 'compact-bottom', run: finished({ endedAt: 1_800_000_000_000 - 12 * 60_000 }), item: LAYOUT })).toBe('Tests: compact bottom · ✓4712 · 12m ago');
+        expect(render({ mode: 'compact-bottom', run: finished({ endedAt: 1_800_000_000_000 - 12 * 60_000 }), item: LAYOUT })).toBe('Tests: footer · ✓4712 · 12m ago');
         expect(render({ mode: null, run: finished({ state: 'aborted', endedAt: 1_800_000_000_000 - 2 * 3_600_000 }) })).toBe('Tests: aborted · 2h ago');
     });
 
@@ -329,7 +299,7 @@ describe('TestProgressWidget', () => {
 
     it('hides without a run when no-run is hidden', () => {
         expect(render({ mode: 'compact-bottom', item: { metadata: { hide: 'no-run', layout: 'short' } } })).toBeNull();
-        expect(render({ mode: 'compact-bottom', run: finished(), item: { metadata: { hide: 'no-run', layout: 'short' } } })).toBe('Tests: compact bottom · ✓4712');
+        expect(render({ mode: 'compact-bottom', run: finished(), item: { metadata: { hide: 'no-run', layout: 'short' } } })).toBe('Tests: footer · ✓4712');
     });
 
     it('drops the label in raw value mode and honors an edited one', () => {
@@ -427,7 +397,7 @@ describe('TestProgressWidget', () => {
         };
         expect(cycle('cycle-bar', 3)).toEqual([{ bar: 'true' }, { bar: 'always' }, undefined]);
         expect(cycle('cycle-age', 3)).toEqual([{ age: 'short' }, { age: 'off' }, undefined]);
-        expect(cycle('cycle-layout', 3)).toEqual([{ layout: 'short' }, { layout: 'long' }, undefined]);
+        expect(cycle('toggle-layout', 2)).toEqual([{ layout: 'true' }, undefined]);
         expect(widget.handleEditorAction('toggle-brackets', base)?.metadata).toEqual({ brackets: 'off' });
         expect(widget.handleEditorAction('toggle-bar-only', base)?.metadata).toEqual({ barOnly: 'true' });
         // The bar width and part colors open editors
@@ -435,15 +405,15 @@ describe('TestProgressWidget', () => {
         expect(widget.handleEditorAction('edit-part-colors', base)).toBeNull();
 
         const keys = (item: WidgetItem) => widget.getCustomKeybinds(item).map(keybind => keybind.key);
-        expect(keys(base)).toEqual(['b', 't', 'l', 'i', 'p', 'F']);
-        expect(keys({ ...base, metadata: { bar: 'true' } })).toEqual(['b', 'w', 'n', 's', 't', 'l', 'i', 'p', 'F']);
+        expect(keys(base)).toEqual(['b', 't', 'l', 'p', 'F']);
+        expect(keys({ ...base, metadata: { bar: 'true' } })).toEqual(['b', 'w', 'n', 's', 't', 'l', 'p', 'F']);
         expect(widget.getEditorDisplay({ ...base, metadata: { bar: 'always', barWidth: '20', barOnly: 'true', brackets: 'off', layout: 'long', age: 'off', partColors: 'off' } }).modifierText)
-            .toBe('(bar always 20 only no [], layout long, no time, no part colors)');
+            .toBe('(bar always 20 only no [], layout, no time, no part colors)');
     });
 
     it('shows a sample in the preview', () => {
         expect(render({ isPreview: true })).toBe('Tests: 2358/4716 ✗1');
-        expect(render({ isPreview: true, item: LAYOUT })).toBe('Tests: compact bottom · 2358/4716 ✗1');
+        expect(render({ isPreview: true, item: LAYOUT })).toBe('Tests: footer · 2358/4716 ✗1');
         // With the bar kept after the run, a finished run shows, its failures
         // keeping the bar short of full
         expect(render({ isPreview: true, item: { metadata: { bar: 'always', barStyle: 'ascii' } } })).toBe('Tests: [#########-] ✗3 · 12m ago');
@@ -506,13 +476,13 @@ describe('field lists', () => {
     it('edits a list: cycle a field, its separator, add, delete and move', () => {
         const list = [{ field: 'layout' as const, separator: ' ' }, { field: 'age' as const, separator: '' }];
         expect(applyFieldsKey(list, 0, 'next')?.fields[0]?.field).toBe('tasks');
-        expect(applyFieldsKey(list, 0, 'previous')?.fields[0]?.field).toBe('notify');
+        expect(applyFieldsKey(list, 0, 'previous')?.fields[0]?.field).toBe('age');
         expect(applyFieldsKey(list, 0, 'separator')?.fields[0]?.separator).toBe(' · ');
-        expect(applyFieldsKey(list, 0, 'add')).toEqual({ fields: [list[0], { field: 'notify', separator: ' ' }, list[1]], selected: 1 });
+        expect(applyFieldsKey(list, 0, 'add')).toEqual({ fields: [list[0], { field: 'tasks', separator: ' ' }, list[1]], selected: 1 });
         expect(applyFieldsKey(list, 1, 'delete')).toEqual({ fields: [list[0]], selected: 0 });
         expect(applyFieldsKey(list, 1, 'up')).toEqual({ fields: [list[1], list[0]], selected: 0 });
         expect(applyFieldsKey(list, 1, 'down')).toBeNull();
-        expect(applyFieldsKey([], 0, 'add')).toEqual({ fields: [{ field: 'notify', separator: ' ' }], selected: 0 });
+        expect(applyFieldsKey([], 0, 'add')).toEqual({ fields: [{ field: 'layout', separator: ' ' }], selected: 0 });
     });
 });
 
